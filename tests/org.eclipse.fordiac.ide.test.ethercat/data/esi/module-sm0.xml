@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<EtherCATInfo>
+  <Vendor>
+    <Id>#x00000002</Id>
+    <Name LcId="1033">Test Vendor</Name>
+  </Vendor>
+  <Descriptions>
+    <Modules>
+      <Module>
+        <Type ModuleIdent="#x00000011">ModInOut</Type>
+        <Name LcId="1033">Module inputs and outputs on SM0</Name>
+        <TxPdo Sm="0" Fixed="1" Mandatory="1">
+          <Index>#x1a00</Index>
+          <Name>Channel 1</Name>
+          <Entry>
+            <Index>#x6000</Index>
+            <SubIndex>1</SubIndex>
+            <BitLen>1</BitLen>
+            <Name>Input</Name>
+            <DataType>BOOL</DataType>
+          </Entry>
+        </TxPdo>
+        <RxPdo Sm="0" Fixed="1" Mandatory="1">
+          <Index>#x1600</Index>
+          <Name>Channel 2</Name>
+          <Entry>
+            <Index>#x7000</Index>
+            <SubIndex>1</SubIndex>
+            <BitLen>1</BitLen>
+            <Name>Output</Name>
+            <DataType>BOOL</DataType>
+          </Entry>
+        </RxPdo>
+      </Module>
+    </Modules>
+    <Devices>
+      <Device Physics="Y">
+        <Type ProductCode="#x00004001" RevisionNo="#x00000001">Modular</Type>
+        <Name LcId="1033">Modular placeholder</Name>
+      </Device>
+    </Devices>
+  </Descriptions>
+</EtherCATInfo>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<EtherCATInfo>
+  <Vendor>
+    <Id>#x00000002</Id>
+    <Name LcId="1033">Test Vendor</Name>
+  </Vendor>
+  <Descriptions>
+    <Devices>
+      <Device Physics="Y">
+        <Type ProductCode="#x00001010" RevisionNo="#x00000001">DigInSmCheck</Type>
+        <Name LcId="1033">PDOs with valid and invalid Sm values</Name>
+        <Sm Enable="1" StartAddress="#x1000" ControlByte="#x0" DefaultSize="1">Inputs</Sm>
+        <!-- valid Sm values: must be kept -->
+        <TxPdo Sm=" 0 " Fixed="1" Mandatory="1">
+          <Index>#x1a00</Index>
+          <Name>Valid 1</Name>
+        </TxPdo>
+        <TxPdo Sm="+1" Fixed="1" Mandatory="1">
+          <Index>#x1a01</Index>
+          <Name>Valid 2</Name>
+        </TxPdo>
+        <TxPdo Sm="15" Fixed="1" Mandatory="1">
+          <Index>#x1a06</Index>
+          <Name>Valid 3</Name>
+        </TxPdo>
+        <TxPdo Sm="0015" Fixed="1" Mandatory="1">
+          <Index>#x1a07</Index>
+          <Name>Valid 4</Name>
+        </TxPdo>
+        <!-- invalid Sm values: must be skipped -->
+        <TxPdo Sm="" Fixed="1" Mandatory="1">
+          <Index>#x1a02</Index>
+          <Name>Empty</Name>
+        </TxPdo>
+        <TxPdo Sm="abc" Fixed="1" Mandatory="1">
+          <Index>#x1a03</Index>
+          <Name>Not a number</Name>
+        </TxPdo>
+        <TxPdo Sm="-1" Fixed="1" Mandatory="1">
+          <Index>#x1a04</Index>
+          <Name>Negative</Name>
+        </TxPdo>
+        <TxPdo Sm="2147483648" Fixed="1" Mandatory="1">
+          <Index>#x1a05</Index>
+          <Name>Too large</Name>
+        </TxPdo>
+        <TxPdo Sm="16" Fixed="1" Mandatory="1">
+          <Index>#x1a08</Index>
+          <Name>No such sync manager</Name>
+        </TxPdo>
+        <TxPdo Sm="255" Fixed="1" Mandatory="1">
+          <Index>#x1a09</Index>
+          <Name>End marker</Name>
+        </TxPdo>
+        <TxPdo Sm="-0" Fixed="1" Mandatory="1">
+          <Index>#x1a0a</Index>
+          <Name>Minus sign</Name>
+        </TxPdo>
+        <TxPdo Sm="#x2" Fixed="1" Mandatory="1">
+          <Index>#x1a0b</Index>
+          <Name>Hex</Name>
+        </TxPdo>
+      </Device>
+    </Devices>
+  </Descriptions>
+</EtherCATInfo>
