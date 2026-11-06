@@ -16,6 +16,7 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElement;
+import org.eclipse.fordiac.ide.model.ui.editors.LibraryElementDependencyUpdater;
 import org.eclipse.fordiac.ide.typemanagement.Messages;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.ModelEdit;
 import org.eclipse.gef.commands.Command;
@@ -45,6 +46,7 @@ final class ConnectAddedStructMemberModelEdit extends ModelEdit<LibraryElement> 
 
 	@Override
 	protected Command createCommand(final LibraryElement element) {
+		LibraryElementDependencyUpdater.flushPendingUpdates(element);
 		return new CreateStructMemberConnectionCommand(element, context, memberName);
 	}
 }
