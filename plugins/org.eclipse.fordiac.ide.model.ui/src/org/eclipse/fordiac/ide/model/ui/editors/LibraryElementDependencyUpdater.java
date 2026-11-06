@@ -116,6 +116,22 @@ public class LibraryElementDependencyUpdater extends LibraryElementDependencyTra
 		updateJob.schedule();
 	}
 
+	/** Applies pending dependency updates for the given library element. Must be called on the UI thread. */
+	public static void flushPendingUpdates(final LibraryElement element) {
+		for (final var adapter : element.eAdapters()) {
+			if (adapter instanceof final LibraryElementDependencyUpdater updater && updater.libraryElement == element) {
+				if (updater.updating) {
+					throw new IllegalStateException("Already updating dependencies"); //$NON-NLS-1$
+				}
+				QueuedDependencyUpdate update;
+				while ((update = updater.pendingUpdates.poll()) != null) {
+					updater.updateDependency(update.dependency(), update.fullTypeName());
+				}
+				return;
+			}
+		}
+	}
+
 	private void updatePendingDependencies(final IProgressMonitor monitor) {
 		final long deadline = System.nanoTime() + UPDATE_JOB_TIME_BUDGET.toNanos();
 		try {
