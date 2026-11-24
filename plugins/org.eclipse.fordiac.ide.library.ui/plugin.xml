@@ -20,12 +20,12 @@
    <extension
          point="org.eclipse.ui.editors">
       <editor
-            class="org.eclipse.fordiac.ide.library.ui.editors.ManifestEditor"
+            class="org.eclipse.fordiac.ide.library.ui.editors.manifest.ManifestEditor"
             extensions="MF"
             id="org.eclipse.fordiac.ide.library.ui.editors.ManifestEditor"
             matchingStrategy="org.eclipse.fordiac.ide.ui.editors.FordiacEditorMatchingStrategy"
             name="%editor.manifest.name"
-            contributorClass="org.eclipse.fordiac.ide.library.ui.editors.ManifestEditorActionBarContributor">
+            contributorClass="org.eclipse.fordiac.ide.library.ui.editors.manifest.ManifestEditorActionBarContributor">
       </editor>
       <editorContentTypeBinding
             contentTypeId="org.eclipse.fordiac.ide.library.ui.manifest"

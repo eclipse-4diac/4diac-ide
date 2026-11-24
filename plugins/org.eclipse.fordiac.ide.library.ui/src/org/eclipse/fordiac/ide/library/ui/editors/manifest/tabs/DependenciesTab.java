@@ -11,7 +11,7 @@
  *   Mario Kastner
  *   	- initial API and implementation and/or initial documentation
  *******************************************************************************/
-package org.eclipse.fordiac.ide.library.ui.editors.tabs;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest.tabs;
 
 import org.eclipse.core.commands.operations.IUndoableOperation;
 import org.eclipse.emf.common.util.ECollections;
@@ -21,11 +21,12 @@ import org.eclipse.fordiac.ide.library.model.library.Library;
 import org.eclipse.fordiac.ide.library.model.library.Required;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 import org.eclipse.fordiac.ide.library.ui.Messages;
-import org.eclipse.fordiac.ide.library.ui.editors.ManifestEditorPage;
-import org.eclipse.fordiac.ide.library.ui.editors.VersionRangeCellEditor;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.AddElementOperation;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.RemoveElementOperation;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.SetValueOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.ManifestEditorPage;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.controls.TableControl;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.controls.VersionRangeCellEditor;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.AddElementOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.RemoveElementOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.SetValueOperation;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.TableViewerColumn;
 import org.eclipse.jface.viewers.TextCellEditor;

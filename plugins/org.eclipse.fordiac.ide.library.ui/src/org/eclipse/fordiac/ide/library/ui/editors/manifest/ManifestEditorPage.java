@@ -11,7 +11,7 @@
  *   Mario Kastner
  *   	- initial API and implementation and/or initial documentation
  *******************************************************************************/
-package org.eclipse.fordiac.ide.library.ui.editors;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest;
 
 import java.util.List;
 import java.util.Objects;
@@ -23,7 +23,7 @@ import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.SetValueOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.SetValueOperation;
 import org.eclipse.fordiac.ide.model.errormarker.FordiacMarkerHelper;
 import org.eclipse.jface.dialogs.IMessageProvider;
 import org.eclipse.swt.layout.GridLayout;

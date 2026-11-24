@@ -11,7 +11,7 @@
  *   Mario Kastner
  *   	- initial API and implementation and/or initial documentation
  *******************************************************************************/
-package org.eclipse.fordiac.ide.library.ui.editors.tabs;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest.controls;
 
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -20,7 +20,7 @@ import java.util.function.Predicate;
 
 import org.eclipse.core.commands.operations.IUndoableOperation;
 import org.eclipse.fordiac.ide.library.ui.Messages;
-import org.eclipse.fordiac.ide.library.ui.editors.ManifestEditorPage;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.ManifestEditorPage;
 import org.eclipse.jface.layout.GridDataFactory;
 import org.eclipse.jface.layout.GridLayoutFactory;
 import org.eclipse.jface.layout.TableColumnLayout;

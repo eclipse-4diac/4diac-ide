@@ -11,7 +11,7 @@
  *   Mario Kastner
  *   	- initial API and implementation and/or initial documentation
  *******************************************************************************/
-package org.eclipse.fordiac.ide.library.ui.editors;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest;
 
 import org.eclipse.ui.IActionBars;
 import org.eclipse.ui.IEditorPart;
