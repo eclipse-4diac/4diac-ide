@@ -110,11 +110,6 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 		savePosition = OperationHistoryFactory.getOperationHistory().getUndoOperation(getUndoContext());
 		dirty = false;
 		firePropertyChange(PROP_DIRTY);
-
-		if (getEditorInput() instanceof final IFileEditorInput input) {
-			LibraryValidation.validate(manifest, input.getFile());
-		}
-
 	}
 
 	public void execute(final IUndoableOperation operation) {
