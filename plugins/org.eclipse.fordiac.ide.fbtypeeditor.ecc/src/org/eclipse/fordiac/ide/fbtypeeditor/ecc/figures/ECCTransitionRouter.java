@@ -16,6 +16,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 
@@ -57,7 +59,7 @@ public class ECCTransitionRouter extends BendpointConnectionRouter {
 			PointList curve) {
 	}
 
-	private record EffectiveEdges(EdgeDirection source, EdgeDirection target, Point bend) {
+	private record EffectiveEdges(EdgeDirection source, EdgeDirection target, Point bend, Connection conn) {
 	}
 
 	@Override
@@ -67,6 +69,9 @@ public class ECCTransitionRouter extends BendpointConnectionRouter {
 			super.route(conn);
 			return;
 		}
+		final ECTransition transition = Objects.requireNonNullElse(
+				((ECStateConnectionAnchor) conn.getSourceAnchor()).getTransition(),
+				((ECStateConnectionAnchor) conn.getTargetAnchor()).getTransition());
 
 		routedConnections.add(conn);
 
@@ -88,9 +93,41 @@ public class ECCTransitionRouter extends BendpointConnectionRouter {
 		conn.translateToRelative(p7);
 
 		final PointList curve = routeAroundStatesCached(conn, p1, p4, p7);
-
-		conn.setPoints(curve.getCopy());
 		updateEffectiveEdges(conn, curve);
+
+		final Point p1Offset = curve.getFirstPoint();
+		final Point p2Offset = curve.getPoint(1);
+		// only apply source offset if priority number is shown
+		if (transition.getSource().getOutTransitions().size() > 1) {
+			applyOffset(p1Offset, transition, true, ECTransitionFigure.TRANSITON_ORDER_LABEL_FONT_SIZE / 2);
+			applyOffset(p2Offset, transition, true, ECTransitionFigure.TRANSITON_ORDER_LABEL_FONT_SIZE / 2);
+		}
+		final Point p6Offset = curve.getPoint(curve.size() - 2);
+		final Point p7Offset = curve.getLastPoint();
+		applyOffset(p6Offset, transition, false, ECTransitionFigure.TRIANGLE_TIP_HEIGHT);
+		applyOffset(p7Offset, transition, false, ECTransitionFigure.TRIANGLE_TIP_HEIGHT);
+
+		final PointList copy = curve.getCopy();
+		copy.setPoint(p1Offset, 0);
+		copy.setPoint(p2Offset, 1);
+		copy.setPoint(p6Offset, copy.size() - 2);
+		copy.setPoint(p7Offset, copy.size() - 1);
+		conn.setPoints(copy);
+	}
+
+	private static void applyOffset(final Point p, final ECTransition trans, final boolean source, final int offset) {
+		final EffectiveEdges edge = effectiveEdges.get(trans);
+		if (edge == null) {
+			return;
+		}
+
+		final EdgeDirection dir = source ? edge.source() : edge.target();
+		switch (dir) {
+		case TOP -> p.y -= offset;
+		case BOTTOM -> p.y += offset;
+		case LEFT -> p.x -= offset;
+		case RIGHT -> p.x += offset;
+		}
 	}
 
 	private PointList routeAroundStatesCached(final Connection conn, final PrecisionPoint p1, final PrecisionPoint p4,
@@ -133,6 +170,13 @@ public class ECCTransitionRouter extends BendpointConnectionRouter {
 		return sourceEnd ? edges.source() : edges.target();
 	}
 
+	public static Optional<Point> getBendpointLocation(final Connection conn) {
+		if (conn.getPoints().size() > BENDPOINT_INDEX) {
+			return Optional.of(conn.getPoints().getPoint(BENDPOINT_INDEX));
+		}
+		return Optional.empty();
+	}
+
 	public static Integer getEffectiveCoordinate(final ECTransition transition, final boolean horizontal) {
 		if (transition == null) {
 			return null;
@@ -140,11 +184,18 @@ public class ECCTransitionRouter extends BendpointConnectionRouter {
 
 		final EffectiveEdges edges = effectiveEdges.get(transition);
 
-		if (edges == null || edges.bend() == null) {
+		if (edges == null || edges.conn() == null) {
 			return null;
 		}
 
-		return horizontal ? edges.bend().x : edges.bend().y;
+		final Optional<Point> optional = getBendpointLocation(edges.conn());
+		if (optional.isEmpty()) {
+			return null;
+		}
+		final Point bp = optional.get().getCopy();
+		edges.conn().translateToAbsolute(bp);
+
+		return Integer.valueOf(horizontal ? bp.x : bp.y);
 	}
 
 	private void updateEffectiveEdges(final Connection conn, final PointList curve) {
@@ -172,7 +223,7 @@ public class ECCTransitionRouter extends BendpointConnectionRouter {
 		final Point bend = curve.getPoint(BENDPOINT_INDEX).getCopy();
 		conn.translateToAbsolute(bend);
 
-		final EffectiveEdges newEdges = new EffectiveEdges(sourceEdge, targetEdge, bend);
+		final EffectiveEdges newEdges = new EffectiveEdges(sourceEdge, targetEdge, bend, conn);
 		final EffectiveEdges oldEdges = effectiveEdges.put(transition, newEdges);
 
 		if (!newEdges.equals(oldEdges)) {
@@ -443,7 +494,7 @@ public class ECCTransitionRouter extends BendpointConnectionRouter {
 	}
 
 	private static boolean isValidAnchor(final ConnectionAnchor anchor) {
-		return anchor != null && anchor.getOwner() != null;
+		return anchor != null && anchor.getOwner() != null && anchor instanceof ECStateConnectionAnchor;
 	}
 
 	private static Vector getNormalized(final Vector v) {

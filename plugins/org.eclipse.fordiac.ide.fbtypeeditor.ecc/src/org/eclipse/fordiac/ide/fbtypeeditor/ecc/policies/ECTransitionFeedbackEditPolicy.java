@@ -13,11 +13,21 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.fbtypeeditor.ecc.policies;
 
+import java.util.Optional;
+
+import org.eclipse.draw2d.ConnectionLocator;
 import org.eclipse.draw2d.IFigure;
 import org.eclipse.draw2d.PolylineConnection;
+import org.eclipse.draw2d.geometry.Point;
+import org.eclipse.draw2d.geometry.PointList;
+import org.eclipse.draw2d.geometry.PrecisionPoint;
+import org.eclipse.fordiac.ide.fbtypeeditor.ecc.figures.ECCTransitionRouter;
 import org.eclipse.fordiac.ide.fbtypeeditor.ecc.figures.SplineConnection;
+import org.eclipse.fordiac.ide.gef.handles.ScrollingConnectionEndpointHandle;
 import org.eclipse.fordiac.ide.gef.policies.FeedbackConnectionEndpointEditPolicy;
 import org.eclipse.fordiac.ide.gef.policies.ModifiedMoveHandle;
+import org.eclipse.gef.ConnectionEditPart;
+import org.eclipse.gef.handles.ConnectionEndpointHandle;
 
 public class ECTransitionFeedbackEditPolicy extends FeedbackConnectionEndpointEditPolicy {
 	@Override
@@ -28,5 +38,43 @@ public class ECTransitionFeedbackEditPolicy extends FeedbackConnectionEndpointEd
 		figure.setForegroundColor(ModifiedMoveHandle.getSelectionColor());
 		figure.setPoints(connFigure.getPoints().getCopy());
 		return figure;
+	}
+
+	@Override
+	protected ConnectionEndpointHandle createConnectionEndPointHandle(final ConnectionEditPart connectionEditPart,
+			final int connectionLocator) {
+		return new ECTransitionEndpointHandle(connectionEditPart, connectionLocator);
+	}
+
+	private class ECTransitionEndpointHandle extends ScrollingConnectionEndpointHandle {
+
+		public ECTransitionEndpointHandle(final ConnectionEditPart owner, final int endPoint) {
+			super(owner, endPoint);
+			setLocator(new ConnectionLocator(getConnection(), endPoint) {
+				@Override
+				protected Point getLocation(final PointList points) {
+					final Optional<Point> bp = ECCTransitionRouter.getBendpointLocation(getConnection());
+					if (bp.isEmpty()) {
+						return super.getLocation(points);
+					}
+					final PrecisionPoint bendpos = new PrecisionPoint(bp.get());
+					getConnection().translateToAbsolute(bendpos);
+
+					return switch (getAlignment()) {
+					case SOURCE -> {
+						final var p = new PrecisionPoint(getConnection().getSourceAnchor().getLocation(bendpos));
+						getConnection().translateToRelative(p);
+						yield p;
+					}
+					case TARGET -> {
+						final var p = new PrecisionPoint(getConnection().getTargetAnchor().getLocation(bendpos));
+						getConnection().translateToRelative(p);
+						yield p;
+					}
+					default -> super.getLocation(points);
+					};
+				}
+			});
+		}
 	}
 }
