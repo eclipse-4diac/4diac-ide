@@ -12,7 +12,7 @@
  *   	- initial API and implementation and/or initial documentation
  *******************************************************************************/
 
-package org.eclipse.fordiac.ide.library.ui.editors;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +41,7 @@ import org.eclipse.ui.forms.widgets.ExpandableComposite;
 import org.eclipse.ui.forms.widgets.FormToolkit;
 import org.eclipse.ui.forms.widgets.Section;
 
-public class ManifestEditorProductPage extends ManifestEditorPage<Product> {
+public class ProductPage extends ManifestEditorPage<Product> {
 
 	private record ValidationControl(Text control, EObject element, EStructuralFeature feature) {
 	}
@@ -53,7 +53,7 @@ public class ManifestEditorProductPage extends ManifestEditorPage<Product> {
 
 	private final List<TextBinding> textBindings = new ArrayList<>();
 
-	protected ManifestEditorProductPage(final ManifestEditor editor, final String id, final String title) {
+	protected ProductPage(final ManifestEditor editor, final String id, final String title) {
 		super(editor, id, title);
 	}
 

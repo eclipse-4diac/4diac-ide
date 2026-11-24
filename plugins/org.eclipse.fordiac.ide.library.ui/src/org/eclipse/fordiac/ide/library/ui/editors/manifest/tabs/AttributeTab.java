@@ -12,7 +12,7 @@
  *   	- initial API and implementation and/or initial documentation
  *******************************************************************************/
 
-package org.eclipse.fordiac.ide.library.ui.editors.tabs;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest.tabs;
 
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -25,10 +25,11 @@ import org.eclipse.fordiac.ide.library.model.library.Exports;
 import org.eclipse.fordiac.ide.library.model.library.Library;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 import org.eclipse.fordiac.ide.library.ui.Messages;
-import org.eclipse.fordiac.ide.library.ui.editors.ManifestEditorPage;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.AddElementOperation;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.RemoveElementOperation;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.SetValueOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.ManifestEditorPage;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.controls.TableControl;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.AddElementOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.RemoveElementOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.SetValueOperation;
 import org.eclipse.jface.viewers.TextCellEditor;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;

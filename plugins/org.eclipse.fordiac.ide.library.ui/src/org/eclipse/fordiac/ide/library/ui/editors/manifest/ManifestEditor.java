@@ -13,7 +13,7 @@
  *   Mario Kastner
  *   	- redesign of manifest editor
  *******************************************************************************/
-package org.eclipse.fordiac.ide.library.ui.editors;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest;
 
 import java.text.MessageFormat;
 import java.util.List;
@@ -78,12 +78,12 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 		validateModel();
 
 		try {
-			addPage(new ManifestEditorProductPage(this, PRODUCT_PAGE_ID, Messages.ManifestEditor_Product));
-			addPage(new ManifestEditorDependencyPage(this, DEPENDENCY_PAGE_ID, Messages.ManifestEditor_Dependencies));
+			addPage(new ProductPage(this, PRODUCT_PAGE_ID, Messages.ManifestEditor_Product));
+			addPage(new DependencyPage(this, DEPENDENCY_PAGE_ID, Messages.ManifestEditor_Dependencies));
 
 			// do not create library editing page for library manifest
 			if (ManifestHelper.isProject(manifest)) {
-				addPage(new ManifestEditorLibraryPage(this, LIBRARY_PAGE_ID, Messages.ManifestEditor_Library));
+				addPage(new LibraryPage(this, LIBRARY_PAGE_ID, Messages.ManifestEditor_Library));
 			}
 		} catch (final PartInitException e) {
 			ILog.get().error(e.getMessage(), e);

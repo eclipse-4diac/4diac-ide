@@ -11,7 +11,7 @@
  *   Mario Kastner
  *   	- initial API and implementation and/or initial documentation
  *******************************************************************************/
-package org.eclipse.fordiac.ide.library.ui.editors.operations;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest.operations;
 
 import java.util.function.Consumer;
 import java.util.function.Supplier;

@@ -12,7 +12,7 @@
  *   	- initial API and implementation and/or initial documentation
  *******************************************************************************/
 
-package org.eclipse.fordiac.ide.library.ui.editors;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest;
 
 import java.text.MessageFormat;
 import java.util.Objects;
@@ -29,13 +29,13 @@ import org.eclipse.fordiac.ide.library.model.library.Library;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 import org.eclipse.fordiac.ide.library.ui.Messages;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.AddElementOperation;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.RemoveElementOperation;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.SetValueOperation;
-import org.eclipse.fordiac.ide.library.ui.editors.tabs.AttributeTab;
-import org.eclipse.fordiac.ide.library.ui.editors.tabs.ContentTab;
-import org.eclipse.fordiac.ide.library.ui.editors.tabs.DependenciesTab;
-import org.eclipse.fordiac.ide.library.ui.editors.tabs.TableControl;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.controls.TableControl;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.AddElementOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.RemoveElementOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.SetValueOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.tabs.AttributeTab;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.tabs.ContentTab;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.tabs.DependenciesTab;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.layout.GridDataFactory;
 import org.eclipse.jface.layout.GridLayoutFactory;
@@ -61,7 +61,7 @@ import org.eclipse.ui.forms.widgets.FormToolkit;
 import org.eclipse.ui.forms.widgets.Section;
 import org.eclipse.ui.wizards.IWizardDescriptor;
 
-public class ManifestEditorLibraryPage extends ManifestEditorPage<Exports> {
+public class LibraryPage extends ManifestEditorPage<Exports> {
 
 	private static final String EXPORT_WIZARD_ID = "org.eclipse.fordiac.ide.library.ui.wizards.LibraryExportWizard"; //$NON-NLS-1$
 
@@ -75,7 +75,7 @@ public class ManifestEditorLibraryPage extends ManifestEditorPage<Exports> {
 
 	private Library selectedLibrary;
 
-	protected ManifestEditorLibraryPage(final ManifestEditor editor, final String id, final String title) {
+	protected LibraryPage(final ManifestEditor editor, final String id, final String title) {
 		super(editor, id, title);
 	}
 
