@@ -11,7 +11,7 @@
  *   Mario Kastner
  *   	- initial API and implementation and/or initial documentation
  *******************************************************************************/
-package org.eclipse.fordiac.ide.library.ui.editors;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest;
 
 import java.text.MessageFormat;
 import java.util.ArrayList;
@@ -44,6 +44,7 @@ import org.eclipse.fordiac.ide.library.provider.ILibraryProvider.LibraryDescript
 import org.eclipse.fordiac.ide.library.provider.OfflineLibraryProvider;
 import org.eclipse.fordiac.ide.library.provider.OnlineLibraryProvider;
 import org.eclipse.fordiac.ide.library.ui.Messages;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.controls.VersionRangeCellEditor;
 import org.eclipse.fordiac.ide.library.ui.wizards.ManageLibraryWizard;
 import org.eclipse.fordiac.ide.library.ui.wizards.UnifiedLibraryImportWizard;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryTags;
@@ -75,7 +76,7 @@ import org.eclipse.ui.forms.widgets.ExpandableComposite;
 import org.eclipse.ui.forms.widgets.FormToolkit;
 import org.eclipse.ui.forms.widgets.Section;
 
-class ManifestEditorDependencyPage extends ManifestEditorPage<Dependencies> {
+class DependencyPage extends ManifestEditorPage<Dependencies> {
 
 	private final ILibraryProvider offlineLibraryProvider = new OfflineLibraryProvider();
 	private final ILibraryProvider onlineLibraryProvider = new OnlineLibraryProvider();
@@ -91,7 +92,7 @@ class ManifestEditorDependencyPage extends ManifestEditorPage<Dependencies> {
 	 */
 	private final Map<String, String> linkedLibVersions = new HashMap<>();
 
-	protected ManifestEditorDependencyPage(final ManifestEditor editor, final String id, final String title) {
+	protected DependencyPage(final ManifestEditor editor, final String id, final String title) {
 		super(editor, id, title);
 	}
 

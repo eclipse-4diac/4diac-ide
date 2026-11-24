@@ -11,7 +11,7 @@
  *   Mario Kastner
  *   	- initial API and implementation and/or initial documentation
  *******************************************************************************/
-package org.eclipse.fordiac.ide.library.ui.editors.tabs;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest.tabs;
 
 import java.util.List;
 import java.util.function.Supplier;
@@ -23,11 +23,12 @@ import org.eclipse.fordiac.ide.library.model.library.Library;
 import org.eclipse.fordiac.ide.library.model.library.LibraryElement;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 import org.eclipse.fordiac.ide.library.ui.Messages;
-import org.eclipse.fordiac.ide.library.ui.editors.ManifestEditorLibraryPage;
-import org.eclipse.fordiac.ide.library.ui.editors.ManifestEditorPage;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.AddElementOperation;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.RemoveElementOperation;
-import org.eclipse.fordiac.ide.library.ui.editors.operations.SetValueOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.LibraryPage;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.ManifestEditorPage;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.controls.TableControl;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.AddElementOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.RemoveElementOperation;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.SetValueOperation;
 import org.eclipse.jface.layout.GridDataFactory;
 import org.eclipse.jface.layout.GridLayoutFactory;
 import org.eclipse.jface.viewers.TextCellEditor;
@@ -39,14 +40,14 @@ public class ContentTab {
 
 	private static final String EXAMPLE_PATTERN = "some::example::pattern::*"; //$NON-NLS-1$
 
-	private final ManifestEditorLibraryPage page;
+	private final LibraryPage page;
 	private final Composite control;
 	private final TableControl includesTable;
 	private final TableControl excludesTable;
 
 	private Library library;
 
-	public ContentTab(final Composite parent, final FormToolkit toolkit, final ManifestEditorLibraryPage page) {
+	public ContentTab(final Composite parent, final FormToolkit toolkit, final LibraryPage page) {
 		this.page = page;
 
 		control = toolkit.createComposite(parent);

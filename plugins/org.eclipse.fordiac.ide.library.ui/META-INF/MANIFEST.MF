@@ -25,5 +25,5 @@ Require-Bundle: org.eclipse.core.runtime,
  org.eclipse.fordiac.ide.gitlab,
  org.osgi.service.event
 Bundle-ActivationPolicy: lazy
-Export-Package: org.eclipse.fordiac.ide.library.ui.editors,
+Export-Package: org.eclipse.fordiac.ide.library.ui.editors.manifest,
  org.eclipse.fordiac.ide.library.ui.wizards

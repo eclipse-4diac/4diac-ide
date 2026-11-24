@@ -11,7 +11,7 @@
  *   Mario Kastner
  *   	- initial API and implementation and/or initial documentation
  *******************************************************************************/
-package org.eclipse.fordiac.ide.library.ui.editors;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest.controls;
 
 import org.eclipse.fordiac.ide.library.ui.Messages;
 import org.eclipse.jface.layout.GridLayoutFactory;
