@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 Primetals Technologies Austria GmbH, Osoft e.U.
+ * Copyright (c) 2024 Primetals Technologies Austria GmbH, Osoft e.U., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -13,6 +13,8 @@
  *   Michael Oberlehner
  *     - report manifests with an invalid dependency range
  *     - messages of the common library package downloader
+ *   Andrii Kozhushko
+ *     - messages for reading manifests from archives
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library;
 
@@ -115,7 +117,11 @@ public class Messages extends NLS {
 	public static String LibraryPackageDownloaderProvider_SourceError;
 	public static String LibraryPackageDownloaderProvider_UnknownElement;
 
+	public static String OnlineLibraryProvider_ArchiveDownloadFailed;
+	public static String OnlineLibraryProvider_ArchiveWithoutManifest;
 	public static String OnlineLibraryProvider_InvalidDependencyRange;
+	public static String OnlineLibraryProvider_ManifestsNotFound;
+	public static String OnlineLibraryProvider_ManifestTooLarge;
 	public static String OnlineLibraryProvider_NoLibrarySource;
 
 	public static String DownloadNullResult;
