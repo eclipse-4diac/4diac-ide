@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024, 2025 Martin Erich Jobst
+ * Copyright (c) 2024 Martin Erich Jobst, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,12 +9,14 @@
  *
  * Contributors:
  *   Martin Jobst - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - watch sub-elements of internal FBs
  *******************************************************************************/
 package org.eclipse.fordiac.ide.deployment.debug.watch;
 
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.fordiac.ide.model.datatype.helper.TypeDeclarationParser;
 import org.eclipse.fordiac.ide.model.eval.variable.VariableOperations;
 import org.eclipse.fordiac.ide.model.helpers.VarInOutHelper;
@@ -23,6 +25,7 @@ import org.eclipse.fordiac.ide.model.libraryElement.AdapterFB;
 import org.eclipse.fordiac.ide.model.libraryElement.Connection;
 import org.eclipse.fordiac.ide.model.libraryElement.Device;
 import org.eclipse.fordiac.ide.model.libraryElement.FBNetworkElement;
+import org.eclipse.fordiac.ide.model.libraryElement.FBType;
 import org.eclipse.fordiac.ide.model.libraryElement.IInterfaceElement;
 import org.eclipse.fordiac.ide.model.libraryElement.INamedElement;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElement;
@@ -66,6 +69,10 @@ public final class DeploymentDebugWatchUtils {
 			}
 		}
 		return qualifiedName;
+	}
+
+	public static boolean isContainedInFBType(final INamedElement element) {
+		return EcoreUtil.getRootContainer(element) instanceof FBType;
 	}
 
 	public static boolean isSubAppInterfaceElement(final IInterfaceElement interfaceElement) {

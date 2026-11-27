@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Martin Erich Jobst
+ * Copyright (c) 2026 Martin Erich Jobst, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Martin Jobst - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - watch sub-elements of internal FBs
  *******************************************************************************/
 package org.eclipse.fordiac.ide.deployment.debug.ui.handler;
 
@@ -23,12 +24,13 @@ import org.eclipse.core.expressions.IEvaluationContext;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.debug.core.DebugException;
 import org.eclipse.debug.core.DebugPlugin;
 import org.eclipse.fordiac.ide.deployment.debug.breakpoint.DeploymentWatchpoint;
 import org.eclipse.fordiac.ide.deployment.debug.ui.Messages;
 import org.eclipse.fordiac.ide.deployment.debug.ui.breakpoint.DeploymentWatchpointUtil;
+import org.eclipse.fordiac.ide.deployment.debug.watch.DeploymentDebugWatchUtils;
 import org.eclipse.fordiac.ide.deployment.debug.watch.ISubContainerWatch;
-import org.eclipse.fordiac.ide.deployment.debug.watch.IWatch;
 import org.eclipse.fordiac.ide.model.libraryElement.BlockFBNetworkElement;
 import org.eclipse.fordiac.ide.model.libraryElement.CFBInstance;
 import org.eclipse.fordiac.ide.model.libraryElement.ITypedElement;
@@ -52,7 +54,12 @@ public class ToggleWatchSubElementsHandler extends AbstractHandler implements IE
 		return null;
 	}
 
-	private static void toggleWatchSubElements(final IWatch watch, final ExecutionEvent event) {
+	private static void toggleWatchSubElements(final ISubContainerWatch watch, final ExecutionEvent event) {
+		if (DeploymentDebugWatchUtils.isContainedInFBType(watch.getWatchedElement())) {
+			// watchpoints cannot target elements of an FB type, e.g. internal FBs
+			updateWatch(watch, event);
+			return;
+		}
 		final IFile file = watch.getDebugTarget().getSystem().getTypeEntry().getFile();
 		final Optional<DeploymentWatchpoint> watchpoint = DeploymentWatchpointUtil.findExistingWatchpoint(file,
 				watch.getQualifiedName());
@@ -78,6 +85,14 @@ public class ToggleWatchSubElementsHandler extends AbstractHandler implements IE
 		try {
 			watchpoint.setWatchSubElements(!watchpoint.isWatchSubElements());
 		} catch (final CoreException e) {
+			ErrorDialog.openError(HandlerUtil.getActiveShell(event), null, null, e.getStatus());
+		}
+	}
+
+	private static void updateWatch(final ISubContainerWatch watch, final ExecutionEvent event) {
+		try {
+			watch.getDebugTarget().updateWatchSubElements(watch, !watch.isWatchSubElements());
+		} catch (final DebugException e) {
 			ErrorDialog.openError(HandlerUtil.getActiveShell(event), null, null, e.getStatus());
 		}
 	}

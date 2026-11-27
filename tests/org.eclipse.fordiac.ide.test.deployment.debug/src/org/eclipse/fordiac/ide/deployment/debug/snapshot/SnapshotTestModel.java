@@ -36,12 +36,12 @@ import org.eclipse.fordiac.ide.model.libraryElement.VarDeclaration;
 import org.eclipse.fordiac.ide.model.typelibrary.EventTypeLibrary;
 import org.eclipse.fordiac.ide.test.model.typelibrary.FBTypeEntryMock;
 
-/** Builds the model elements for the snapshot tests. */
-final class SnapshotTestModel {
+/** Builds the model elements for the snapshot and watch tests. */
+public final class SnapshotTestModel {
 
 	static final String RESOURCE_NAME = "RES"; //$NON-NLS-1$
 	static final String APPLICATION_NAME = "APP"; //$NON-NLS-1$
-	static final String FB_NAME = "Counter"; //$NON-NLS-1$
+	public static final String FB_NAME = "Counter"; //$NON-NLS-1$
 
 	private static final LibraryElementFactory FACTORY = LibraryElementFactory.eINSTANCE;
 
@@ -51,7 +51,7 @@ final class SnapshotTestModel {
 	 * variables have no initial values, the tests run without the structured text
 	 * evaluator.
 	 */
-	static SimpleFBType createSimpleFBType() {
+	public static SimpleFBType createSimpleFBType() {
 		final SimpleFBType type = FACTORY.createSimpleFBType();
 		type.setName("SD_Counter"); //$NON-NLS-1$
 		final InterfaceList interfaceList = FACTORY.createInterfaceList();
@@ -70,7 +70,7 @@ final class SnapshotTestModel {
 	 * A simple FB type like FB_R_TRIG with the event REQ, the input CLK, the output
 	 * Q and the internal variable MEM.
 	 */
-	static SimpleFBType createEdgeFBType() {
+	public static SimpleFBType createEdgeFBType() {
 		final SimpleFBType type = withTypeEntry(FACTORY.createSimpleFBType(), "SD_Edge"); //$NON-NLS-1$
 		final InterfaceList interfaceList = type.getInterfaceList();
 		interfaceList.getEventInputs().add(createEvent("REQ", true)); //$NON-NLS-1$
@@ -138,7 +138,7 @@ final class SnapshotTestModel {
 		return variable;
 	}
 
-	static FB createFB(final String name, final FBType type) {
+	public static FB createFB(final String name, final FBType type) {
 		final FB fb = FACTORY.createFB();
 		fb.setName(name);
 		fb.setTypeEntry(type.getTypeEntry());
@@ -146,14 +146,14 @@ final class SnapshotTestModel {
 	}
 
 	/** Internal FBs of loaded types have an interface, the evaluator uses it. */
-	static FB createInternalFB(final String name, final FBType type) {
+	public static FB createInternalFB(final String name, final FBType type) {
 		final FB fb = createFB(name, type);
 		fb.setInterface(type.getInterfaceList().instanceCopy());
 		return fb;
 	}
 
 	/** Place the function block directly into the network of a resource. */
-	static Resource addToResource(final FB fb) {
+	public static Resource addToResource(final FB fb) {
 		final Device device = FACTORY.createDevice();
 		device.setName("DEV"); //$NON-NLS-1$
 		final Resource resource = FACTORY.createResource();
