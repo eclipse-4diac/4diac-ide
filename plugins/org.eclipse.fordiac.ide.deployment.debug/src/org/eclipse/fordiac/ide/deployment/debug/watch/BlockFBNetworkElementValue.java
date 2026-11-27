@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024, 2025 Martin Erich Jobst
+ * Copyright (c) 2024 Martin Erich Jobst, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Martin Jobst - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - watch sub-elements of internal FBs
  *******************************************************************************/
 package org.eclipse.fordiac.ide.deployment.debug.watch;
 
@@ -18,7 +19,7 @@ import java.util.Comparator;
 import java.util.SequencedCollection;
 import java.util.Set;
 import java.util.SortedSet;
-import java.util.TreeSet;
+import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -26,7 +27,6 @@ import java.util.stream.Stream;
 import org.eclipse.debug.core.DebugException;
 import org.eclipse.debug.core.model.IValue;
 import org.eclipse.debug.core.model.IVariable;
-import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.fordiac.ide.deployment.debug.DeploymentDebugDevice;
 import org.eclipse.fordiac.ide.deployment.debug.DeploymentDebugElement;
 import org.eclipse.fordiac.ide.model.eval.EvaluatorException;
@@ -35,7 +35,6 @@ import org.eclipse.fordiac.ide.model.libraryElement.BaseFBType;
 import org.eclipse.fordiac.ide.model.libraryElement.BlockFBNetworkElement;
 import org.eclipse.fordiac.ide.model.libraryElement.CFBInstance;
 import org.eclipse.fordiac.ide.model.libraryElement.FB;
-import org.eclipse.fordiac.ide.model.libraryElement.FBType;
 import org.eclipse.fordiac.ide.model.libraryElement.INamedElement;
 import org.eclipse.fordiac.ide.model.libraryElement.InterfaceList;
 import org.eclipse.fordiac.ide.model.libraryElement.Resource;
@@ -47,7 +46,7 @@ public class BlockFBNetworkElementValue extends DeploymentDebugElement implement
 	private final BlockFBNetworkElement element;
 	private final Resource resource;
 	private final String resourceRelativeName;
-	private final SortedSet<IWatch> watches = new TreeSet<>(Comparator.comparing(IWatch::getName));
+	private final SortedSet<IWatch> watches = new ConcurrentSkipListSet<>(Comparator.comparing(IWatch::getName));
 	private boolean watchSubElements;
 
 	public BlockFBNetworkElementValue(final BlockFBNetworkElement element, final DeploymentDebugDevice target) {
@@ -88,7 +87,7 @@ public class BlockFBNetworkElementValue extends DeploymentDebugElement implement
 
 	private IWatch createSubWatch(final INamedElement element)
 			throws EvaluatorException, UnsupportedOperationException {
-		if (EcoreUtil.getRootContainer(element) instanceof FBType) {
+		if (DeploymentDebugWatchUtils.isContainedInFBType(element)) {
 			return IWatch.watchFor(element.getName(), element, resource,
 					resourceRelativeName + QUALIFIED_NAME_DELIMITER + element.getName(), getDebugTarget());
 		}

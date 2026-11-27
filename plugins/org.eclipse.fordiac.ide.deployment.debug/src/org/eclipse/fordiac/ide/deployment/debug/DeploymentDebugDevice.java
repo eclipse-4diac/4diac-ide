@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 Martin Erich Jobst
+ * Copyright (c) 2024 Martin Erich Jobst, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,11 +9,13 @@
  *
  * Contributors:
  *   Martin Jobst - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - watch sub-elements of internal FBs
  *******************************************************************************/
 package org.eclipse.fordiac.ide.deployment.debug;
 
 import java.text.MessageFormat;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +44,7 @@ import org.eclipse.fordiac.ide.debug.EvaluatorDebugVariable;
 import org.eclipse.fordiac.ide.deployment.debug.DeploymentLaunchConfigurationAttributes.DeploymentLaunchWatchpoint;
 import org.eclipse.fordiac.ide.deployment.debug.breakpoint.DeploymentWatchpoint;
 import org.eclipse.fordiac.ide.deployment.debug.watch.DeploymentDebugWatchData;
+import org.eclipse.fordiac.ide.deployment.debug.watch.IContainerWatch;
 import org.eclipse.fordiac.ide.deployment.debug.watch.ISubContainerWatch;
 import org.eclipse.fordiac.ide.deployment.debug.watch.IVarDeclarationWatch;
 import org.eclipse.fordiac.ide.deployment.debug.watch.IWatch;
@@ -367,14 +370,39 @@ public class DeploymentDebugDevice extends DeploymentDebugElement implements IDe
 		final IWatch watch = watches.get(watchpoint.getLocation());
 		if (watch instanceof final ISubContainerWatch subContainerWatch) {
 			try {
-				subContainerWatch.removeWatch();
-				subContainerWatch.setWatchSubElements(watchpoint.isWatchSubElements());
-				subContainerWatch.addWatch();
-				getPrimaryDebugTarget().updateWatches(true);
+				updateWatchSubElements(subContainerWatch, watchpoint.isWatchSubElements());
 			} catch (final DebugException e) {
 				ILog.get().warn("Cannot update watch for watchpoint: " + watchpoint, e); //$NON-NLS-1$
 			}
 		}
+	}
+
+	/**
+	 * Switch watching the sub-elements of a watch on or off, also for watches
+	 * without a watchpoint, e.g. internal FBs. A watch that is no longer part of
+	 * the watches of this device is ignored, e.g. an internal FB whose parent
+	 * stopped watching its sub-elements.
+	 *
+	 * @param watch            The watch
+	 * @param watchSubElements Whether to watch the sub-elements
+	 * @throws DebugException if the watches cannot be updated in the target
+	 */
+	public void updateWatchSubElements(final ISubContainerWatch watch, final boolean watchSubElements)
+			throws DebugException {
+		if (!containsWatch(watches.values(), watch)) {
+			return;
+		}
+		watch.removeWatch();
+		watch.setWatchSubElements(watchSubElements);
+		watch.addWatch();
+		getPrimaryDebugTarget().updateWatches(true);
+	}
+
+	private static boolean containsWatch(final Collection<? extends IWatch> candidates, final IWatch watch) {
+		// compare identities: the watches of an internal FB in two instances are equal
+		return candidates.stream().anyMatch(candidate -> candidate == watch
+				|| (candidate instanceof final IContainerWatch container
+						&& containsWatch(container.getSubWatches(), watch)));
 	}
 
 	@Override
