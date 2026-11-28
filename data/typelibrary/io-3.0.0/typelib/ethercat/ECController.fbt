@@ -2,6 +2,8 @@
 <FBType Name="ECController" Comment="EtherCAT master configuration function block">
 	<Identification Standard="61499-2" Description="Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.&#10; &#10;This program and the accompanying materials are made&#10;available under the terms of the Eclipse Public License 2.0&#10;which is available at https://www.eclipse.org/legal/epl-2.0/&#10;&#10;SPDX-License-Identifier: EPL-2.0">
 	</Identification>
+	<VersionInfo Organization="MSR Software GmbH" Version="1.2" Author="Tim Grocki" Date="2026-11-28" Remarks="INIT/INITO Type EInit; INIT With QI first; REQ With QI, Enable">
+	</VersionInfo>
 	<VersionInfo Organization="Cybernetic Solutions GbR" Version="1.1" Author="Tim Grocki" Date="2026-10-29" Remarks="renamed ControllerIndex to ControllerId to match 4diac FORTE">
 	</VersionInfo>
 	<VersionInfo Version="1.0" Author="Zijun Tang" Date="2026-04-09">
@@ -10,17 +12,18 @@
 	</CompilerInfo>
 	<InterfaceList>
 		<EventInputs>
-			<Event Name="INIT" Type="Event" Comment="Initialize the EtherCAT master">
+			<Event Name="INIT" Type="EInit" Comment="Initialize the EtherCAT master">
+				<With Var="QI"/>
 				<With Var="ControllerId"/>
 				<With Var="UpdateInterval"/>
-				<With Var="QI"/>
 			</Event>
 			<Event Name="REQ" Type="Event" Comment="Enable or disable cyclic process-data exchange">
+				<With Var="QI"/>
 				<With Var="Enable"/>
 			</Event>
 		</EventInputs>
 		<EventOutputs>
-			<Event Name="INITO" Type="Event" Comment="Initialization confirm">
+			<Event Name="INITO" Type="EInit" Comment="Initialization confirm">
 				<With Var="QO"/>
 				<With Var="STATUS"/>
 			</Event>
