@@ -10,6 +10,7 @@
  * Contributors:
  *   Zijun Tang - initial API and implementation
  *   Tim Grocki - keep PDOs assigned to any sync manager
+ *   Tim Grocki - extend ESI DataType to Modular-IO map hints
  *******************************************************************************/
 package org.eclipse.fordiac.ide.ethercat;
 
@@ -55,6 +56,38 @@ public class EsiFileParser {
 	 * registers 0x0800 to 0x087F).
 	 */
 	private static final int MAX_SYNC_MANAGERS = 16;
+
+	private static final String DATA_TYPE_BOOL = "BOOL"; //$NON-NLS-1$
+	private static final String DATA_TYPE_USINT = "USINT"; //$NON-NLS-1$
+	private static final String DATA_TYPE_SINT = "SINT"; //$NON-NLS-1$
+	private static final String DATA_TYPE_BYTE = "BYTE"; //$NON-NLS-1$
+	private static final String DATA_TYPE_UINT8 = "UINT8"; //$NON-NLS-1$
+	private static final String DATA_TYPE_BITARR8 = "BITARR8"; //$NON-NLS-1$
+	private static final String DATA_TYPE_UINT = "UINT"; //$NON-NLS-1$
+	private static final String DATA_TYPE_INT = "INT"; //$NON-NLS-1$
+	private static final String DATA_TYPE_WORD = "WORD"; //$NON-NLS-1$
+	private static final String DATA_TYPE_UINT16 = "UINT16"; //$NON-NLS-1$
+	private static final String DATA_TYPE_UDINT = "UDINT"; //$NON-NLS-1$
+	private static final String DATA_TYPE_DINT = "DINT"; //$NON-NLS-1$
+	private static final String DATA_TYPE_ULINT = "ULINT"; //$NON-NLS-1$
+	private static final String DATA_TYPE_LINT = "LINT"; //$NON-NLS-1$
+	private static final String DATA_TYPE_BIT = "BIT"; //$NON-NLS-1$
+	private static final String DATA_TYPE_BIT2 = "BIT2"; //$NON-NLS-1$
+	private static final String DATA_TYPE_BIT3 = "BIT3"; //$NON-NLS-1$
+	private static final String DATA_TYPE_BIT4 = "BIT4"; //$NON-NLS-1$
+	private static final String DATA_TYPE_REAL = "REAL"; //$NON-NLS-1$
+
+	private static final String MAP_HINT_IX = ", map to an IX"; //$NON-NLS-1$
+	private static final String MAP_HINT_QX = ", map to a QX"; //$NON-NLS-1$
+	private static final String MAP_HINT_IB = ", map to an IB"; //$NON-NLS-1$
+	private static final String MAP_HINT_QB = ", map to a QB"; //$NON-NLS-1$
+	private static final String MAP_HINT_IW = ", map to an IW"; //$NON-NLS-1$
+	private static final String MAP_HINT_QW = ", map to a QW"; //$NON-NLS-1$
+	private static final String MAP_HINT_ID = ", map to an ID"; //$NON-NLS-1$
+	private static final String MAP_HINT_QD = ", map to a QD"; //$NON-NLS-1$
+	private static final String MAP_HINT_IL = ", map to an IL"; //$NON-NLS-1$
+	private static final String MAP_HINT_QL = ", map to a QL"; //$NON-NLS-1$
+	private static final String MAP_HINT_UNSUPPORTED = ", unsupported"; //$NON-NLS-1$
 
 	private Document document;
 	private XPath xpath;
@@ -342,22 +375,50 @@ public class EsiFileParser {
 
 			final Element dataTypeElement = (Element) entryElement.getElementsByTagName("DataType").item(0); //$NON-NLS-1$
 			final String dataTypeContent = dataTypeElement != null ? dataTypeElement.getTextContent() : ""; //$NON-NLS-1$
-
-			if("BOOL".equals(dataTypeContent)) { //$NON-NLS-1$
-				comment += pdoType == Pdo.PdoType.TxPdo ? ", map to an IX" : ", map to a QX"; //$NON-NLS-1$ //$NON-NLS-2$
-			} else if("USINT".equals(dataTypeContent) || "SINT".equals(dataTypeContent)) { //$NON-NLS-1$ //$NON-NLS-2$
-				comment += pdoType == Pdo.PdoType.TxPdo ? ", map to an IB" : ", map to a QB"; //$NON-NLS-1$ //$NON-NLS-2$
-			} else if("UINT".equals(dataTypeContent) || "INT".equals(dataTypeContent)) { //$NON-NLS-1$ //$NON-NLS-2$
-				comment += pdoType == Pdo.PdoType.TxPdo ? ", map to an IW" : ", map to a QW"; //$NON-NLS-1$ //$NON-NLS-2$
-			} else if("UDINT".equals(dataTypeContent) || "DINT".equals(dataTypeContent)) { //$NON-NLS-1$ //$NON-NLS-2$
-				comment += pdoType == Pdo.PdoType.TxPdo ? ", map to an ID" : ", map to a QD"; //$NON-NLS-1$ //$NON-NLS-2$
-			} else if("ULINT".equals(dataTypeContent) || "LINT".equals(dataTypeContent)) { //$NON-NLS-1$ //$NON-NLS-2$
-				comment += pdoType == Pdo.PdoType.TxPdo ? ", map to an IL" : ", map to a QL"; //$NON-NLS-1$ //$NON-NLS-2$
-			}
+			comment += mapHintForDataType(dataTypeContent, pdoType);
 			return new PdoEntry(entryName, comment);
 		} catch(final Exception e) {
 			return null;
 		}
+	}
+
+	/**
+	 * Appendable Modular-IO map hint for an ESI PDO entry DataType. Names match the
+	 * io-3.0.0 typelib ({@code IX}/{@code QX}, {@code IB}/{@code QB},
+	 * {@code IW}/{@code QW}, {@code ID}/{@code QD}, {@code IL}/{@code QL}). Width
+	 * aliases ({@code BYTE}/{@code UINT8}/{@code BITARR8},
+	 * {@code WORD}/{@code UINT16}) share the byte/word FBs. {@code BIT*} and
+	 * {@code REAL} stay without a hint until sub-byte handles and Modular-IO REAL
+	 * FBs exist; other types get an explicit unsupported marker.
+	 */
+	private static String mapHintForDataType(final String dataType, final Pdo.PdoType pdoType) {
+		final boolean tx = pdoType == Pdo.PdoType.TxPdo;
+		if (DATA_TYPE_BOOL.equals(dataType)) {
+			return tx ? MAP_HINT_IX : MAP_HINT_QX;
+		}
+		if (DATA_TYPE_USINT.equals(dataType) || DATA_TYPE_SINT.equals(dataType) || DATA_TYPE_BYTE.equals(dataType)
+				|| DATA_TYPE_UINT8.equals(dataType) || DATA_TYPE_BITARR8.equals(dataType)) {
+			return tx ? MAP_HINT_IB : MAP_HINT_QB;
+		}
+		if (DATA_TYPE_UINT.equals(dataType) || DATA_TYPE_INT.equals(dataType) || DATA_TYPE_WORD.equals(dataType)
+				|| DATA_TYPE_UINT16.equals(dataType)) {
+			return tx ? MAP_HINT_IW : MAP_HINT_QW;
+		}
+		if (DATA_TYPE_UDINT.equals(dataType) || DATA_TYPE_DINT.equals(dataType)) {
+			return tx ? MAP_HINT_ID : MAP_HINT_QD;
+		}
+		if (DATA_TYPE_ULINT.equals(dataType) || DATA_TYPE_LINT.equals(dataType)) {
+			return tx ? MAP_HINT_IL : MAP_HINT_QL;
+		}
+		if (isDeferredMapHintDataType(dataType)) {
+			return ""; //$NON-NLS-1$
+		}
+		return MAP_HINT_UNSUPPORTED;
+	}
+
+	private static boolean isDeferredMapHintDataType(final String dataType) {
+		return DATA_TYPE_BIT.equals(dataType) || DATA_TYPE_BIT2.equals(dataType) || DATA_TYPE_BIT3.equals(dataType)
+				|| DATA_TYPE_BIT4.equals(dataType) || DATA_TYPE_REAL.equals(dataType);
 	}
 
 	private static void configureSecureXml(final DocumentBuilderFactory factory) throws ParserConfigurationException {
