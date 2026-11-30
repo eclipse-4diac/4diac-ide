@@ -62,7 +62,8 @@ public class LibraryExportWizard extends Wizard implements IExportWizard {
 		final String outputDirectory = selectionPage.getOutputDirectory();
 		final boolean exportAsSIFB = selectionPage.exportTypesAsSIFB();
 
-		final LibraryExporter exporter = new LibraryExporter(outputDirectory, exportAsSIFB, library, version);
+		final String author = ManifestHelper.getConfiguredAuthor(project);
+		final LibraryExporter exporter = new LibraryExporter(outputDirectory, exportAsSIFB, library, version, author);
 		final var exportTypes = previewPage.getTypes().included();
 
 		try {

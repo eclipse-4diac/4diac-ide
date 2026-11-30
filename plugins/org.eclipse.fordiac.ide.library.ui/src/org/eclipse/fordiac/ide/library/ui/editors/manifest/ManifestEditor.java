@@ -238,7 +238,7 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 		manifest = loadedManifest;
 		savedManifest = EcoreUtil.copy(manifest);
 		dismissedDiskManifest = null;
-		dirty = ManifestHelper.ensureProductInformation(manifest);
+		dirty = ManifestHelper.ensureProductInformation(manifest, ManifestHelper.getConfiguredAuthor(getProject()));
 	}
 
 	public void execute(final IUndoableOperation operation) {

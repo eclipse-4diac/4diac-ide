@@ -70,6 +70,7 @@ public class LibraryExporter {
 	private final String outputDirectory;
 	private final Library library;
 	private final String version;
+	private final String author;
 	private final boolean exportAsSIFB;
 
 	public static TypeSelectionResult getTypes(final IProject project, final Library library,
@@ -105,10 +106,16 @@ public class LibraryExporter {
 
 	public LibraryExporter(final String outputDirectory, final boolean exportSIFB, final Library library,
 			final String version) {
+		this(outputDirectory, exportSIFB, library, version, ManifestHelper.getConfiguredAuthor(null));
+	}
+
+	public LibraryExporter(final String outputDirectory, final boolean exportSIFB, final Library library,
+			final String version, final String author) {
 		this.outputDirectory = outputDirectory;
 		this.exportAsSIFB = exportSIFB;
 		this.library = library;
 		this.version = version;
+		this.author = author;
 	}
 
 	public void export(final List<TypeEntry> types, final IProgressMonitor monitor) throws IOException {
@@ -125,7 +132,7 @@ public class LibraryExporter {
 	}
 
 	private void createLibraryManifest(final Path rootDir, final SubMonitor progress) throws IOException {
-		ManifestHelper.createLibraryManifest(rootDir, library, version);
+		ManifestHelper.createLibraryManifest(rootDir, library, version, author);
 		progress.worked(1);
 	}
 
