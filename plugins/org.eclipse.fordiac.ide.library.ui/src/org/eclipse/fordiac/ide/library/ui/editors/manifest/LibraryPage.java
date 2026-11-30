@@ -231,7 +231,10 @@ public class LibraryPage extends ManifestEditorPage<Exports> {
 			return;
 		}
 
-		final String message = MessageFormat.format(Messages.ManifestEditor_RemoveLibrary, selectedLibrary.getName());
+		final String libraryName = selectedLibrary.getName() != null ? selectedLibrary.getName()
+				: selectedLibrary.getSymbolicName();
+
+		final String message = MessageFormat.format(Messages.ManifestEditor_RemoveLibrary, libraryName);
 
 		execute(new RemoveElementOperation<>(message, getLibraries(), selectedLibrary));
 	}
