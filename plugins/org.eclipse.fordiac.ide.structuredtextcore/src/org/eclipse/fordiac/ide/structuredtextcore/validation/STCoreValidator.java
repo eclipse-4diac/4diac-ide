@@ -98,6 +98,7 @@ import org.eclipse.fordiac.ide.structuredtextcore.stcore.STExpressionSource;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STFeatureExpression;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STForStatement;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STIfStatement;
+import org.eclipse.fordiac.ide.structuredtextcore.stcore.STInitializerExpressionSource;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STMemberAccessExpression;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STMultibitPartialExpression;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STNumericLiteral;
@@ -1106,6 +1107,9 @@ public class STCoreValidator extends AbstractSTCoreValidator {
 		if (featureExpression.isCall()) {
 			return IsAssignableResult.CALL_NOT_ASSIGNABLE;
 		}
+		if (isContainedInExpressionSource(featureExpression)) {
+			return IsAssignableResult.EXPRESSION_NOT_ASSIGNABLE;
+		}
 		final var feature = featureExpression.getFeature();
 		if (feature instanceof VarDeclaration) {
 			if (feature.eContainmentFeature() == LibraryElementPackage.Literals.BASE_FB_TYPE__INTERNAL_CONST_VARS) {
@@ -1126,6 +1130,11 @@ public class STCoreValidator extends AbstractSTCoreValidator {
 			}
 		}
 		return IsAssignableResult.ASSIGNABLE;
+	}
+
+	private static boolean isContainedInExpressionSource(final EObject object) {
+		final STSource source = EcoreUtil2.getContainerOfType(object, STSource.class);
+		return source instanceof STExpressionSource || source instanceof STInitializerExpressionSource;
 	}
 
 	private static boolean isSameUri(final Resource resource, final Resource other) {
@@ -1156,6 +1165,8 @@ public class STCoreValidator extends AbstractSTCoreValidator {
 		ASSIGNABLE(Severity.IGNORE, null, null),
 		NOT_ASSIGNABLE(Severity.ERROR, VALUE_NOT_ASSIGNABLE, Messages.STCoreValidator_Assignment_Invalid_Left_Side),
 		CALL_NOT_ASSIGNABLE(Severity.ERROR, VALUE_NOT_ASSIGNABLE, Messages.STCoreValidator_CallsCannotBeAssignedTo),
+		EXPRESSION_NOT_ASSIGNABLE(Severity.ERROR, VALUE_NOT_ASSIGNABLE,
+				Messages.STCoreValidator_AssignmentInExpression),
 		CONST_NOT_ASSIGNABLE(Severity.ERROR, VALUE_NOT_ASSIGNABLE, Messages.STCoreValidator_ConstantsCannotBeAssigned),
 		INPUT_NOT_ASSIGNABLE(Severity.ERROR, VALUE_NOT_ASSIGNABLE, Messages.STCoreValidator_InputsCannotBeAssigned);
 

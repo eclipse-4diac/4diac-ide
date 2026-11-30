@@ -12,6 +12,7 @@ example, `Type Library/lib/AdapterDeclaration/MultipleInputConnections.sub` targ
 - `Type Library/SimpleTest.fbt` is the baseline FB type fixture.
 - `Type Library/lib/<ModelClass>/<Constraint>.<extension>` contains an individual validation case.
 - `Type Library/lib/<ModelClass>/support/` contains the supporting types and models owned by that case group.
+- `Type Library/st/` contains structured-text validation cases grouped by expression context.
 - `markers.txt` in any folder is the expected, sorted builder-marker baseline for that folder's direct resources.
   Marker paths are relative to that folder, followed by `:<line>` when a valid line number is available;
   `.` denotes a marker on the folder itself. If a folder has no

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FBType Name="InitializerOutputArgument" Comment="Validates output assignments in variable initializers">
+	<Identification Standard="61499-1" Description="Copyright (c) 2026 Martin Erich Jobst&#10; &#10;This program and the accompanying materials are made&#10;available under the terms of the Eclipse Public License 2.0&#10;which is available at https://www.eclipse.org/legal/epl-2.0/&#10;&#10;SPDX-License-Identifier: EPL-2.0">
+	</Identification>
+	<VersionInfo Version="1.0" Author="Martin Erich Jobst" Date="2026-11-19">
+	</VersionInfo>
+	<CompilerInfo packageName="st::InitializerExpression">
+	</CompilerInfo>
+	<InterfaceList>
+		<EventInputs>
+			<Event Name="EI" Type="Event"/>
+		</EventInputs>
+		<InputVars>
+			<VarDeclaration Name="Enabled" Type="BOOL" InitialValue="InitializerExpressionCheck(Result =&gt; Output)"/>
+		</InputVars>
+		<OutputVars>
+			<VarDeclaration Name="Output" Type="BOOL"/>
+		</OutputVars>
+	</InterfaceList>
+	<BasicFB>
+		<ECC>
+			<ECState Name="START"/>
+			<ECState Name="DONE"/>
+			<ECTransition Source="START" Destination="DONE" Condition="EI[Enabled]"/>
+		</ECC>
+	</BasicFB>
+</FBType>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Function Name="TransitionConditionCheck" Comment="Function used to validate transition-condition arguments">
+	<Identification Standard="61499-1" Description="Copyright (c) 2026 Martin Erich Jobst&#10; &#10;This program and the accompanying materials are made&#10;available under the terms of the Eclipse Public License 2.0&#10;which is available at https://www.eclipse.org/legal/epl-2.0/&#10;&#10;SPDX-License-Identifier: EPL-2.0">
+	</Identification>
+	<VersionInfo Version="1.0" Author="Martin Erich Jobst" Date="2026-11-19">
+	</VersionInfo>
+	<CompilerInfo packageName="st::TransitionCondition">
+	</CompilerInfo>
+	<InterfaceList>
+		<EventInputs>
+			<Event Name="REQ" Type="Event">
+				<With Var="Enable"/>
+				<With Var="State"/>
+			</Event>
+		</EventInputs>
+		<EventOutputs>
+			<Event Name="CNF" Type="Event">
+				<With Var=""/>
+				<With Var="Result"/>
+				<With Var="State"/>
+			</Event>
+		</EventOutputs>
+		<InputVars>
+			<VarDeclaration Name="Enable" Type="BOOL"/>
+		</InputVars>
+		<OutputVars>
+			<VarDeclaration Name="" Type="BOOL"/>
+			<VarDeclaration Name="Result" Type="BOOL"/>
+		</OutputVars>
+		<InOutVars>
+			<VarDeclaration Name="State" Type="BOOL"/>
+		</InOutVars>
+	</InterfaceList>
+	<FunctionBody>
+		<ST><![CDATA[PACKAGE st::TransitionCondition;
+
+FUNCTION TransitionConditionCheck : BOOL
+VAR_INPUT
+	Enable : BOOL;
+END_VAR
+VAR_IN_OUT
+	State : BOOL;
+END_VAR
+VAR_OUTPUT
+	Result : BOOL;
+END_VAR
+Result := Enable;
+State := State AND Enable;
+TransitionConditionCheck := State;
+END_FUNCTION
+]]></ST>
+	</FunctionBody>
+</Function>

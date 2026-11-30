@@ -1,0 +1,7 @@
+TransitionConditionInOutLiteral.fbt ERROR Argument is not assignable
+TransitionConditionMutableInOut.fbt ERROR Argument is not assignable
+TransitionConditionMutableOutput.fbt ERROR Argument is not assignable
+TransitionConditionOtherInstance.fbt ERROR Argument is not assignable
+TransitionConditionOutputLiteral.fbt ERROR Argument is not assignable
+TransitionConditionThisInput.fbt ERROR Argument is not assignable
+TransitionConditionValidation.fbt ERROR Argument is not assignable
