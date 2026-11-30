@@ -1,0 +1,2 @@
+InitializerInOutArgument.fbt ERROR Argument is not assignable
+InitializerOutputArgument.fbt ERROR Argument is not assignable
