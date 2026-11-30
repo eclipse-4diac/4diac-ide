@@ -47,7 +47,9 @@ import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 import org.eclipse.fordiac.ide.library.ui.Messages;
 import org.eclipse.fordiac.ide.model.errormarker.FordiacErrorMarker;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryTags;
+import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.dialogs.MessageDialog;
+import org.eclipse.jface.window.Window;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IEditorSite;
@@ -68,10 +70,33 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 
 	private Manifest manifest;
 	private Manifest savedManifest;
+	private Manifest dismissedDiskManifest;
 	private List<Diagnostic> validationResult;
 
 	private IUndoableOperation savePosition;
 	private boolean dirty;
+	private boolean diskDialogOpen;
+
+	@Override
+	public void init(final IEditorSite site, final IEditorInput input) throws PartInitException {
+		super.init(site, input);
+		final Manifest loadedManifest = loadManifest(input);
+		if (loadedManifest == null) {
+			throw new PartInitException(MessageFormat.format(Messages.ManifestEditor_OpenError, input.getName()));
+		}
+		setLoadedManifest(loadedManifest);
+		ResourcesPlugin.getWorkspace().addResourceChangeListener(resourceListener,
+				IResourceChangeEvent.POST_BUILD | IResourceChangeEvent.POST_CHANGE);
+		OperationHistoryFactory.getOperationHistory().addOperationHistoryListener(operationHistoryListener);
+	}
+
+	@Override
+	public void dispose() {
+		OperationHistoryFactory.getOperationHistory().removeOperationHistoryListener(operationHistoryListener);
+		OperationHistoryFactory.getOperationHistory().dispose(getUndoContext(), true, true, true);
+		ResourcesPlugin.getWorkspace().removeResourceChangeListener(resourceListener);
+		super.dispose();
+	}
 
 	@Override
 	protected void addPages() {
@@ -100,9 +125,22 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 
 	@Override
 	public void doSave(final IProgressMonitor monitor) {
+		if (!isDirty() || diskDialogOpen) {
+			return;
+		}
+
+		final Manifest diskManifest = readDiskManifest();
+		if (diskManifest == null) {
+			return;
+		}
+		if (!EcoreUtil.equals(savedManifest, diskManifest)) {
+			offerReload(diskManifest);
+			return;
+		}
+
+		dismissedDiskManifest = null;
 		if (!ManifestHelper.saveManifest(manifest)) {
-			MessageDialog.openError(getSite().getShell(), Messages.ManifestEditor_SaveErrorTitle,
-					Messages.ManifestEditor_SaveError);
+			showDiskError(Messages.ManifestEditor_SaveErrorTitle, Messages.ManifestEditor_SaveError);
 			return;
 		}
 
@@ -110,6 +148,97 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 		savePosition = OperationHistoryFactory.getOperationHistory().getUndoOperation(getUndoContext());
 		dirty = false;
 		firePropertyChange(PROP_DIRTY);
+	}
+
+	void checkForExternalChanges() {
+		if (diskDialogOpen) {
+			return;
+		}
+
+		final Manifest diskManifest = readDiskManifest();
+		if (diskManifest == null) {
+			return;
+		}
+		if (EcoreUtil.equals(savedManifest, diskManifest)) {
+			dismissedDiskManifest = null;
+		} else if (!isDirty()) {
+			reloadManifest(diskManifest);
+		} else if (!EcoreUtil.equals(dismissedDiskManifest, diskManifest)) {
+			offerReload(diskManifest);
+		}
+	}
+
+	private void offerReload(final Manifest diskManifest) {
+		final MessageDialog dialog = new MessageDialog(getSite().getShell(), Messages.ManifestEditor_ReplaceTitle,
+				null, Messages.ManifestEditor_ReplaceMessage, MessageDialog.WARNING, 1,
+				Messages.ManifestEditor_Replace, Messages.ManifestEditor_KeepEditing);
+		if (openDiskDialog(dialog) != Window.OK) {
+			dismissedDiskManifest = diskManifest;
+			return;
+		}
+
+		// The file may have changed again while the dialog was open.
+		final Manifest latestManifest = readDiskManifest();
+		if (latestManifest != null) {
+			reloadManifest(latestManifest);
+		}
+	}
+
+	private void reloadManifest(final Manifest loadedManifest) {
+		final IFormPage activePage = getActivePageInstance();
+		final String activePageId = activePage != null ? activePage.getId() : PRODUCT_PAGE_ID;
+
+		// Pages and undo operations hold references to the previous model.
+		while (getPageCount() > 0) {
+			removePage(getPageCount() - 1);
+		}
+		OperationHistoryFactory.getOperationHistory().dispose(getUndoContext(), true, true, false);
+		savePosition = null;
+		setLoadedManifest(loadedManifest);
+		addPages();
+		setActivePage(findPage(activePageId) != null ? activePageId : PRODUCT_PAGE_ID);
+		firePropertyChange(PROP_DIRTY);
+	}
+
+	private static Manifest loadManifest(final IEditorInput input) {
+		return switch (input) {
+		case final IFileEditorInput fileInput -> ManifestHelper.getManifest(fileInput.getFile());
+		case final IURIEditorInput uriInput -> ManifestHelper.getManifest(URI.createURI(uriInput.getURI().toString()));
+		default -> null;
+		};
+	}
+
+	private Manifest readDiskManifest() {
+		final IEditorInput input = getEditorInput();
+		final Manifest diskManifest = loadManifest(input);
+		if (diskManifest != null && diskManifest.eResource().getErrors().isEmpty()) {
+			return diskManifest;
+		}
+		showDiskError(Messages.ManifestEditor_ReplaceTitle,
+				MessageFormat.format(Messages.ManifestEditor_OpenError, input.getName()));
+		return null;
+	}
+
+	private void showDiskError(final String title, final String message) {
+		openDiskDialog(new MessageDialog(getSite().getShell(), title, null, message, MessageDialog.ERROR, 0,
+				IDialogConstants.OK_LABEL));
+	}
+
+	private int openDiskDialog(final MessageDialog dialog) {
+		// A modal dialog still dispatches queued workspace notifications.
+		diskDialogOpen = true;
+		try {
+			return dialog.open();
+		} finally {
+			diskDialogOpen = false;
+		}
+	}
+
+	private void setLoadedManifest(final Manifest loadedManifest) {
+		manifest = loadedManifest;
+		savedManifest = EcoreUtil.copy(manifest);
+		dismissedDiskManifest = null;
+		dirty = ManifestHelper.ensureProductInformation(manifest);
 	}
 
 	public void execute(final IUndoableOperation operation) {
@@ -136,19 +265,6 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 			page.updateValidation(validationResult);
 			page.refresh();
 		});
-	}
-
-	private static Manifest loadManifest(final IEditorInput input) throws PartInitException {
-		final Manifest loadedManifest = switch (input) {
-		case final IFileEditorInput fileInput -> ManifestHelper.getManifest(fileInput.getFile());
-		case final IURIEditorInput uriInput -> ManifestHelper.getManifest(URI.createURI(uriInput.getURI().toString()));
-		default -> null;
-		};
-
-		if (loadedManifest == null) {
-			throw new PartInitException(MessageFormat.format(Messages.ManifestEditor_OpenError, input.getName()));
-		}
-		return loadedManifest;
 	}
 
 	private Stream<ManifestEditorPage<?>> getPages() {
@@ -197,24 +313,6 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 				diagnostic -> Stream.concat(Stream.of(diagnostic), flatten(diagnostic.getChildren().stream())));
 	}
 
-	@Override
-	public void init(final IEditorSite site, final IEditorInput input) throws PartInitException {
-		super.init(site, input);
-		manifest = loadManifest(input);
-		savedManifest = EcoreUtil.copy(manifest);
-		dirty = ManifestHelper.ensureProductInformation(manifest);
-		ResourcesPlugin.getWorkspace().addResourceChangeListener(buildListener, IResourceChangeEvent.POST_BUILD);
-		OperationHistoryFactory.getOperationHistory().addOperationHistoryListener(operationHistoryListener);
-	}
-
-	@Override
-	public void dispose() {
-		OperationHistoryFactory.getOperationHistory().removeOperationHistoryListener(operationHistoryListener);
-		OperationHistoryFactory.getOperationHistory().dispose(getUndoContext(), true, true, true);
-		ResourcesPlugin.getWorkspace().removeResourceChangeListener(buildListener);
-		super.dispose();
-	}
-
 	private EObject resolveModelElement(final IMarker marker) {
 		final URI targetUri = FordiacErrorMarker.getTargetUri(marker);
 		final Resource resource = manifest != null ? manifest.eResource() : null;
@@ -252,20 +350,19 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 		}
 	};
 
-	private final IResourceChangeListener buildListener = new IResourceChangeListener() {
+	private final IResourceChangeListener resourceListener = new IResourceChangeListener() {
 		private final IPath externalLibPath = new Path(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
 		private final IPath stdLibPath = new Path(TypeLibraryTags.STANDARD_LIB_FOLDER_NAME);
 
 		@Override
 		public void resourceChanged(final IResourceChangeEvent event) {
 			final IResourceDelta rootDelta = event.getDelta();
-			if (rootDelta == null || getProject() == null) {
+			if (rootDelta == null) {
 				return;
 			}
 
-			final IResourceDelta projectDelta = rootDelta.findMember(getProject().getFullPath());
-			if (projectDelta == null || projectDelta.findMember(externalLibPath) == null
-					&& projectDelta.findMember(stdLibPath) == null) {
+			final boolean manifestChange = event.getType() == IResourceChangeEvent.POST_CHANGE;
+			if (manifestChange ? !hasManifestChange(rootDelta) : !hasLibraryChange(rootDelta)) {
 				return;
 			}
 
@@ -276,12 +373,31 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 			}
 
 			display.asyncExec(() -> {
-				if (getContainer().isDisposed()) {
+				if (getContainer() == null || getContainer().isDisposed()) {
 					return;
 				}
 
-				getPages().forEach(ManifestEditorPage::refresh);
+				if (manifestChange) {
+					checkForExternalChanges();
+				} else {
+					getPages().forEach(ManifestEditorPage::refresh);
+				}
 			});
+		}
+
+		private boolean hasManifestChange(final IResourceDelta rootDelta) {
+			if (!(getEditorInput() instanceof final IFileEditorInput input)) {
+				return false;
+			}
+			final IResourceDelta delta = rootDelta.findMember(input.getFile().getFullPath());
+			return delta != null && (delta.getKind() != IResourceDelta.CHANGED
+					|| (delta.getFlags() & (IResourceDelta.CONTENT | IResourceDelta.REPLACED)) != 0);
+		}
+
+		private boolean hasLibraryChange(final IResourceDelta rootDelta) {
+			final IProject project = getProject();
+			final IResourceDelta delta = project != null ? rootDelta.findMember(project.getFullPath()) : null;
+			return delta != null && (delta.findMember(externalLibPath) != null || delta.findMember(stdLibPath) != null);
 		}
 	};
 

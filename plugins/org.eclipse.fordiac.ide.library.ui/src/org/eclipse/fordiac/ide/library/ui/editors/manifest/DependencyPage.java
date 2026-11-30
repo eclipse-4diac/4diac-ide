@@ -179,10 +179,14 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 		GridLayoutFactory.fillDefaults().applyTo(buttons);
 
 		if (isProjectManifest()) {
-			final Button importButton = toolkit.createButton(buttons, Messages.ManifestEditor_ImportLibraries, SWT.PUSH);
+			final Button importButton = toolkit.createButton(buttons, Messages.ManifestEditor_ImportLibraries,
+					SWT.PUSH);
 			importButton.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-			importButton.addListener(SWT.Selection, _ -> UnifiedLibraryImportWizard
-					.openDialog(getManifestEditor().getProject(), getEditor().getSite().getShell()));
+			importButton.addListener(SWT.Selection, _ -> {
+				final ManifestEditor editor = getManifestEditor();
+				UnifiedLibraryImportWizard.openDialog(editor.getProject(), editor.getSite().getShell());
+				// editor.checkForExternalChanges();
+			});
 		}
 
 		final Button removeButton = toolkit.createButton(buttons, Messages.ManifestEditor_TableRemove, SWT.PUSH);
@@ -202,8 +206,8 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 
 		TreeViewerEditor.create(treeViewer, activationStrategy, ColumnViewerEditor.DEFAULT);
 
-		treeViewer.addSelectionChangedListener(
-				_ -> removeButton.setEnabled(treeViewer.getStructuredSelection().getFirstElement() instanceof Required));
+		treeViewer.addSelectionChangedListener(_ -> removeButton
+				.setEnabled(treeViewer.getStructuredSelection().getFirstElement() instanceof Required));
 
 		treeViewer.getTree().addKeyListener(new KeyAdapter() {
 			@Override
