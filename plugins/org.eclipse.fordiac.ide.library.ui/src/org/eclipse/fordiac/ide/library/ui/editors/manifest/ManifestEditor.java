@@ -28,6 +28,7 @@ import org.eclipse.core.commands.operations.OperationHistoryEvent;
 import org.eclipse.core.commands.operations.OperationHistoryFactory;
 import org.eclipse.core.resources.IMarker;
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IResourceChangeEvent;
 import org.eclipse.core.resources.IResourceChangeListener;
 import org.eclipse.core.resources.IResourceDelta;
@@ -41,6 +42,7 @@ import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LibraryValidation;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
@@ -67,6 +69,7 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 	private static final String DEPENDENCY_PAGE_ID = "fordiac.ide.library.ui.editors.manifestEditorDependencyPage"; //$NON-NLS-1$
 	private static final String PRODUCT_PAGE_ID = "fordiac.ide.library.ui.editors.manifestEditorProductPage"; //$NON-NLS-1$
 	private static final String LIBRARY_PAGE_ID = "fordiac.ide.library.ui.editors.manifestEditorLibraryPage"; //$NON-NLS-1$
+	private static final IPath LINKED_MANIFEST_PATH = new Path(LibraryManager.MANIFEST);
 
 	private Manifest manifest;
 	private Manifest savedManifest;
@@ -169,9 +172,9 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 	}
 
 	private void offerReload(final Manifest diskManifest) {
-		final MessageDialog dialog = new MessageDialog(getSite().getShell(), Messages.ManifestEditor_ReplaceTitle,
-				null, Messages.ManifestEditor_ReplaceMessage, MessageDialog.WARNING, 1,
-				Messages.ManifestEditor_Replace, Messages.ManifestEditor_KeepEditing);
+		final MessageDialog dialog = new MessageDialog(getSite().getShell(), Messages.ManifestEditor_ReplaceTitle, null,
+				Messages.ManifestEditor_ReplaceMessage, MessageDialog.WARNING, 1, Messages.ManifestEditor_Replace,
+				Messages.ManifestEditor_KeepEditing);
 		if (openDiskDialog(dialog) != Window.OK) {
 			dismissedDiskManifest = diskManifest;
 			return;
@@ -350,6 +353,32 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 		}
 	};
 
+	private static boolean hasLinkedVersionChange(final IResourceDelta libraryRoot) {
+		if (libraryRoot == null) {
+			return false;
+		}
+		if (hasLinkChange(libraryRoot)) {
+			return true;
+		}
+		for (final IResourceDelta library : libraryRoot.getAffectedChildren()) {
+			if (library.getResource().getType() != IResource.FOLDER
+					&& (library.getFlags() & IResourceDelta.TYPE) == 0) {
+				continue;
+			}
+			final IResourceDelta linkedManifest = library.findMember(LINKED_MANIFEST_PATH);
+			if (hasLinkChange(library) || (linkedManifest != null
+					&& (hasLinkChange(linkedManifest) || (linkedManifest.getFlags() & IResourceDelta.CONTENT) != 0))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasLinkChange(final IResourceDelta delta) {
+		return delta.getKind() != IResourceDelta.CHANGED || (delta.getFlags()
+				& (IResourceDelta.REPLACED | IResourceDelta.LOCAL_CHANGED | IResourceDelta.TYPE)) != 0;
+	}
+
 	private final IResourceChangeListener resourceListener = new IResourceChangeListener() {
 		private final IPath externalLibPath = new Path(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
 		private final IPath stdLibPath = new Path(TypeLibraryTags.STANDARD_LIB_FOLDER_NAME);
@@ -361,8 +390,19 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 				return;
 			}
 
-			final boolean manifestChange = event.getType() == IResourceChangeEvent.POST_CHANGE;
-			if (manifestChange ? !hasManifestChange(rootDelta) : !hasLibraryChange(rootDelta)) {
+			final boolean postChange = event.getType() == IResourceChangeEvent.POST_CHANGE;
+			final boolean manifestChanged = postChange && hasManifestChange(rootDelta);
+
+			final IProject project = getProject();
+			final IResourceDelta projectDelta = project != null ? rootDelta.findMember(project.getFullPath()) : null;
+			final IResourceDelta externalDelta = projectDelta != null ? projectDelta.findMember(externalLibPath) : null;
+			final IResourceDelta standardDelta = projectDelta != null ? projectDelta.findMember(stdLibPath) : null;
+
+			final boolean linkedVersionsChanged = postChange
+					&& (hasLinkedVersionChange(externalDelta) || hasLinkedVersionChange(standardDelta));
+
+			final boolean libraryBuildChanged = !postChange && (externalDelta != null || standardDelta != null);
+			if (!manifestChanged && !linkedVersionsChanged && !libraryBuildChanged) {
 				return;
 			}
 
@@ -377,9 +417,14 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 					return;
 				}
 
-				if (manifestChange) {
+				final IFormPage dependencyPage = linkedVersionsChanged ? findPage(DEPENDENCY_PAGE_ID) : null;
+				if (manifestChanged) {
 					checkForExternalChanges();
-				} else {
+				}
+				if (dependencyPage instanceof final DependencyPage page && page == findPage(DEPENDENCY_PAGE_ID)) {
+					page.refreshLinkedLibraryVersions();
+				}
+				if (libraryBuildChanged) {
 					getPages().forEach(ManifestEditorPage::refresh);
 				}
 			});
@@ -392,12 +437,6 @@ public class ManifestEditor extends FormEditor implements IGotoMarker {
 			final IResourceDelta delta = rootDelta.findMember(input.getFile().getFullPath());
 			return delta != null && (delta.getKind() != IResourceDelta.CHANGED
 					|| (delta.getFlags() & (IResourceDelta.CONTENT | IResourceDelta.REPLACED)) != 0);
-		}
-
-		private boolean hasLibraryChange(final IResourceDelta rootDelta) {
-			final IProject project = getProject();
-			final IResourceDelta delta = project != null ? rootDelta.findMember(project.getFullPath()) : null;
-			return delta != null && (delta.findMember(externalLibPath) != null || delta.findMember(stdLibPath) != null);
 		}
 	};
 
