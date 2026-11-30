@@ -34,6 +34,8 @@ import org.eclipse.ui.forms.widgets.FormToolkit;
 
 public abstract class ManifestEditorPage<T extends EObject> extends FormPage {
 
+	private List<Diagnostic> validationMessages = List.of();
+
 	protected ManifestEditorPage(final ManifestEditor editor, final String id, final String title) {
 		super(editor, id, title);
 	}
@@ -93,9 +95,11 @@ public abstract class ManifestEditorPage<T extends EObject> extends FormPage {
 		}
 
 		final var messageManager = getManagedForm().getMessageManager();
-		messageManager.removeAllMessages();
+		validationMessages.forEach(messageManager::removeMessage);
 
-		diagnostics.stream().filter(d -> containsElement(FordiacMarkerHelper.getDiagnosticTarget(d))).forEach(
+		validationMessages = diagnostics.stream().filter(d -> containsElement(FordiacMarkerHelper.getDiagnosticTarget(d)))
+				.toList();
+		validationMessages.forEach(
 				d -> messageManager.addMessage(d, d.getMessage(), null, toMessageProviderSeverity(d.getSeverity())));
 	}
 
