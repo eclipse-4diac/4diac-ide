@@ -292,7 +292,8 @@ public class LibraryPage extends ManifestEditorPage<Exports> {
 		if (descriptor != null && getEditorInput() instanceof final IFileEditorInput input) {
 			try {
 				final IExportWizard wizard = (IExportWizard) descriptor.createWizard();
-				wizard.init(PlatformUI.getWorkbench(), new StructuredSelection(input.getFile()));
+				wizard.init(PlatformUI.getWorkbench(),
+						new StructuredSelection(new Object[] { input.getFile(), selectedLibrary }));
 
 				new WizardDialog(shell, wizard).open();
 

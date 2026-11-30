@@ -21,6 +21,7 @@ import org.eclipse.fordiac.ide.library.model.library.Library;
 import org.eclipse.fordiac.ide.library.ui.Messages;
 import org.eclipse.jface.viewers.ArrayContentProvider;
 import org.eclipse.jface.viewers.ColumnLabelProvider;
+import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.TableViewer;
 import org.eclipse.jface.viewers.TableViewerColumn;
@@ -48,9 +49,12 @@ public class LibrarySelectionPage extends WizardPage {
 	private Button exportAllTypesButton;
 	private Button exportTypesAsSIFB;
 
-	public LibrarySelectionPage(final Collection<Library> libraries) {
+	private final ISelection preselection;
+
+	public LibrarySelectionPage(final Collection<Library> libraries, final ISelection preselection) {
 		super(""); //$NON-NLS-1$
 		this.libraries = libraries;
+		this.preselection = preselection;
 		setTitle(Messages.LibraryExporter_Title);
 		setDescription(Messages.LibraryExporter_Description);
 	}
@@ -66,6 +70,9 @@ public class LibrarySelectionPage extends WizardPage {
 		createTypeSelection(composite);
 
 		setControl(composite);
+
+		viewer.setSelection(preselection, true);
+
 		updatePageComplete();
 	}
 
@@ -134,7 +141,6 @@ public class LibrarySelectionPage extends WizardPage {
 
 		viewer.setContentProvider(ArrayContentProvider.getInstance());
 		viewer.setInput(libraries);
-
 		viewer.addSelectionChangedListener(_ -> updatePageComplete());
 	}
 
