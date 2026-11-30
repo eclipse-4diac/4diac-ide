@@ -190,6 +190,10 @@ public class Messages extends NLS {
 	public static String ManifestEditor_ProductInformation;
 	public static String ManifestEditor_RefreshLibraries;
 	public static String ManifestEditor_RemoveLibrary;
+	public static String ManifestEditor_KeepEditing;
+	public static String ManifestEditor_Replace;
+	public static String ManifestEditor_ReplaceMessage;
+	public static String ManifestEditor_ReplaceTitle;
 	public static String ManifestEditor_SaveError;
 	public static String ManifestEditor_SaveErrorTitle;
 	public static String ManifestEditor_RequiredDependencies;
