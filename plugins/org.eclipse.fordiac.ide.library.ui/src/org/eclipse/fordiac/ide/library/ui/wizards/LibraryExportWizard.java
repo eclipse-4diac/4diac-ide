@@ -34,7 +34,9 @@ import org.eclipse.fordiac.ide.library.ui.Messages;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryTags;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.dialogs.PageChangingEvent;
+import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.IStructuredSelection;
+import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.wizard.Wizard;
 import org.eclipse.jface.wizard.WizardDialog;
 import org.eclipse.swt.widgets.Composite;
@@ -46,6 +48,7 @@ import org.osgi.framework.Version;
 public class LibraryExportWizard extends Wizard implements IExportWizard {
 	private Collection<Library> availableLibraries = Collections.emptyList();
 
+	private Library preselectedLibrary;
 	private LibrarySelectionPage selectionPage;
 	private LibraryExportPreviewPage previewPage;
 
@@ -97,6 +100,10 @@ public class LibraryExportWizard extends Wizard implements IExportWizard {
 			return;
 		}
 
+		final String selectedSymbolicName = selection.size() > 1 && selection.toArray()[1] instanceof final Library lib
+				? lib.getSymbolicName()
+				: null;
+
 		if (!IDE.saveAllEditors(new IResource[] { project.getFile(LibraryManager.MANIFEST) }, true)) {
 			return;
 		}
@@ -106,13 +113,15 @@ public class LibraryExportWizard extends Wizard implements IExportWizard {
 		availableLibraries = manifest != null && manifest.getExports() != null ? manifest.getExports().getLibrary()
 				: Collections.emptyList();
 
+		preselectedLibrary = findPreselectedLibrary(availableLibraries, selectedSymbolicName);
+
 		version = ManifestHelper.getVersion(manifest, new Version("1.0.0")).toString(); //$NON-NLS-1$
 
 	}
 
 	@Override
 	public void addPages() {
-		selectionPage = new LibrarySelectionPage(availableLibraries);
+		selectionPage = new LibrarySelectionPage(availableLibraries, getPreselection());
 		addPage(selectionPage);
 
 		previewPage = new LibraryExportPreviewPage();
@@ -137,11 +146,28 @@ public class LibraryExportWizard extends Wizard implements IExportWizard {
 		return IDE.saveAllEditors(new IResource[] { project.getFolder(TypeLibraryTags.TYPE_LIB_FOLDER_NAME) }, true);
 	}
 
+	private ISelection getPreselection() {
+		if (preselectedLibrary != null) {
+			return new StructuredSelection(preselectedLibrary);
+		}
+		return StructuredSelection.EMPTY;
+	}
+
 	private static IProject getProject(final IStructuredSelection selection) {
 		if (selection != null && selection.getFirstElement() instanceof final IResource resource) {
 			return resource.getProject();
 		}
 		return null;
+	}
+
+	private static Library findPreselectedLibrary(final Collection<Library> libraries, final String symbolicName) {
+		if (symbolicName == null || symbolicName.isBlank()) {
+			return null;
+		}
+
+		final var matches = libraries.stream().filter(lib -> symbolicName.equals(lib.getSymbolicName())).limit(2)
+				.toList();
+		return matches.size() == 1 ? matches.getFirst() : null;
 	}
 
 	private TypeSelectionResult collectTypes() throws InvocationTargetException, InterruptedException {
