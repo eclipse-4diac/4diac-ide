@@ -47,10 +47,13 @@ import org.eclipse.fordiac.ide.library.provider.OfflineLibraryProvider;
 import org.eclipse.fordiac.ide.library.provider.OnlineLibraryProvider;
 import org.eclipse.fordiac.ide.library.ui.Messages;
 import org.eclipse.fordiac.ide.library.ui.editors.manifest.controls.VersionRangeCellEditor;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.RemoveElementOperation;
 import org.eclipse.fordiac.ide.library.ui.wizards.ManageLibraryWizard;
 import org.eclipse.fordiac.ide.library.ui.wizards.UnifiedLibraryImportWizard;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryTags;
 import org.eclipse.jface.dialogs.IMessageProvider;
+import org.eclipse.jface.layout.GridDataFactory;
+import org.eclipse.jface.layout.GridLayoutFactory;
 import org.eclipse.jface.layout.TreeColumnLayout;
 import org.eclipse.jface.viewers.CellEditor;
 import org.eclipse.jface.viewers.CellLabelProvider;
@@ -67,16 +70,15 @@ import org.eclipse.jface.viewers.TreeViewerColumn;
 import org.eclipse.jface.viewers.TreeViewerEditor;
 import org.eclipse.jface.viewers.ViewerCell;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.events.KeyAdapter;
+import org.eclipse.swt.events.KeyEvent;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Display;
-import org.eclipse.swt.widgets.Tree;
 import org.eclipse.ui.forms.IManagedForm;
-import org.eclipse.ui.forms.widgets.ExpandableComposite;
 import org.eclipse.ui.forms.widgets.FormToolkit;
-import org.eclipse.ui.forms.widgets.Section;
 
 class DependencyPage extends ManifestEditorPage<Dependencies> {
 
@@ -100,10 +102,10 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 
 	@Override
 	protected void createPageContent(final Composite parent, final FormToolkit toolkit, final IManagedForm form) {
-		createDependencySection(parent, toolkit);
+		final Composite container = createContainer(parent, toolkit);
 
 		if (isProjectManifest()) {
-			createButtonBar(parent, form);
+			createButtonBar(container, form);
 			refreshLibraries(form);
 		}
 	}
@@ -143,24 +145,21 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 				new LibContainer(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME, libraries.get(Boolean.FALSE)));
 	}
 
-	private void createDependencySection(final Composite parent, final FormToolkit toolkit) {
-		final Section dependencySection = toolkit.createSection(parent, ExpandableComposite.TITLE_BAR);
-		dependencySection.setText(Messages.ManifestEditor_RequiredDependencies);
-		dependencySection.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+	private Composite createContainer(final Composite parent, final FormToolkit toolkit) {
+		final Composite container = new Composite(parent, SWT.NONE);
+		container.setLayout(new GridLayout(2, false));
 
-		final Composite treeContainer = toolkit.createComposite(dependencySection);
-		dependencySection.setClient(treeContainer);
+		GridDataFactory.fillDefaults().grab(true, true).align(SWT.FILL, SWT.FILL).applyTo(container);
 
-		treeContainer.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+		toolkit.adapt(container);
+
+		final Composite tableComposite = toolkit.createComposite(container);
+		tableComposite.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
 		final TreeColumnLayout columnLayout = new TreeColumnLayout();
-		treeContainer.setLayout(columnLayout);
+		tableComposite.setLayout(columnLayout);
 
-		final Tree tree = toolkit.createTree(treeContainer,
-				SWT.BORDER | SWT.SINGLE | SWT.H_SCROLL | SWT.V_SCROLL | SWT.FULL_SELECTION);
-		treeViewer = new TreeViewer(tree);
-
-		treeViewer.getTree().setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+		treeViewer = new TreeViewer(tableComposite, SWT.BORDER | SWT.FULL_SELECTION | SWT.SINGLE);
 
 		configureCommonColumns(columnLayout);
 
@@ -174,46 +173,24 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 		collectLinkedLibraryVersions();
 
 		treeViewer.getTree().setHeaderVisible(true);
-		treeViewer.setContentProvider(new ITreeContentProvider() {
+		treeViewer.getTree().setLinesVisible(true);
+		treeViewer.setContentProvider(contentProvider);
 
-			@Override
-			public boolean hasChildren(final Object element) {
-				if (element instanceof final Collection<?> list) {
-					return !list.isEmpty();
-				}
-				if (element instanceof final LibContainer container) {
-					return !container.children().isEmpty();
-				}
-				return false;
-			}
+		final Composite buttons = toolkit.createComposite(container);
+		buttons.setLayoutData(new GridData(SWT.FILL, SWT.TOP, false, false));
+		GridLayoutFactory.fillDefaults().applyTo(buttons);
 
-			@Override
-			public Object getParent(final Object element) {
-				return null;
-			}
+		if (isProjectManifest()) {
+			final Button importButton = toolkit.createButton(buttons, Messages.ManifestEditor_ImportLibraries, SWT.PUSH);
+			importButton.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+			importButton.addListener(SWT.Selection, _ -> UnifiedLibraryImportWizard
+					.openDialog(getManifestEditor().getProject(), getEditor().getSite().getShell()));
+		}
 
-			@Override
-			public Object[] getElements(final Object inputElement) {
-				if (inputElement instanceof final Collection<?> list) {
-					return list.toArray();
-				}
-				if (inputElement instanceof final LibContainer container) {
-					return container.children().toArray();
-				}
-				return new Object[0];
-			}
-
-			@Override
-			public Object[] getChildren(final Object parentElement) {
-				if (parentElement instanceof final Collection<?> list) {
-					return list.toArray();
-				}
-				if (parentElement instanceof final LibContainer desc) {
-					return desc.children().toArray();
-				}
-				return new Object[0];
-			}
-		});
+		final Button removeButton = toolkit.createButton(buttons, Messages.ManifestEditor_TableRemove, SWT.PUSH);
+		removeButton.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+		removeButton.setEnabled(false);
+		removeButton.addListener(SWT.Selection, _ -> removeDependency());
 
 		final ColumnViewerEditorActivationStrategy activationStrategy = new ColumnViewerEditorActivationStrategy(
 				treeViewer) {
@@ -227,16 +204,39 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 
 		TreeViewerEditor.create(treeViewer, activationStrategy, ColumnViewerEditor.DEFAULT);
 
+		treeViewer.addSelectionChangedListener(
+				_ -> removeButton.setEnabled(treeViewer.getStructuredSelection().getFirstElement() instanceof Required));
+
+		treeViewer.getTree().addKeyListener(new KeyAdapter() {
+			@Override
+			public void keyPressed(final KeyEvent event) {
+				if (event.keyCode == SWT.DEL && removeButton.isEnabled()) {
+					removeDependency();
+				}
+			}
+		});
+
 		treeViewer.setInput(createViewerInput());
-		treeViewer.getTree().setLinesVisible(true);
 		treeViewer.expandAll();
+
+		return container;
+
+	}
+
+	private void removeDependency() {
+		final Object selection = treeViewer.getStructuredSelection().getFirstElement();
+
+		if (selection instanceof final Required required) {
+			execute(new RemoveElementOperation<>(Messages.ManifestEditor_DependencyRemove, getModel().getRequired(),
+					required));
+		}
 	}
 
 	private void createButtonBar(final Composite parent, final IManagedForm form) {
 		final Composite buttonBar = new Composite(parent, SWT.NONE);
 		buttonBar.setLayoutData(new GridData(SWT.END, SWT.CENTER, false, false));
 
-		final GridLayout layout = new GridLayout(3, false);
+		final GridLayout layout = new GridLayout(2, false);
 		buttonBar.setLayout(layout);
 
 		final Button refreshButton = new Button(buttonBar, SWT.PUSH);
@@ -251,12 +251,6 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 		manageLibrariesButton.addListener(SWT.Selection,
 				_ -> ManageLibraryWizard.openDialog(getManifestEditor().getProject(),
 						getEditor().getSite().getShell(), onlineLibraryProvider));
-
-		final Button importLibrariesButton = new Button(buttonBar, SWT.PUSH);
-		importLibrariesButton.setText(Messages.ManifestEditor_ImportLibraries);
-		importLibrariesButton.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, false, false));
-		importLibrariesButton.addListener(SWT.Selection, _ -> UnifiedLibraryImportWizard
-				.openDialog(getManifestEditor().getProject(), getEditor().getSite().getShell()));
 	}
 
 	private static boolean isStandardLib(final String symbolicName) {
@@ -287,7 +281,9 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 		final TreeViewerColumn symbolicNameColumn = new TreeViewerColumn(treeViewer, SWT.NONE);
 		symbolicNameColumn.getColumn().setText(Messages.ManifestEditor_SymbolicName);
 		symbolicNameColumn.setLabelProvider(createLabelProvider(Required::getSymbolicName, cell -> {
-			if (cell.getElement() instanceof LibContainer(final String name, final List<Required> children)) {
+			if (cell.getElement() instanceof
+
+			LibContainer(final String name, final List<Required> children)) {
 				cell.setText(MessageFormat.format("{0} ({1})", name, Integer.valueOf(children.size()))); //$NON-NLS-1$
 			}
 		}, false));
@@ -366,6 +362,47 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 		layout.setColumnData(latestColumn.getColumn(), new ColumnWeightData(20));
 	}
 
+	private final ITreeContentProvider contentProvider = new ITreeContentProvider() {
+
+		@Override
+		public boolean hasChildren(final Object element) {
+			if (element instanceof final Collection<?> list) {
+				return !list.isEmpty();
+			}
+			if (element instanceof final LibContainer container) {
+				return !container.children().isEmpty();
+			}
+			return false;
+		}
+
+		@Override
+		public Object getParent(final Object element) {
+			return null;
+		}
+
+		@Override
+		public Object[] getElements(final Object inputElement) {
+			if (inputElement instanceof final Collection<?> list) {
+				return list.toArray();
+			}
+			if (inputElement instanceof final LibContainer container) {
+				return container.children().toArray();
+			}
+			return new Object[0];
+		}
+
+		@Override
+		public Object[] getChildren(final Object parentElement) {
+			if (parentElement instanceof final Collection<?> list) {
+				return list.toArray();
+			}
+			if (parentElement instanceof final LibContainer desc) {
+				return desc.children().toArray();
+			}
+			return new Object[0];
+		}
+	};
+
 	private void refreshLibraries(final IManagedForm form) {
 		form.getForm().setMessage(Messages.ManifestEditor_RefreshLibraries + " ...", //$NON-NLS-1$
 				IMessageProvider.INFORMATION);
@@ -380,7 +417,7 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 					}
 
 					final String message = status.isOK() ? null : getMessage(status);
-					form.getForm().setMessage(message, toMessageProviderSeverity(status));
+					form.getForm().setMessage(message, toMessageProviderSeverity(status.getSeverity()));
 
 					final Dependencies dependencies = getModel();
 					if (dependencies != null) {
@@ -402,15 +439,6 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 					.collect(Collectors.joining(System.lineSeparator()));
 		}
 		return status.getMessage();
-	}
-
-	private static int toMessageProviderSeverity(final IStatus status) {
-		return switch (status.getSeverity()) {
-		case IStatus.ERROR -> IMessageProvider.ERROR;
-		case IStatus.WARNING -> IMessageProvider.WARNING;
-		case IStatus.INFO -> IMessageProvider.INFORMATION;
-		default -> IMessageProvider.NONE;
-		};
 	}
 
 	private CellLabelProvider createLabelProvider(final Function<Required, String> textProvider,
