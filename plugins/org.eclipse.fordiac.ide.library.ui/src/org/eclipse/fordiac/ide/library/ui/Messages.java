@@ -176,7 +176,6 @@ public class Messages extends NLS {
 	public static String ManifestEditor_IncludePattern;
 	public static String ManifestEditor_IncludePatternAdd;
 	public static String ManifestEditor_IncludePatternRemove;
-	public static String ManifestEditor_InvalidDate;
 	public static String ManifestEditor_InvalidVersion;
 	public static String ManifestEditor_LatestInRange;
 	public static String ManifestEditor_Latest;
