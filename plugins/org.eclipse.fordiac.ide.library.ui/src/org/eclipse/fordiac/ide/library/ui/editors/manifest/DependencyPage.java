@@ -123,7 +123,6 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 		if (treeViewer == null || treeViewer.getControl().isDisposed()) {
 			return;
 		}
-		collectLinkedLibraryVersions();
 		final List<LibContainer> input = createViewerInput();
 		if (input.equals(treeViewer.getInput())) {
 			treeViewer.refresh();
@@ -132,6 +131,13 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 			treeViewer.setInput(input);
 			treeViewer.expandAll();
 			treeViewer.setSelection(selection);
+		}
+	}
+
+	void refreshLinkedLibraryVersions() {
+		if (treeViewer != null && !treeViewer.getControl().isDisposed() && isProjectManifest()) {
+			collectLinkedLibraryVersions();
+			refresh();
 		}
 	}
 
@@ -168,12 +174,11 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 
 		if (isProjectManifest()) {
 			configureProjectManifestColumns(columnLayout);
+			collectLinkedLibraryVersions();
 		}
 
 		// do not compute dependencies
 		offlineLibraryProvider.refresh(new NullProgressMonitor(), false);
-
-		collectLinkedLibraryVersions();
 
 		treeViewer.getTree().setHeaderVisible(true);
 		treeViewer.getTree().setLinesVisible(true);
@@ -190,7 +195,6 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 			importButton.addListener(SWT.Selection, _ -> {
 				final ManifestEditor editor = getManifestEditor();
 				UnifiedLibraryImportWizard.openDialog(editor.getProject(), editor.getSite().getShell());
-				// editor.checkForExternalChanges();
 			});
 		}
 
