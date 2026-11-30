@@ -10,6 +10,7 @@
  * Contributors:
  *   Zijun Tang - initial API and implementation
  *   Tim Grocki - keep PDOs assigned to any sync manager
+ *   Moritz Pflaum - device category from the ESI physics
  *******************************************************************************/
 package org.eclipse.fordiac.ide.ethercat;
 
@@ -19,6 +20,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -29,6 +32,8 @@ import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 
+import org.eclipse.core.runtime.ILog;
+
 import org.eclipse.fordiac.ide.ethercat.model.Device;
 import org.eclipse.fordiac.ide.ethercat.model.Module;
 import org.eclipse.fordiac.ide.ethercat.model.Pdo;
@@ -38,6 +43,7 @@ import org.eclipse.fordiac.ide.model.IdentifierVerifier;
 import org.eclipse.fordiac.ide.model.util.XMLResourceOptions;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
@@ -199,12 +205,70 @@ public class EsiFileParser {
 			}
 			device.productCode = typeElement.getAttribute("ProductCode"); //$NON-NLS-1$
 			device.revisionNo = typeElement.getAttribute("RevisionNo"); //$NON-NLS-1$
-			device.setDeviceCategory(
-					hasSlots(deviceElement) ? Device.DeviceCategory.GEN_Coupler : Device.DeviceCategory.GEN_Device);
+			final Optional<Device.DeviceCategory> category = categoryOf(deviceElement);
+			if (category.isEmpty()) {
+				ILog.of(EsiFileParser.class).warn(String.format(
+						"4diac EtherCAT: %s (Physics \"%s\") is not supported out-of-the-box yet and was not imported. " //$NON-NLS-1$
+								+ "See modules/ethercat/SUPPORTED.md (Not supported) in 4diac FORTE.", //$NON-NLS-1$
+						originalDeviceType, deviceElement.getAttribute("Physics"))); //$NON-NLS-1$
+				return null;
+			}
+			device.setDeviceCategory(category.get());
+			device.physics = deviceElement.getAttribute("Physics").trim().toUpperCase(); //$NON-NLS-1$
+			device.portLabels = portLabels(deviceElement);
 			return device;
 		} catch(final Exception e) {
 			return null;
 		}
+	}
+
+	/**
+	 * Role of a device on the bus from its slots and its ESI physics (port by port:
+	 * Y = 100BASE-TX, K = E-Bus).
+	 *
+	 * @return empty if the role is not supported out-of-the-box (e.g. E-Bus to
+	 *         Ethernet extension, junction, fiber)
+	 */
+	public static Optional<Device.DeviceCategory> categoryOf(final Element deviceElement) {
+		if (hasSlots(deviceElement)) {
+			return Optional.of(Device.DeviceCategory.GEN_Coupler);
+		}
+		final String physics = deviceElement.getAttribute("Physics").trim().toUpperCase(); //$NON-NLS-1$
+		if (physics.isEmpty() || physics.equals("Y") || physics.equals("YY")) { //$NON-NLS-1$ //$NON-NLS-2$
+			return Optional.of(Device.DeviceCategory.GEN_Device);
+		}
+		if (physics.chars().allMatch(c -> c == 'K')) {
+			return Optional.of(Device.DeviceCategory.GEN_Terminal);
+		}
+		if (physics.charAt(0) == 'Y' && physics.chars().filter(c -> c == 'K').count() == 1
+				&& physics.chars().filter(c -> c == 'Y').count() <= 2
+				&& physics.chars().allMatch(c -> c == 'K' || c == 'Y')) {
+			return Optional.of(Device.DeviceCategory.GEN_EbusCoupler);
+		}
+		return Optional.empty();
+	}
+
+	private static List<String> portLabels(final Element deviceElement) {
+		final List<String> labels = new ArrayList<>();
+		final Element info = childElement(deviceElement, "Info"); //$NON-NLS-1$
+		if (info != null) {
+			for (Node node = info.getFirstChild(); node != null; node = node.getNextSibling()) {
+				if (node instanceof final Element port && "Port".equals(port.getTagName())) { //$NON-NLS-1$
+					final Element label = childElement(port, "Label"); //$NON-NLS-1$
+					labels.add(label == null ? null : label.getTextContent().trim());
+				}
+			}
+		}
+		return labels;
+	}
+
+	private static Element childElement(final Element parent, final String tagName) {
+		for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
+			if (node instanceof final Element element && tagName.equals(element.getTagName())) {
+				return element;
+			}
+		}
+		return null;
 	}
 
 	private static boolean hasSlots(final Element deviceElement) {

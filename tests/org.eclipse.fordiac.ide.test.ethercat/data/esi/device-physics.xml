@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026 MSR Software GmbH
+  SPDX-License-Identifier: EPL-2.0 AND CC0-1.0
+  AI Disclosure: This file was largely generated with Anthropic Claude and Cursor.
+  The AI-generated portions are made available under CC0-1.0.
+  One device per bus role; Physics lists the ports (Y = 100BASE-TX, K = E-Bus).
+-->
+<EtherCATInfo>
+  <Vendor>
+    <Id>#x00000002</Id>
+    <Name LcId="1033">Test Vendor</Name>
+  </Vendor>
+  <Descriptions>
+    <Devices>
+      <Device Physics="YKY">
+        <Type ProductCode="#x00000001" RevisionNo="#x00000001">TerminalBusCoupler</Type>
+        <Name LcId="1033">Coupler like EK1100</Name>
+        <Info>
+          <Port><Type>MII</Type><Label>X1 IN</Label></Port>
+          <Port><Type>EBUS</Type></Port>
+          <Port><Type>MII</Type><Label>X2 OUT</Label></Port>
+        </Info>
+      </Device>
+      <Device Physics="YK">
+        <Type ProductCode="#x00000008" RevisionNo="#x00000001">TerminalBusCouplerWithoutX2</Type>
+        <Name LcId="1033">Coupler like EK1100-0030</Name>
+      </Device>
+      <Device Physics="KK">
+        <Type ProductCode="#x00000002" RevisionNo="#x00000001">DigitalInputTerminal</Type>
+        <Name LcId="1033">Terminal like EL1008</Name>
+        <Sm Enable="1" StartAddress="#x1000" ControlByte="#x26" DefaultSize="128">MBoxOut</Sm>
+        <Sm Enable="1" StartAddress="#x1080" ControlByte="#x22" DefaultSize="128">MBoxIn</Sm>
+        <Sm Enable="0" StartAddress="#x1100" ControlByte="#x24">Outputs</Sm>
+        <Sm Enable="1" StartAddress="#x1180" ControlByte="#x20" DefaultSize="1">Inputs</Sm>
+        <TxPdo Sm="3" Fixed="1" Mandatory="1">
+          <Index>#x1a00</Index>
+          <Name>Channel 1</Name>
+          <Entry>
+            <Index>#x6000</Index>
+            <SubIndex>1</SubIndex>
+            <BitLen>1</BitLen>
+            <Name>Input</Name>
+            <DataType>BOOL</DataType>
+          </Entry>
+        </TxPdo>
+      </Device>
+      <Device Physics="YY">
+        <Type ProductCode="#x00000003" RevisionNo="#x00000001">CompactDevice</Type>
+        <Name LcId="1033">RJ45 device</Name>
+        <Sm Enable="1" StartAddress="#x1000" ControlByte="#x26" DefaultSize="128">MBoxOut</Sm>
+        <Sm Enable="1" StartAddress="#x1080" ControlByte="#x22" DefaultSize="128">MBoxIn</Sm>
+        <Sm Enable="1" StartAddress="#x1100" ControlByte="#x64" DefaultSize="1">Outputs</Sm>
+        <RxPdo Sm="2" Fixed="1" Mandatory="1">
+          <Index>#x1600</Index>
+          <Name>Channel 1</Name>
+          <Entry>
+            <Index>#x7000</Index>
+            <SubIndex>1</SubIndex>
+            <BitLen>8</BitLen>
+            <Name>Output</Name>
+            <DataType>USINT</DataType>
+          </Entry>
+        </RxPdo>
+      </Device>
+      <Device>
+        <Type ProductCode="#x00000004" RevisionNo="#x00000001">DeviceWithoutPhysics</Type>
+        <Name LcId="1033">No Physics attribute</Name>
+      </Device>
+      <Device Physics="YY">
+        <Type ProductCode="#x00000005" RevisionNo="#x00000001">ModularDevice</Type>
+        <Name LcId="1033">Modular device with slots</Name>
+        <Slots SlotPdoIncrement="16" SlotIndexIncrement="16">
+          <Slot MinInstances="0" MaxInstances="1">
+            <Name>Slot 1</Name>
+            <ModuleIdent>#x00000100</ModuleIdent>
+          </Slot>
+        </Slots>
+      </Device>
+      <Device Physics="KY">
+        <Type ProductCode="#x00000006" RevisionNo="#x00000001">EbusExtension</Type>
+        <Name LcId="1033">E-Bus to Ethernet like EK1110</Name>
+      </Device>
+      <Device Physics="YYYY">
+        <Type ProductCode="#x00000007" RevisionNo="#x00000001">Junction</Type>
+        <Name LcId="1033">Junction like EK1122</Name>
+      </Device>
+    </Devices>
+  </Descriptions>
+</EtherCATInfo>
