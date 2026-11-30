@@ -12,6 +12,7 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.structuredtextalgorithm.resource;
 
+import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.fordiac.ide.model.libraryElement.Attribute;
 import org.eclipse.fordiac.ide.model.libraryElement.Connection;
@@ -28,6 +29,7 @@ import org.eclipse.fordiac.ide.structuredtextalgorithm.stalgorithm.STAlgorithmBo
 import org.eclipse.fordiac.ide.structuredtextalgorithm.stalgorithm.STMethodBody;
 import org.eclipse.fordiac.ide.structuredtextcore.resource.STCoreResourceDescriptionStrategy;
 import org.eclipse.xtext.resource.IEObjectDescription;
+import org.eclipse.xtext.resource.IReferenceDescription;
 import org.eclipse.xtext.util.IAcceptor;
 
 public class STAlgorithmResourceDescriptionStrategy extends STCoreResourceDescriptionStrategy {
@@ -61,6 +63,17 @@ public class STAlgorithmResourceDescriptionStrategy extends STCoreResourceDescri
 		case final Connection _ -> false;
 		// export by default:
 		default -> super.createEObjectDescriptions(eObject, acceptor);
+		};
+	}
+
+	@Override
+	public boolean createReferenceDescriptions(final EObject from, final URI exportedContainerURI,
+			final IAcceptor<IReferenceDescription> acceptor) {
+		return switch (from) {
+		// do not index references from root library elements (and sub-elements)
+		case final LibraryElement libraryElement when libraryElement.eContainer() == null -> false;
+		// index references by default
+		default -> super.createReferenceDescriptions(from, exportedContainerURI, acceptor);
 		};
 	}
 }
