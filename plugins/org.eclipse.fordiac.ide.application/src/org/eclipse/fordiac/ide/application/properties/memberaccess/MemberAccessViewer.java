@@ -169,7 +169,16 @@ public class MemberAccessViewer {
 		if (ie == null) {
 			return null;
 		}
-		return new ChangePinVisibilityCommand(ie, visible);
+		final ChangePinVisibilityCommand cmd = new ChangePinVisibilityCommand(ie, visible);
+		if (!block.isMapped()) {
+			return cmd;
+		}
+
+		final IInterfaceElement mappedIE = block.getOpposite().getInterface().getInterfaceElement(path, visible);
+		if (mappedIE == null) {
+			return cmd;
+		}
+		return cmd.chain(new ChangePinVisibilityCommand(mappedIE, visible));
 	}
 
 	private static void hookScrollForwarding(final CheckboxTreeViewer viewer) {
@@ -194,14 +203,13 @@ public class MemberAccessViewer {
 		});
 	}
 
-	private static void forwardScrollEvent(Scrollable scrollable, MouseEvent event) {
+	private static void forwardScrollEvent(final Scrollable scrollable, final MouseEvent event) {
 		Composite p = scrollable.getParent();
 		while (p != null) {
 			if (p instanceof final ScrolledComposite sc) {
 				final ScrollBar parentVBar = sc.getVerticalBar();
 				if (parentVBar != null && parentVBar.isVisible()) {
-					parentVBar
-							.setSelection(parentVBar.getSelection() + parentVBar.getIncrement() * -event.count);
+					parentVBar.setSelection(parentVBar.getSelection() + parentVBar.getIncrement() * -event.count);
 					final Event fwd = new Event();
 					fwd.widget = parentVBar;
 					fwd.detail = SWT.NONE;
