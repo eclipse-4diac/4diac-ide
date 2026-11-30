@@ -55,6 +55,7 @@ import org.eclipse.fordiac.ide.library.model.library.Product;
 import org.eclipse.fordiac.ide.library.model.library.Required;
 import org.eclipse.fordiac.ide.library.model.library.VersionInfo;
 import org.eclipse.fordiac.ide.library.model.library.util.LibraryResourceFactoryImpl;
+import org.eclipse.fordiac.ide.model.preferences.PreferenceProvider;
 import org.eclipse.fordiac.ide.model.util.XMLResourceOptions;
 import org.osgi.framework.Version;
 
@@ -64,6 +65,8 @@ public final class ManifestHelper {
 	private static final String SCOPE_LIBRARY = "Library"; //$NON-NLS-1$
 	private static final String BASE_VERSION = "1.0.0"; //$NON-NLS-1$
 	private static final String UTF_8 = "UTF-8"; //$NON-NLS-1$
+	private static final String TYPE_MANAGEMENT_PREFERENCES_ID = "org.eclipse.fordiac.ide.typemanagement"; //$NON-NLS-1$
+	private static final String AUTHOR_PREFERENCE = "Author"; //$NON-NLS-1$
 
 	// duplicated from SystemManager to avoid dependencies
 	private static final String FORDIAC_PROJECT_NATURE_ID = "org.eclipse.fordiac.ide.systemmanagement.FordiacNature"; //$NON-NLS-1$
@@ -256,7 +259,7 @@ public final class ManifestHelper {
 	 * @return the created manifest
 	 */
 	public static Manifest createProjectManifest(final IProject project, final Collection<Required> dependencies) {
-		final Manifest manifest = createManifest(SCOPE_PROJECT);
+		final Manifest manifest = createManifest(SCOPE_PROJECT, getConfiguredAuthor(project));
 		final IFile manifestFile = project.getFile(MANIFEST_FILENAME);
 		final Product product = manifest.getProduct();
 		product.setName(project.getName());
@@ -287,7 +290,13 @@ public final class ManifestHelper {
 	 */
 	public static Manifest createLibraryManifest(final java.nio.file.Path folder, final Library library,
 			final String version) throws IOException {
-		final Manifest manifest = createManifest(SCOPE_LIBRARY);
+		return createLibraryManifest(folder, library, version, getConfiguredAuthor(null));
+	}
+
+	/** Creates a library manifest with the author from the source project. */
+	public static Manifest createLibraryManifest(final java.nio.file.Path folder, final Library library,
+			final String version, final String author) throws IOException {
+		final Manifest manifest = createManifest(SCOPE_LIBRARY, author);
 		final java.nio.file.Path manifestFile = folder.resolve(MANIFEST_FILENAME);
 		final Product product = manifest.getProduct();
 
@@ -326,10 +335,21 @@ public final class ManifestHelper {
 	 * @return the created manifest
 	 */
 	public static Manifest createManifest(final String scope) {
+		return createManifest(scope, getConfiguredAuthor(null));
+	}
+
+	private static Manifest createManifest(final String scope, final String author) {
 		final Manifest manifest = factory.createManifest();
 		manifest.setScope(scope);
-		ensureProductInformation(manifest);
+		ensureProductInformation(manifest, author);
 		return manifest;
+	}
+
+	/** Returns the configured author for a project, or the user name without a project. */
+	public static String getConfiguredAuthor(final IProject project) {
+		final String defaultAuthor = System.getProperty("user.name"); //$NON-NLS-1$
+		return project == null ? defaultAuthor
+				: PreferenceProvider.getString(TYPE_MANAGEMENT_PREFERENCES_ID, AUTHOR_PREFERENCE, defaultAuthor, project);
 	}
 
 	/**
@@ -339,6 +359,11 @@ public final class ManifestHelper {
 	 * @return whether the manifest was changed
 	 */
 	public static boolean ensureProductInformation(final Manifest manifest) {
+		return ensureProductInformation(manifest, getConfiguredAuthor(null));
+	}
+
+	/** Initializes missing product information with the supplied author. */
+	public static boolean ensureProductInformation(final Manifest manifest, final String author) {
 		Product product = manifest.getProduct();
 		if (product == null) {
 			product = factory.createProduct();
@@ -351,7 +376,7 @@ public final class ManifestHelper {
 
 		final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd"); //$NON-NLS-1$
 		final VersionInfo versionInfo = factory.createVersionInfo();
-		versionInfo.setAuthor(System.getProperty("user.name")); //$NON-NLS-1$
+		versionInfo.setAuthor(author);
 		versionInfo.setVersion(BASE_VERSION);
 		versionInfo.setDate(formatter.format(LocalDate.now(ZoneId.systemDefault())));
 
