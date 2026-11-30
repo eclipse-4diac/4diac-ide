@@ -78,6 +78,7 @@ import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.forms.IManagedForm;
+import org.eclipse.ui.forms.IMessageManager;
 import org.eclipse.ui.forms.widgets.FormToolkit;
 
 class DependencyPage extends ManifestEditorPage<Dependencies> {
@@ -88,6 +89,8 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 
 	private static final Comparator<LibraryDescriptor> VERSION_DESCENDING = Comparator
 			.comparing(LibraryDescriptor::version).reversed();
+
+	private static final String REFRESH_STATUS_MESSAGE_KEY = "org.eclipse.fordiac.ide.library.ui.editors.manifest.DependencyPage.refresh"; //$NON-NLS-1$
 
 	private TreeViewer treeViewer;
 
@@ -408,8 +411,11 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 	};
 
 	private void refreshLibraries(final IManagedForm form) {
-		form.getForm().setMessage(Messages.ManifestEditor_RefreshLibraries + " ...", //$NON-NLS-1$
-				IMessageProvider.INFORMATION);
+		final IMessageManager messageManager = form.getMessageManager();
+
+		messageManager.addMessage(REFRESH_STATUS_MESSAGE_KEY, Messages.ManifestEditor_RefreshLibraries + " ...", //$NON-NLS-1$
+				null, IMessageProvider.INFORMATION);
+
 		final Job job = new Job(Messages.ManageLibraryWizard_LoadRemoteVersions) {
 			@Override
 			protected IStatus run(final IProgressMonitor monitor) {
@@ -420,8 +426,12 @@ class DependencyPage extends ManifestEditorPage<Dependencies> {
 						return;
 					}
 
-					final String message = status.isOK() ? null : getMessage(status);
-					form.getForm().setMessage(message, toMessageProviderSeverity(status.getSeverity()));
+					final int severity = toMessageProviderSeverity(status.getSeverity());
+					if (severity == IMessageProvider.NONE) {
+						messageManager.removeMessage(REFRESH_STATUS_MESSAGE_KEY);
+					} else {
+						messageManager.addMessage(REFRESH_STATUS_MESSAGE_KEY, getMessage(status), null, severity);
+					}
 
 					final Dependencies dependencies = getModel();
 					if (dependencies != null) {
