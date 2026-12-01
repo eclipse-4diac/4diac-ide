@@ -223,6 +223,27 @@ class TypedValueConverterTest {
 	}
 
 	@Test
+	void toValueStringStructTest() {
+		final StructuredType structType = DataFactory.eINSTANCE.createStructuredType();
+		structType.setName("StringTestStruct");
+		structType.getMemberVariables().add(createVarDeclaration("a", ElementaryTypes.STRING));
+		structType.getMemberVariables().add(createVarDeclaration("b", ElementaryTypes.STRING));
+		typeLibrary.addTypeEntry(new DataTypeEntryMock(structType, typeLibrary, null));
+		assertEquals(Map.of("a", "4diac", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:='4diac',b:='IDE')"));
+		assertEquals(Map.of("a", "4diac", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("StringTestStruct#(a:='4diac',b:='IDE')"));
+		assertEquals(Map.of("a", "$$4diac$$", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:='$$$$4diac$$$$',b:='IDE')"));
+		assertEquals(Map.of("a", "$'4diac", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:='$$$'4diac',b:='IDE')"));
+		assertEquals(Map.of("a", "4diac$", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:='4diac$$',b:='IDE')"));
+		assertEquals(Map.of("a", "4diac ", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:='4diac$20',b:='IDE')"));
+	}
+
+	@Test
 	void toValueEnumTest() {
 		final EnumeratedType enumType = DataFactory.eINSTANCE.createEnumeratedType();
 		enumType.setName("TestEnum");
