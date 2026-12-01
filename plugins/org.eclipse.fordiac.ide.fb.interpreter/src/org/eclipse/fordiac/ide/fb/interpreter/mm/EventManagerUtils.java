@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2021, 2022 Johannes Kepler University Linz and others
+ * Copyright (c) 2021 Johannes Kepler University Linz and others, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -11,6 +11,7 @@
  *   Antonio Garmend�a, Bianca Wiesmayr
  *       - initial implementation and/or documentation
  *   Paul Pavlicek - cleanup
+ *   Michael Oberlehner - keep the evaluator caches for further transactions
  *******************************************************************************/
 package org.eclipse.fordiac.ide.fb.interpreter.mm;
 
@@ -40,14 +41,35 @@ public final class EventManagerUtils {
 	}
 
 	public static void process(final EventManager eventManager) {
-		processInternal(eventManager, false);
+		process(eventManager, false);
+	}
+
+	/**
+	 * Processes the transactions of the event manager.
+	 *
+	 * @param eventManager the event manager
+	 * @param keepCaches   if true, the cached evaluators are kept after processing, so that further transactions
+	 *                     processed with {@link #processFbTransaction(FBTransaction, long)} continue with the state of
+	 *                     the internal FBs; the caller has to call {@link #clearCaches()} when it is done
+	 */
+	public static void process(final EventManager eventManager, final boolean keepCaches) {
+		processInternal(eventManager, false, keepCaches);
 	}
 
 	public static void processNetwork(final EventManager eventManager) {
-		processInternal(eventManager, true);
+		processInternal(eventManager, true, false);
 	}
 
-	private static void processInternal(final EventManager eventManager, final boolean network) {
+	/**
+	 * Drops the cached evaluators and closes their executor, e.g. after a type has changed or when a caller that kept
+	 * the caches with {@link #process(EventManager, boolean)} is done.
+	 */
+	public static void clearCaches() {
+		DefaultRunFBType.clearCaches();
+	}
+
+	private static void processInternal(final EventManager eventManager, final boolean network,
+			final boolean keepCaches) {
 		DefaultRunFBType.clearCaches();
 		ServiceInterfaceFBTypeDefaultInterpreter.setOutputInitO(true);
 		final var transactions = eventManager.getTransactions();
@@ -77,7 +99,9 @@ public final class EventManagerUtils {
 				time += transaction.getDuration();
 			}
 		} finally {
-			DefaultRunFBType.clearCaches();
+			if (!keepCaches) {
+				DefaultRunFBType.clearCaches();
+			}
 		}
 	}
 

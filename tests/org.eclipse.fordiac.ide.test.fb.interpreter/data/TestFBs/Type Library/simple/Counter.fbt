@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FBType Name="Counter" Comment="Simple FB that keeps a count between its events">
+	<Identification Standard="61499-1" Description="Copyright (c) 2026 Osoft e.U.&#10; &#10;This program and the accompanying materials are made&#10;available under the terms of the Eclipse Public License 2.0&#10;which is available at https://www.eclipse.org/legal/epl-2.0/&#10;&#10;SPDX-License-Identifier: EPL-2.0">
+	</Identification>
+	<VersionInfo Version="1.0" Author="Michael Oberlehner" Date="2026-12-07">
+	</VersionInfo>
+	<InterfaceList>
+		<EventInputs>
+			<Event Name="REQ" Type="Event" Comment="Normal Execution Request">
+				<With Var="IN"/>
+			</Event>
+		</EventInputs>
+		<EventOutputs>
+			<Event Name="CNF" Type="Event" Comment="Execution Confirmation">
+				<With Var="OUT"/>
+			</Event>
+		</EventOutputs>
+		<InputVars>
+			<VarDeclaration Name="IN" Type="INT" Comment="Value that is added to the count"/>
+		</InputVars>
+		<OutputVars>
+			<VarDeclaration Name="OUT" Type="INT" Comment="Count"/>
+		</OutputVars>
+	</InterfaceList>
+	<SimpleFB>
+		<InternalVars>
+			<VarDeclaration Name="CNT" Type="INT" Comment="Count, kept between the events"/>
+		</InternalVars>
+		<ECState Name="REQ">
+			<ECAction Algorithm="REQ" Output="CNF"/>
+		</ECState>
+		<Algorithm Name="REQ" Comment="">
+			<ST><![CDATA[CNT := CNT + IN;
+OUT := CNT;
+]]></ST>
+		</Algorithm>
+	</SimpleFB>
+</FBType>

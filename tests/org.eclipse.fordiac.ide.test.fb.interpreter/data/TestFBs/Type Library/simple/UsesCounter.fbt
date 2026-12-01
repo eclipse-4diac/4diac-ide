@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FBType Name="UsesCounter" Comment="Simple FB with the stateful internal FB Counter">
+	<Identification Standard="61499-1" Description="Copyright (c) 2026 Osoft e.U.&#10; &#10;This program and the accompanying materials are made&#10;available under the terms of the Eclipse Public License 2.0&#10;which is available at https://www.eclipse.org/legal/epl-2.0/&#10;&#10;SPDX-License-Identifier: EPL-2.0">
+	</Identification>
+	<VersionInfo Version="1.0" Author="Michael Oberlehner" Date="2026-12-07">
+	</VersionInfo>
+	<InterfaceList>
+		<EventInputs>
+			<Event Name="REQ" Type="Event" Comment="Normal Execution Request">
+				<With Var="X"/>
+			</Event>
+		</EventInputs>
+		<EventOutputs>
+			<Event Name="CNF" Type="Event" Comment="Execution Confirmation">
+				<With Var="Y"/>
+			</Event>
+		</EventOutputs>
+		<InputVars>
+			<VarDeclaration Name="X" Type="INT" Comment="Value that the internal FB adds to its count"/>
+		</InputVars>
+		<OutputVars>
+			<VarDeclaration Name="Y" Type="INT" Comment="Count of the internal FB"/>
+		</OutputVars>
+	</InterfaceList>
+	<SimpleFB>
+		<InternalVars>
+			<FB Name="cnt" Type="Counter"/>
+		</InternalVars>
+		<ECState Name="REQ">
+			<ECAction Algorithm="REQ" Output="CNF"/>
+		</ECState>
+		<Algorithm Name="REQ" Comment="">
+			<ST><![CDATA[cnt(IN := X);
+Y := cnt.OUT;
+]]></ST>
+		</Algorithm>
+	</SimpleFB>
+</FBType>

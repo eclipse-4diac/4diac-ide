@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,10 +9,13 @@
  *
  * Contributors:
  *   Michael Oberlehner - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - keep the evaluator caches for further transactions
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.fb.interpreter.infra;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,16 +28,19 @@ import java.util.OptionalLong;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.fordiac.ide.export.forte_ng.st.StructuredTextSupportFactory;
+import org.eclipse.fordiac.ide.fb.interpreter.OpSem.EventManager;
 import org.eclipse.fordiac.ide.fb.interpreter.OpSem.FBTransaction;
 import org.eclipse.fordiac.ide.fb.interpreter.api.EventManagerFactory;
 import org.eclipse.fordiac.ide.fb.interpreter.api.RuntimeFactory;
 import org.eclipse.fordiac.ide.fb.interpreter.api.TransactionFactory;
 import org.eclipse.fordiac.ide.fb.interpreter.mm.EventManagerProcessor;
 import org.eclipse.fordiac.ide.fb.interpreter.mm.EventManagerUtils;
+import org.eclipse.fordiac.ide.fb.interpreter.mm.VariableUtils;
 import org.eclipse.fordiac.ide.globalconstantseditor.GlobalConstantsStandaloneSetup;
 import org.eclipse.fordiac.ide.model.eval.EvaluatorThreadPoolExecutor;
 import org.eclipse.fordiac.ide.model.eval.fb.FBEvaluatorFactory;
 import org.eclipse.fordiac.ide.model.eval.st.StructuredTextEvaluatorFactory;
+import org.eclipse.fordiac.ide.model.libraryElement.Event;
 import org.eclipse.fordiac.ide.model.libraryElement.FBType;
 import org.eclipse.fordiac.ide.structuredtextalgorithm.STAlgorithmStandaloneSetup;
 import org.eclipse.fordiac.ide.structuredtextfunctioneditor.STFunctionStandaloneSetup;
@@ -83,6 +89,81 @@ public class EvaluatorExecutorLifecycleTest {
 
 	@Test
 	@SuppressWarnings("static-method")
+	public void testProcessKeepingCaches() throws ReflectiveOperationException {
+		STAlgorithmStandaloneSetup.doSetup();
+		StructuredTextEvaluatorFactory.register();
+		FBEvaluatorFactory.register();
+		StructuredTextSupportFactory.register();
+		GlobalConstantsStandaloneSetup.doSetup();
+		STFunctionStandaloneSetup.doSetup();
+
+		clearCaches();
+		try {
+			final FBType fbType = AbstractInterpreterTest.loadFBType("E_CTU"); //$NON-NLS-1$
+			final Event event = fbType.getInterfaceList().getEventInputs().stream()
+					.filter(input -> input.getName().equals("R")).findFirst().orElseThrow(); //$NON-NLS-1$
+			final EventManager eventManager = EventManagerFactory.createFrom(List.of(event), fbType);
+			EventManagerUtils.process(eventManager, true);
+
+			// the evaluator and its executor stay for further transactions
+			final Map<?, ?> cache = evaluatorCache();
+			final Object entry = cache.get("E_CTU"); //$NON-NLS-1$
+			assertNotNull(entry);
+			final EvaluatorThreadPoolExecutor executor = executorOf(entry);
+			assertFalse(executor.isTerminated());
+
+			final FBTransaction next = TransactionFactory.createFrom(event,
+					EventManagerUtils.getLatestFbRuntime((FBTransaction) eventManager.getTransactions().getFirst()));
+			EventManagerUtils.processFbTransaction(next);
+			assertTrue(next.getExceptions().isEmpty());
+			assertSame(entry, cache.get("E_CTU")); //$NON-NLS-1$
+
+			EventManagerUtils.clearCaches();
+			assertTrue(cache.isEmpty());
+			assertTrue(executor.isTerminated());
+
+			// without keeping them, processing clears the caches at the end
+			EventManagerUtils.process(EventManagerFactory.createFrom(List.of(event), fbType));
+			assertTrue(cache.isEmpty());
+		} finally {
+			clearCaches();
+		}
+	}
+
+	@Test
+	@SuppressWarnings("static-method")
+	public void testProcessKeepingStateOfInternalFB() throws ReflectiveOperationException {
+		STAlgorithmStandaloneSetup.doSetup();
+		StructuredTextEvaluatorFactory.register();
+		FBEvaluatorFactory.register();
+		StructuredTextSupportFactory.register();
+		GlobalConstantsStandaloneSetup.doSetup();
+		STFunctionStandaloneSetup.doSetup();
+
+		clearCaches();
+		try {
+			final FBType fbType = AbstractInterpreterTest.loadFBType("UsesCounter"); //$NON-NLS-1$
+			VariableUtils.setVariable(fbType, "X", "1"); //$NON-NLS-1$ //$NON-NLS-2$
+			final Event event = fbType.getInterfaceList().getEventInputs().getFirst();
+			final EventManager eventManager = EventManagerFactory.createFrom(List.of(event), fbType);
+			EventManagerUtils.process(eventManager, true);
+			final FBTransaction first = (FBTransaction) eventManager.getTransactions().getFirst();
+			assertTrue(first.getExceptions().isEmpty());
+			assertEquals("1", firstOutputOf(first)); //$NON-NLS-1$
+
+			// the internal FB continues with its count instead of starting again
+			final FBTransaction next = TransactionFactory.createFrom(event,
+					EventManagerUtils.getLatestFbRuntime(first));
+			EventManagerUtils.processFbTransaction(next);
+			assertTrue(next.getExceptions().isEmpty());
+			assertEquals("2", firstOutputOf(next)); //$NON-NLS-1$
+		} finally {
+			clearCaches();
+		}
+	}
+
+	@Test
+	@SuppressWarnings("static-method")
 	public void testIdleProcessorClosesSharedResources() throws ReflectiveOperationException {
 		final EventManagerProcessor processor = new EventManagerProcessor(EventManagerFactory.createFrom(List.of()), null);
 		try {
@@ -100,6 +181,11 @@ public class EvaluatorExecutorLifecycleTest {
 			setter.setAccessible(true);
 			setter.invoke(null, true);
 		}
+	}
+
+	private static String firstOutputOf(final FBTransaction transaction) {
+		return transaction.getOutputEventOccurrences().getFirst().getEvent().getWith().getFirst().getVariables()
+				.getValue().getValue();
 	}
 
 	private static FBTransaction process(final FBType fbType, final String eventName) {
