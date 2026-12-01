@@ -41,7 +41,7 @@ public final class DeploymentHelper {
 			try {
 				return VariableOperations.newVariable(varDecl).toString(false);
 			} catch (final Exception e) {
-				if (forceDeployement()) {
+				if (forceDeployment()) {
 					return varDecl.getValue().getValue();
 				}
 				throw new DeploymentException(MessageFormat.format(Messages.DeploymentHelper_VariableValueError,
@@ -72,7 +72,7 @@ public final class DeploymentHelper {
 				// convert to destination string
 				return VariableOperations.newVariable(destination, value).toString(false);
 			} catch (final Exception e) {
-				if (forceDeployement()) {
+				if (forceDeployment()) {
 					return source.getValue().getValue();
 				}
 				throw new DeploymentException(MessageFormat.format(Messages.DeploymentHelper_VariableValueError,
@@ -137,7 +137,7 @@ public final class DeploymentHelper {
 		return ""; //$NON-NLS-1$
 	}
 
-	private static boolean forceDeployement() {
+	private static boolean forceDeployment() {
 		if (ForceDeploymentHelper.forceDeployment == null) {
 			ForceDeploymentHelper.forceDeployment = Boolean.FALSE;
 			final String[] args = Platform.getCommandLineArgs();
