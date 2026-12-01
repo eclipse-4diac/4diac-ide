@@ -83,7 +83,7 @@ public final class DeploymentHelper {
 				return VariableOperations.newVariable(destination, value).toString(false);
 			} catch (final Exception e) {
 				final String sourceValue = source.getValueString();
-				if (forceDeployement() && !sourceValue.isEmpty()) {
+				if (forceDeployement() && sourceValue != null && !sourceValue.isEmpty()) {
 					return sourceValue;
 				}
 				throw new DeploymentException(MessageFormat.format(Messages.DeploymentHelper_VariableValueError,
