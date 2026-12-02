@@ -13858,9 +13858,9 @@ rule__STRepeatArrayInitElement__InitExpressionsAssignment_2
 	}
 :
 	(
-		{ before(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_2_0()); }
-		ruleSTInitializerExpression
-		{ after(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_2_0()); }
+		{ before(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_2_0()); }
+		ruleSTArrayInitElement
+		{ after(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_2_0()); }
 	)
 ;
 finally {
@@ -13873,9 +13873,9 @@ rule__STRepeatArrayInitElement__InitExpressionsAssignment_3_1
 	}
 :
 	(
-		{ before(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_3_1_0()); }
-		ruleSTInitializerExpression
-		{ after(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_3_1_0()); }
+		{ before(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_3_1_0()); }
+		ruleSTArrayInitElement
+		{ after(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_3_1_0()); }
 	)
 ;
 finally {

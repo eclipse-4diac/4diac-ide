@@ -866,20 +866,18 @@ public class STCoreGrammarAccess extends AbstractElementFinder.AbstractGrammarEl
 		private final RuleCall cRepetitionsINTTerminalRuleCall_0_0 = (RuleCall)cRepetitionsAssignment_0.eContents().get(0);
 		private final Keyword cLeftParenthesisKeyword_1 = (Keyword)cGroup.eContents().get(1);
 		private final Assignment cInitExpressionsAssignment_2 = (Assignment)cGroup.eContents().get(2);
-		private final RuleCall cInitExpressionsSTInitializerExpressionParserRuleCall_2_0 = (RuleCall)cInitExpressionsAssignment_2.eContents().get(0);
+		private final RuleCall cInitExpressionsSTArrayInitElementParserRuleCall_2_0 = (RuleCall)cInitExpressionsAssignment_2.eContents().get(0);
 		private final Group cGroup_3 = (Group)cGroup.eContents().get(3);
 		private final Keyword cCommaKeyword_3_0 = (Keyword)cGroup_3.eContents().get(0);
 		private final Assignment cInitExpressionsAssignment_3_1 = (Assignment)cGroup_3.eContents().get(1);
-		private final RuleCall cInitExpressionsSTInitializerExpressionParserRuleCall_3_1_0 = (RuleCall)cInitExpressionsAssignment_3_1.eContents().get(0);
+		private final RuleCall cInitExpressionsSTArrayInitElementParserRuleCall_3_1_0 = (RuleCall)cInitExpressionsAssignment_3_1.eContents().get(0);
 		private final Keyword cRightParenthesisKeyword_4 = (Keyword)cGroup.eContents().get(4);
 		
 		//STRepeatArrayInitElement:
-		//    repetitions=INT '(' initExpressions+=STInitializerExpression (','
-		//    initExpressions+=STInitializerExpression)* ')';
+		//    repetitions=INT '(' initExpressions+=STArrayInitElement (',' initExpressions+=STArrayInitElement)* ')';
 		@Override public ParserRule getRule() { return rule; }
 		
-		//repetitions=INT '(' initExpressions+=STInitializerExpression (','
-		//initExpressions+=STInitializerExpression)* ')'
+		//repetitions=INT '(' initExpressions+=STArrayInitElement (',' initExpressions+=STArrayInitElement)* ')'
 		public Group getGroup() { return cGroup; }
 		
 		//repetitions=INT
@@ -891,24 +889,23 @@ public class STCoreGrammarAccess extends AbstractElementFinder.AbstractGrammarEl
 		//'('
 		public Keyword getLeftParenthesisKeyword_1() { return cLeftParenthesisKeyword_1; }
 		
-		//initExpressions+=STInitializerExpression
+		//initExpressions+=STArrayInitElement
 		public Assignment getInitExpressionsAssignment_2() { return cInitExpressionsAssignment_2; }
 		
-		//STInitializerExpression
-		public RuleCall getInitExpressionsSTInitializerExpressionParserRuleCall_2_0() { return cInitExpressionsSTInitializerExpressionParserRuleCall_2_0; }
+		//STArrayInitElement
+		public RuleCall getInitExpressionsSTArrayInitElementParserRuleCall_2_0() { return cInitExpressionsSTArrayInitElementParserRuleCall_2_0; }
 		
-		//(','
-		//   initExpressions+=STInitializerExpression)*
+		//(',' initExpressions+=STArrayInitElement)*
 		public Group getGroup_3() { return cGroup_3; }
 		
 		//','
 		public Keyword getCommaKeyword_3_0() { return cCommaKeyword_3_0; }
 		
-		//initExpressions+=STInitializerExpression
+		//initExpressions+=STArrayInitElement
 		public Assignment getInitExpressionsAssignment_3_1() { return cInitExpressionsAssignment_3_1; }
 		
-		//STInitializerExpression
-		public RuleCall getInitExpressionsSTInitializerExpressionParserRuleCall_3_1_0() { return cInitExpressionsSTInitializerExpressionParserRuleCall_3_1_0; }
+		//STArrayInitElement
+		public RuleCall getInitExpressionsSTArrayInitElementParserRuleCall_3_1_0() { return cInitExpressionsSTArrayInitElementParserRuleCall_3_1_0; }
 		
 		//')'
 		public Keyword getRightParenthesisKeyword_4() { return cRightParenthesisKeyword_4; }
@@ -4800,8 +4797,7 @@ public class STCoreGrammarAccess extends AbstractElementFinder.AbstractGrammarEl
 	}
 	
 	//STRepeatArrayInitElement:
-	//    repetitions=INT '(' initExpressions+=STInitializerExpression (','
-	//    initExpressions+=STInitializerExpression)* ')';
+	//    repetitions=INT '(' initExpressions+=STArrayInitElement (',' initExpressions+=STArrayInitElement)* ')';
 	public STRepeatArrayInitElementElements getSTRepeatArrayInitElementAccess() {
 		return pSTRepeatArrayInitElement;
 	}

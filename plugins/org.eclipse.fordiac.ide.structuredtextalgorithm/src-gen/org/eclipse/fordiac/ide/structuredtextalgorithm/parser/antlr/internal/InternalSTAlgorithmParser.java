@@ -4338,7 +4338,7 @@ public class InternalSTAlgorithmParser extends AbstractInternalAntlrParser {
                 if ( (LA34_2==LeftParenthesis) ) {
                     alt34=2;
                 }
-                else if ( (LA34_2==EOF||LA34_2==AND||LA34_2==MOD||LA34_2==XOR||(LA34_2>=AsteriskAsterisk && LA34_2<=FullStopFullStop)||(LA34_2>=LessThanSignEqualsSign && LA34_2<=LessThanSignGreaterThanSign)||LA34_2==GreaterThanSignEqualsSign||LA34_2==OR||LA34_2==Ampersand||(LA34_2>=Asterisk && LA34_2<=Solidus)||(LA34_2>=LessThanSign && LA34_2<=GreaterThanSign)||LA34_2==RightSquareBracket) ) {
+                else if ( (LA34_2==EOF||LA34_2==AND||LA34_2==MOD||LA34_2==XOR||(LA34_2>=AsteriskAsterisk && LA34_2<=FullStopFullStop)||(LA34_2>=LessThanSignEqualsSign && LA34_2<=LessThanSignGreaterThanSign)||LA34_2==GreaterThanSignEqualsSign||LA34_2==OR||LA34_2==Ampersand||(LA34_2>=RightParenthesis && LA34_2<=Solidus)||(LA34_2>=LessThanSign && LA34_2<=GreaterThanSign)||LA34_2==RightSquareBracket) ) {
                     alt34=1;
                 }
                 else {
@@ -4577,7 +4577,7 @@ public class InternalSTAlgorithmParser extends AbstractInternalAntlrParser {
 
 
     // $ANTLR start "ruleSTRepeatArrayInitElement"
-    // InternalSTAlgorithmParser.g:1538:1: ruleSTRepeatArrayInitElement returns [EObject current=null] : ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTInitializerExpression ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) ) )* otherlv_5= RightParenthesis ) ;
+    // InternalSTAlgorithmParser.g:1538:1: ruleSTRepeatArrayInitElement returns [EObject current=null] : ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTArrayInitElement ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) ) )* otherlv_5= RightParenthesis ) ;
     public final EObject ruleSTRepeatArrayInitElement() throws RecognitionException {
         EObject current = null;
 
@@ -4594,11 +4594,11 @@ public class InternalSTAlgorithmParser extends AbstractInternalAntlrParser {
         	enterRule();
 
         try {
-            // InternalSTAlgorithmParser.g:1544:2: ( ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTInitializerExpression ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) ) )* otherlv_5= RightParenthesis ) )
-            // InternalSTAlgorithmParser.g:1545:2: ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTInitializerExpression ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) ) )* otherlv_5= RightParenthesis )
+            // InternalSTAlgorithmParser.g:1544:2: ( ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTArrayInitElement ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) ) )* otherlv_5= RightParenthesis ) )
+            // InternalSTAlgorithmParser.g:1545:2: ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTArrayInitElement ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) ) )* otherlv_5= RightParenthesis )
             {
-            // InternalSTAlgorithmParser.g:1545:2: ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTInitializerExpression ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) ) )* otherlv_5= RightParenthesis )
-            // InternalSTAlgorithmParser.g:1546:3: ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTInitializerExpression ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) ) )* otherlv_5= RightParenthesis
+            // InternalSTAlgorithmParser.g:1545:2: ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTArrayInitElement ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) ) )* otherlv_5= RightParenthesis )
+            // InternalSTAlgorithmParser.g:1546:3: ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTArrayInitElement ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) ) )* otherlv_5= RightParenthesis
             {
             // InternalSTAlgorithmParser.g:1546:3: ( (lv_repetitions_0_0= RULE_INT ) )
             // InternalSTAlgorithmParser.g:1547:4: (lv_repetitions_0_0= RULE_INT )
@@ -4636,19 +4636,19 @@ public class InternalSTAlgorithmParser extends AbstractInternalAntlrParser {
               			newLeafNode(otherlv_1, grammarAccess.getSTRepeatArrayInitElementAccess().getLeftParenthesisKeyword_1());
               		
             }
-            // InternalSTAlgorithmParser.g:1568:3: ( (lv_initExpressions_2_0= ruleSTInitializerExpression ) )
-            // InternalSTAlgorithmParser.g:1569:4: (lv_initExpressions_2_0= ruleSTInitializerExpression )
+            // InternalSTAlgorithmParser.g:1568:3: ( (lv_initExpressions_2_0= ruleSTArrayInitElement ) )
+            // InternalSTAlgorithmParser.g:1569:4: (lv_initExpressions_2_0= ruleSTArrayInitElement )
             {
-            // InternalSTAlgorithmParser.g:1569:4: (lv_initExpressions_2_0= ruleSTInitializerExpression )
-            // InternalSTAlgorithmParser.g:1570:5: lv_initExpressions_2_0= ruleSTInitializerExpression
+            // InternalSTAlgorithmParser.g:1569:4: (lv_initExpressions_2_0= ruleSTArrayInitElement )
+            // InternalSTAlgorithmParser.g:1570:5: lv_initExpressions_2_0= ruleSTArrayInitElement
             {
             if ( state.backtracking==0 ) {
 
-              					newCompositeNode(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_2_0());
+              					newCompositeNode(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_2_0());
               				
             }
             pushFollow(FOLLOW_32);
-            lv_initExpressions_2_0=ruleSTInitializerExpression();
+            lv_initExpressions_2_0=ruleSTArrayInitElement();
 
             state._fsp--;
             if (state.failed) return current;
@@ -4661,7 +4661,7 @@ public class InternalSTAlgorithmParser extends AbstractInternalAntlrParser {
               						current,
               						"initExpressions",
               						lv_initExpressions_2_0,
-              						"org.eclipse.fordiac.ide.structuredtextcore.STCore.STInitializerExpression");
+              						"org.eclipse.fordiac.ide.structuredtextcore.STCore.STArrayInitElement");
               					afterParserOrEnumRuleCall();
               				
             }
@@ -4671,7 +4671,7 @@ public class InternalSTAlgorithmParser extends AbstractInternalAntlrParser {
 
             }
 
-            // InternalSTAlgorithmParser.g:1587:3: (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) ) )*
+            // InternalSTAlgorithmParser.g:1587:3: (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) ) )*
             loop35:
             do {
                 int alt35=2;
@@ -4684,7 +4684,7 @@ public class InternalSTAlgorithmParser extends AbstractInternalAntlrParser {
 
                 switch (alt35) {
             	case 1 :
-            	    // InternalSTAlgorithmParser.g:1588:4: otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) )
+            	    // InternalSTAlgorithmParser.g:1588:4: otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) )
             	    {
             	    otherlv_3=(Token)match(input,Comma,FOLLOW_27); if (state.failed) return current;
             	    if ( state.backtracking==0 ) {
@@ -4692,19 +4692,19 @@ public class InternalSTAlgorithmParser extends AbstractInternalAntlrParser {
             	      				newLeafNode(otherlv_3, grammarAccess.getSTRepeatArrayInitElementAccess().getCommaKeyword_3_0());
             	      			
             	    }
-            	    // InternalSTAlgorithmParser.g:1592:4: ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) )
-            	    // InternalSTAlgorithmParser.g:1593:5: (lv_initExpressions_4_0= ruleSTInitializerExpression )
+            	    // InternalSTAlgorithmParser.g:1592:4: ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) )
+            	    // InternalSTAlgorithmParser.g:1593:5: (lv_initExpressions_4_0= ruleSTArrayInitElement )
             	    {
-            	    // InternalSTAlgorithmParser.g:1593:5: (lv_initExpressions_4_0= ruleSTInitializerExpression )
-            	    // InternalSTAlgorithmParser.g:1594:6: lv_initExpressions_4_0= ruleSTInitializerExpression
+            	    // InternalSTAlgorithmParser.g:1593:5: (lv_initExpressions_4_0= ruleSTArrayInitElement )
+            	    // InternalSTAlgorithmParser.g:1594:6: lv_initExpressions_4_0= ruleSTArrayInitElement
             	    {
             	    if ( state.backtracking==0 ) {
 
-            	      						newCompositeNode(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_3_1_0());
+            	      						newCompositeNode(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_3_1_0());
             	      					
             	    }
             	    pushFollow(FOLLOW_32);
-            	    lv_initExpressions_4_0=ruleSTInitializerExpression();
+            	    lv_initExpressions_4_0=ruleSTArrayInitElement();
 
             	    state._fsp--;
             	    if (state.failed) return current;
@@ -4717,7 +4717,7 @@ public class InternalSTAlgorithmParser extends AbstractInternalAntlrParser {
             	      							current,
             	      							"initExpressions",
             	      							lv_initExpressions_4_0,
-            	      							"org.eclipse.fordiac.ide.structuredtextcore.STCore.STInitializerExpression");
+            	      							"org.eclipse.fordiac.ide.structuredtextcore.STCore.STArrayInitElement");
             	      						afterParserOrEnumRuleCall();
             	      					
             	    }

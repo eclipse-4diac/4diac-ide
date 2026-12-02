@@ -2470,7 +2470,7 @@ public class InternalSTCoreParser extends AbstractInternalAntlrParser {
             else if ( (LA19_0==RULE_INT) ) {
                 int LA19_2 = input.LA(2);
 
-                if ( (LA19_2==EOF||LA19_2==AND||LA19_2==MOD||LA19_2==XOR||(LA19_2>=AsteriskAsterisk && LA19_2<=FullStopFullStop)||(LA19_2>=LessThanSignEqualsSign && LA19_2<=LessThanSignGreaterThanSign)||LA19_2==GreaterThanSignEqualsSign||LA19_2==OR||LA19_2==Ampersand||(LA19_2>=Asterisk && LA19_2<=Solidus)||(LA19_2>=LessThanSign && LA19_2<=GreaterThanSign)||LA19_2==RightSquareBracket) ) {
+                if ( (LA19_2==EOF||LA19_2==AND||LA19_2==MOD||LA19_2==XOR||(LA19_2>=AsteriskAsterisk && LA19_2<=FullStopFullStop)||(LA19_2>=LessThanSignEqualsSign && LA19_2<=LessThanSignGreaterThanSign)||LA19_2==GreaterThanSignEqualsSign||LA19_2==OR||LA19_2==Ampersand||(LA19_2>=RightParenthesis && LA19_2<=Solidus)||(LA19_2>=LessThanSign && LA19_2<=GreaterThanSign)||LA19_2==RightSquareBracket) ) {
                     alt19=1;
                 }
                 else if ( (LA19_2==LeftParenthesis) ) {
@@ -2712,7 +2712,7 @@ public class InternalSTCoreParser extends AbstractInternalAntlrParser {
 
 
     // $ANTLR start "ruleSTRepeatArrayInitElement"
-    // InternalSTCoreParser.g:908:1: ruleSTRepeatArrayInitElement returns [EObject current=null] : ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTInitializerExpression ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) ) )* otherlv_5= RightParenthesis ) ;
+    // InternalSTCoreParser.g:908:1: ruleSTRepeatArrayInitElement returns [EObject current=null] : ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTArrayInitElement ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) ) )* otherlv_5= RightParenthesis ) ;
     public final EObject ruleSTRepeatArrayInitElement() throws RecognitionException {
         EObject current = null;
 
@@ -2729,11 +2729,11 @@ public class InternalSTCoreParser extends AbstractInternalAntlrParser {
         	enterRule();
 
         try {
-            // InternalSTCoreParser.g:914:2: ( ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTInitializerExpression ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) ) )* otherlv_5= RightParenthesis ) )
-            // InternalSTCoreParser.g:915:2: ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTInitializerExpression ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) ) )* otherlv_5= RightParenthesis )
+            // InternalSTCoreParser.g:914:2: ( ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTArrayInitElement ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) ) )* otherlv_5= RightParenthesis ) )
+            // InternalSTCoreParser.g:915:2: ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTArrayInitElement ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) ) )* otherlv_5= RightParenthesis )
             {
-            // InternalSTCoreParser.g:915:2: ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTInitializerExpression ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) ) )* otherlv_5= RightParenthesis )
-            // InternalSTCoreParser.g:916:3: ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTInitializerExpression ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) ) )* otherlv_5= RightParenthesis
+            // InternalSTCoreParser.g:915:2: ( ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTArrayInitElement ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) ) )* otherlv_5= RightParenthesis )
+            // InternalSTCoreParser.g:916:3: ( (lv_repetitions_0_0= RULE_INT ) ) otherlv_1= LeftParenthesis ( (lv_initExpressions_2_0= ruleSTArrayInitElement ) ) (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) ) )* otherlv_5= RightParenthesis
             {
             // InternalSTCoreParser.g:916:3: ( (lv_repetitions_0_0= RULE_INT ) )
             // InternalSTCoreParser.g:917:4: (lv_repetitions_0_0= RULE_INT )
@@ -2771,19 +2771,19 @@ public class InternalSTCoreParser extends AbstractInternalAntlrParser {
               			newLeafNode(otherlv_1, grammarAccess.getSTRepeatArrayInitElementAccess().getLeftParenthesisKeyword_1());
               		
             }
-            // InternalSTCoreParser.g:938:3: ( (lv_initExpressions_2_0= ruleSTInitializerExpression ) )
-            // InternalSTCoreParser.g:939:4: (lv_initExpressions_2_0= ruleSTInitializerExpression )
+            // InternalSTCoreParser.g:938:3: ( (lv_initExpressions_2_0= ruleSTArrayInitElement ) )
+            // InternalSTCoreParser.g:939:4: (lv_initExpressions_2_0= ruleSTArrayInitElement )
             {
-            // InternalSTCoreParser.g:939:4: (lv_initExpressions_2_0= ruleSTInitializerExpression )
-            // InternalSTCoreParser.g:940:5: lv_initExpressions_2_0= ruleSTInitializerExpression
+            // InternalSTCoreParser.g:939:4: (lv_initExpressions_2_0= ruleSTArrayInitElement )
+            // InternalSTCoreParser.g:940:5: lv_initExpressions_2_0= ruleSTArrayInitElement
             {
             if ( state.backtracking==0 ) {
 
-              					newCompositeNode(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_2_0());
+              					newCompositeNode(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_2_0());
               				
             }
             pushFollow(FOLLOW_21);
-            lv_initExpressions_2_0=ruleSTInitializerExpression();
+            lv_initExpressions_2_0=ruleSTArrayInitElement();
 
             state._fsp--;
             if (state.failed) return current;
@@ -2796,7 +2796,7 @@ public class InternalSTCoreParser extends AbstractInternalAntlrParser {
               						current,
               						"initExpressions",
               						lv_initExpressions_2_0,
-              						"org.eclipse.fordiac.ide.structuredtextcore.STCore.STInitializerExpression");
+              						"org.eclipse.fordiac.ide.structuredtextcore.STCore.STArrayInitElement");
               					afterParserOrEnumRuleCall();
               				
             }
@@ -2806,7 +2806,7 @@ public class InternalSTCoreParser extends AbstractInternalAntlrParser {
 
             }
 
-            // InternalSTCoreParser.g:957:3: (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) ) )*
+            // InternalSTCoreParser.g:957:3: (otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) ) )*
             loop20:
             do {
                 int alt20=2;
@@ -2819,7 +2819,7 @@ public class InternalSTCoreParser extends AbstractInternalAntlrParser {
 
                 switch (alt20) {
             	case 1 :
-            	    // InternalSTCoreParser.g:958:4: otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) )
+            	    // InternalSTCoreParser.g:958:4: otherlv_3= Comma ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) )
             	    {
             	    otherlv_3=(Token)match(input,Comma,FOLLOW_16); if (state.failed) return current;
             	    if ( state.backtracking==0 ) {
@@ -2827,19 +2827,19 @@ public class InternalSTCoreParser extends AbstractInternalAntlrParser {
             	      				newLeafNode(otherlv_3, grammarAccess.getSTRepeatArrayInitElementAccess().getCommaKeyword_3_0());
             	      			
             	    }
-            	    // InternalSTCoreParser.g:962:4: ( (lv_initExpressions_4_0= ruleSTInitializerExpression ) )
-            	    // InternalSTCoreParser.g:963:5: (lv_initExpressions_4_0= ruleSTInitializerExpression )
+            	    // InternalSTCoreParser.g:962:4: ( (lv_initExpressions_4_0= ruleSTArrayInitElement ) )
+            	    // InternalSTCoreParser.g:963:5: (lv_initExpressions_4_0= ruleSTArrayInitElement )
             	    {
-            	    // InternalSTCoreParser.g:963:5: (lv_initExpressions_4_0= ruleSTInitializerExpression )
-            	    // InternalSTCoreParser.g:964:6: lv_initExpressions_4_0= ruleSTInitializerExpression
+            	    // InternalSTCoreParser.g:963:5: (lv_initExpressions_4_0= ruleSTArrayInitElement )
+            	    // InternalSTCoreParser.g:964:6: lv_initExpressions_4_0= ruleSTArrayInitElement
             	    {
             	    if ( state.backtracking==0 ) {
 
-            	      						newCompositeNode(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_3_1_0());
+            	      						newCompositeNode(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_3_1_0());
             	      					
             	    }
             	    pushFollow(FOLLOW_21);
-            	    lv_initExpressions_4_0=ruleSTInitializerExpression();
+            	    lv_initExpressions_4_0=ruleSTArrayInitElement();
 
             	    state._fsp--;
             	    if (state.failed) return current;
@@ -2852,7 +2852,7 @@ public class InternalSTCoreParser extends AbstractInternalAntlrParser {
             	      							current,
             	      							"initExpressions",
             	      							lv_initExpressions_4_0,
-            	      							"org.eclipse.fordiac.ide.structuredtextcore.STCore.STInitializerExpression");
+            	      							"org.eclipse.fordiac.ide.structuredtextcore.STCore.STArrayInitElement");
             	      						afterParserOrEnumRuleCall();
             	      					
             	    }

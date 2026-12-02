@@ -1029,7 +1029,7 @@ public class STCoreSemanticSequencer extends AbstractDelegatingSemanticSequencer
 	 *     STRepeatArrayInitElement returns STRepeatArrayInitElement
 	 *
 	 * Constraint:
-	 *     (repetitions=INT initExpressions+=STInitializerExpression initExpressions+=STInitializerExpression*)
+	 *     (repetitions=INT initExpressions+=STArrayInitElement initExpressions+=STArrayInitElement*)
 	 * </pre>
 	 */
 	protected void sequence_STRepeatArrayInitElement(ISerializationContext context, STRepeatArrayInitElement semanticObject) {

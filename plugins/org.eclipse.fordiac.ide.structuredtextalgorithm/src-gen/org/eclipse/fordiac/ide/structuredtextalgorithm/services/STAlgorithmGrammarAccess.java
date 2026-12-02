@@ -593,8 +593,7 @@ public class STAlgorithmGrammarAccess extends AbstractElementFinder.AbstractGram
 	}
 	
 	//STRepeatArrayInitElement:
-	//    repetitions=INT '(' initExpressions+=STInitializerExpression (','
-	//    initExpressions+=STInitializerExpression)* ')';
+	//    repetitions=INT '(' initExpressions+=STArrayInitElement (',' initExpressions+=STArrayInitElement)* ')';
 	public STCoreGrammarAccess.STRepeatArrayInitElementElements getSTRepeatArrayInitElementAccess() {
 		return gaSTCore.getSTRepeatArrayInitElementAccess();
 	}

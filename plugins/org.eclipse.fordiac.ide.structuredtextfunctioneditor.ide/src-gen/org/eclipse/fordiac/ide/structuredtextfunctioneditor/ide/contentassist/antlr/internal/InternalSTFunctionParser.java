@@ -9024,7 +9024,7 @@ public class InternalSTFunctionParser extends AbstractInternalContentAssistParse
             else if ( (LA5_0==RULE_INT) ) {
                 int LA5_2 = input.LA(2);
 
-                if ( (LA5_2==EOF||LA5_2==AND||LA5_2==MOD||LA5_2==XOR||(LA5_2>=AsteriskAsterisk && LA5_2<=FullStopFullStop)||(LA5_2>=LessThanSignEqualsSign && LA5_2<=LessThanSignGreaterThanSign)||LA5_2==GreaterThanSignEqualsSign||LA5_2==OR||LA5_2==Ampersand||(LA5_2>=Asterisk && LA5_2<=Solidus)||(LA5_2>=LessThanSign && LA5_2<=GreaterThanSign)||LA5_2==RightSquareBracket) ) {
+                if ( (LA5_2==EOF||LA5_2==AND||LA5_2==MOD||LA5_2==XOR||(LA5_2>=AsteriskAsterisk && LA5_2<=FullStopFullStop)||(LA5_2>=LessThanSignEqualsSign && LA5_2<=LessThanSignGreaterThanSign)||LA5_2==GreaterThanSignEqualsSign||LA5_2==OR||LA5_2==Ampersand||(LA5_2>=RightParenthesis && LA5_2<=Solidus)||(LA5_2>=LessThanSign && LA5_2<=GreaterThanSign)||LA5_2==RightSquareBracket) ) {
                     alt5=1;
                 }
                 else if ( (LA5_2==LeftParenthesis) ) {
@@ -48530,28 +48530,28 @@ public class InternalSTFunctionParser extends AbstractInternalContentAssistParse
 
 
     // $ANTLR start "rule__STRepeatArrayInitElement__InitExpressionsAssignment_2"
-    // InternalSTFunctionParser.g:14810:1: rule__STRepeatArrayInitElement__InitExpressionsAssignment_2 : ( ruleSTInitializerExpression ) ;
+    // InternalSTFunctionParser.g:14810:1: rule__STRepeatArrayInitElement__InitExpressionsAssignment_2 : ( ruleSTArrayInitElement ) ;
     public final void rule__STRepeatArrayInitElement__InitExpressionsAssignment_2() throws RecognitionException {
 
         		int stackSize = keepStackSize();
         	
         try {
-            // InternalSTFunctionParser.g:14814:1: ( ( ruleSTInitializerExpression ) )
-            // InternalSTFunctionParser.g:14815:2: ( ruleSTInitializerExpression )
+            // InternalSTFunctionParser.g:14814:1: ( ( ruleSTArrayInitElement ) )
+            // InternalSTFunctionParser.g:14815:2: ( ruleSTArrayInitElement )
             {
-            // InternalSTFunctionParser.g:14815:2: ( ruleSTInitializerExpression )
-            // InternalSTFunctionParser.g:14816:3: ruleSTInitializerExpression
+            // InternalSTFunctionParser.g:14815:2: ( ruleSTArrayInitElement )
+            // InternalSTFunctionParser.g:14816:3: ruleSTArrayInitElement
             {
             if ( state.backtracking==0 ) {
-               before(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_2_0()); 
+               before(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_2_0()); 
             }
             pushFollow(FOLLOW_2);
-            ruleSTInitializerExpression();
+            ruleSTArrayInitElement();
 
             state._fsp--;
             if (state.failed) return ;
             if ( state.backtracking==0 ) {
-               after(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_2_0()); 
+               after(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_2_0()); 
             }
 
             }
@@ -48575,28 +48575,28 @@ public class InternalSTFunctionParser extends AbstractInternalContentAssistParse
 
 
     // $ANTLR start "rule__STRepeatArrayInitElement__InitExpressionsAssignment_3_1"
-    // InternalSTFunctionParser.g:14825:1: rule__STRepeatArrayInitElement__InitExpressionsAssignment_3_1 : ( ruleSTInitializerExpression ) ;
+    // InternalSTFunctionParser.g:14825:1: rule__STRepeatArrayInitElement__InitExpressionsAssignment_3_1 : ( ruleSTArrayInitElement ) ;
     public final void rule__STRepeatArrayInitElement__InitExpressionsAssignment_3_1() throws RecognitionException {
 
         		int stackSize = keepStackSize();
         	
         try {
-            // InternalSTFunctionParser.g:14829:1: ( ( ruleSTInitializerExpression ) )
-            // InternalSTFunctionParser.g:14830:2: ( ruleSTInitializerExpression )
+            // InternalSTFunctionParser.g:14829:1: ( ( ruleSTArrayInitElement ) )
+            // InternalSTFunctionParser.g:14830:2: ( ruleSTArrayInitElement )
             {
-            // InternalSTFunctionParser.g:14830:2: ( ruleSTInitializerExpression )
-            // InternalSTFunctionParser.g:14831:3: ruleSTInitializerExpression
+            // InternalSTFunctionParser.g:14830:2: ( ruleSTArrayInitElement )
+            // InternalSTFunctionParser.g:14831:3: ruleSTArrayInitElement
             {
             if ( state.backtracking==0 ) {
-               before(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_3_1_0()); 
+               before(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_3_1_0()); 
             }
             pushFollow(FOLLOW_2);
-            ruleSTInitializerExpression();
+            ruleSTArrayInitElement();
 
             state._fsp--;
             if (state.failed) return ;
             if ( state.backtracking==0 ) {
-               after(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTInitializerExpressionParserRuleCall_3_1_0()); 
+               after(grammarAccess.getSTRepeatArrayInitElementAccess().getInitExpressionsSTArrayInitElementParserRuleCall_3_1_0()); 
             }
 
             }

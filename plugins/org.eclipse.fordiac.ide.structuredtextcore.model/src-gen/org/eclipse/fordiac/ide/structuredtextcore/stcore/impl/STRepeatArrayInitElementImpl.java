@@ -36,6 +36,7 @@ import org.eclipse.emf.ecore.util.InternalEList;
 import org.eclipse.fordiac.ide.model.libraryElement.INamedElement;
 
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElement;
+import org.eclipse.fordiac.ide.structuredtextcore.stcore.STArrayInitElement;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STCorePackage;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STInitializerExpression;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STRepeatArrayInitElement;
@@ -83,7 +84,7 @@ public class STRepeatArrayInitElementImpl extends MinimalEObjectImpl.Container i
 	 * @generated
 	 * @ordered
 	 */
-	protected EList<STInitializerExpression> initExpressions;
+	protected EList<STArrayInitElement> initExpressions;
 
 	/**
 	 * <!-- begin-user-doc -->
@@ -133,9 +134,9 @@ public class STRepeatArrayInitElementImpl extends MinimalEObjectImpl.Container i
 	 * @generated
 	 */
 	@Override
-	public EList<STInitializerExpression> getInitExpressions() {
+	public EList<STArrayInitElement> getInitExpressions() {
 		if (initExpressions == null) {
-			initExpressions = new EObjectContainmentEList<STInitializerExpression>(STInitializerExpression.class, this, STCorePackage.ST_REPEAT_ARRAY_INIT_ELEMENT__INIT_EXPRESSIONS);
+			initExpressions = new EObjectContainmentEList<STArrayInitElement>(STArrayInitElement.class, this, STCorePackage.ST_REPEAT_ARRAY_INIT_ELEMENT__INIT_EXPRESSIONS);
 		}
 		return initExpressions;
 	}
@@ -206,7 +207,7 @@ public class STRepeatArrayInitElementImpl extends MinimalEObjectImpl.Container i
 				return;
 			case STCorePackage.ST_REPEAT_ARRAY_INIT_ELEMENT__INIT_EXPRESSIONS:
 				getInitExpressions().clear();
-				getInitExpressions().addAll((Collection<? extends STInitializerExpression>)newValue);
+				getInitExpressions().addAll((Collection<? extends STArrayInitElement>)newValue);
 				return;
 			default:
 				super.eSet(featureID, newValue);
