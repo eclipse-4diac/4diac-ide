@@ -14,6 +14,7 @@ package org.eclipse.fordiac.ide.library.ui.wizards;
 
 import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IProject;
+import org.eclipse.fordiac.ide.library.ui.Messages;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.wizard.Wizard;
@@ -27,7 +28,7 @@ public class UAOLibraryImportWizard extends Wizard implements IImportWizard {
 
 	@Override
 	public void init(final IWorkbench workbench, final IStructuredSelection selection) {
-		setWindowTitle("UAO");
+		setWindowTitle(Messages.UAOLibraryImportWizard_Title);
 		setNeedsProgressMonitor(true);
 
 		final StructuredSelection sel = new StructuredSelection(selection.toList());
@@ -44,7 +45,7 @@ public class UAOLibraryImportWizard extends Wizard implements IImportWizard {
 
 	@Override
 	public void addPages() {
-		firstPage = new UAOLibraryImportWizardPage("import uaolin", selectedProject);
+		firstPage = new UAOLibraryImportWizardPage("uaoLibraryImport", selectedProject); //$NON-NLS-1$
 		addPage(firstPage);
 	}
 

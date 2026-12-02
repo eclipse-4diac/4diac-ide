@@ -12,21 +12,30 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.uao;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.text.MessageFormat;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
+
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.ResourcesPlugin;
+import org.eclipse.core.runtime.ILog;
 import org.eclipse.core.runtime.URIUtil;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.resource.Resource;
@@ -34,12 +43,18 @@ import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LibraryPermission;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
-import org.eclipse.fordiac.ide.util.FordiacLogHelper;
-// UAO generated model (adjust if needed)
+import org.eclipse.fordiac.ide.model.LibraryElementTags;
 import org.tempuri.library.mgmt.LibraryType;
 import org.tempuri.library.mgmt.ManifestType;
 
 public final class UaoLibraryImporter {
+
+	private static final int XML_HEADER_BYTES = 16 * 1024;
+	private static final Map<String, String> XML_TYPE_ENDINGS = Map.of(
+			LibraryElementTags.FB_TYPE, "fbt", LibraryElementTags.ADAPTER_TYPE, "adp", //$NON-NLS-1$ //$NON-NLS-2$
+			LibraryElementTags.SUBAPPTYPE_ELEMENT, "sub", LibraryElementTags.DATA_TYPE, "dtp", //$NON-NLS-1$ //$NON-NLS-2$
+			LibraryElementTags.RESOURCETYPE_ELEMENT, "res", LibraryElementTags.DEVICETYPE_ELEMENT, "dev", //$NON-NLS-1$ //$NON-NLS-2$
+			LibraryElementTags.SEGMENT_TYPE_ELEMENT, "seg", LibraryElementTags.SYSTEM, "sys"); //$NON-NLS-1$ //$NON-NLS-2$
 
 	private static final java.net.URI WORKSPACE_LIB_URI = java.net.URI
 			.create("WORKSPACE_LOC/" + LibraryManager.EXTRACTED_LIB_DIRECTORY); //$NON-NLS-1$
@@ -53,46 +68,77 @@ public final class UaoLibraryImporter {
 
 		final ManifestType uaoManifest = UaoEmfManifestLoader.loadManifestType(uaoFolder).orElse(null);
 		if (uaoManifest == null || uaoManifest.getLibrary() == null) {
-			FordiacLogHelper.logWarning(
+			ILog.get().warn(
 					MessageFormat.format("UAO Manifest.mf could not be loaded as EMF model from {0}", uaoFolder)); //$NON-NLS-1$
 			return null;
 		}
 
-		final LibraryType lib = uaoManifest.getLibrary();
-		final String libName = sanitize(lib.getName(), "unknown"); //$NON-NLS-1$
-		final String libVersion = sanitize(lib.getVersion(), "0.0.0"); //$NON-NLS-1$
-		final String folderName = libName + "-" + libVersion; //$NON-NLS-1$
-
-		final Path workspaceRoot = ResourcesPlugin.getWorkspace().getRoot().getRawLocation().toPath();
-		final Path libRoot = workspaceRoot.resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY);
-		final Path dest = libRoot.resolve(folderName);
-
 		try {
+			final Manifest manifest = UaoTo4diacManifestConverter.convert(uaoManifest);
+			final var product = manifest.getProduct();
+			final String folderName = product.getSymbolicName() + "-" + product.getVersionInfo().getVersion(); //$NON-NLS-1$
+			final Path workspaceRoot = ResourcesPlugin.getWorkspace().getRoot().getLocation().toPath();
+			final Path libRoot = workspaceRoot.resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY);
 			Files.createDirectories(libRoot);
-			deleteFolderIfExists(dest);
-			Files.createDirectories(dest);
+			install(uaoFolder, uaoManifest.getLibrary(), manifest, libRoot.resolve(folderName));
 
-			// Copy/convert types into typelib
-			final Path destTypelib = dest.resolve(LibraryManager.LIB_TYPELIB_FOLDER_NAME);
-			Files.createDirectories(destTypelib);
-			copyAndConvertSources(uaoFolder, lib, destTypelib);
-
-			// Convert UAO EMF manifest -> 4diac manifest model and store MANIFEST.MF
-			final Manifest fordManifest = UaoTo4diacManifestConverter.convert(uaoManifest);
-			write4diacManifest(dest.resolve(LibraryManager.MANIFEST), fordManifest);
-
-		} catch (final Exception e) {
-			FordiacLogHelper.logError("Cannot install UAO library into workspace .lib folder", e); //$NON-NLS-1$
+			final java.net.URI importUri = URIUtil.append(WORKSPACE_LIB_URI, folderName);
+			LibraryManager.INSTANCE.getExtractedLibraries();
+			if (autoImport && project != null
+					&& !LibraryManager.INSTANCE.importLibrary(project, importUri, true, resolve)) {
+				ILog.get().warn("Could not import " + folderName + " into project " + project.getName()); //$NON-NLS-1$ //$NON-NLS-2$
+				return null;
+			}
+			return importUri;
+		} catch (final IOException | RuntimeException e) {
+			ILog.get().error("Cannot import UAO library from " + uaoFolder, e); //$NON-NLS-1$
 			return null;
 		}
+	}
 
-		LibraryManager.INSTANCE.getExtractedLibraries();
-
-		final java.net.URI importUri = URIUtil.append(WORKSPACE_LIB_URI, folderName);
-		if (autoImport && project != null) {
-			LibraryManager.INSTANCE.importLibrary(project, importUri, true, resolve);
+	private static void install(final Path source, final LibraryType library, final Manifest manifest,
+			final Path destination) throws IOException {
+		final Path work = Files.createTempDirectory(destination.getParent(), ".uao-"); //$NON-NLS-1$
+		final Path staged = work.resolve("new"); //$NON-NLS-1$
+		final Path backup = work.resolve("previous"); //$NON-NLS-1$
+		boolean installed = false;
+		try {
+			final Path typelib = Files.createDirectories(staged.resolve(LibraryManager.LIB_TYPELIB_FOLDER_NAME));
+			copyAndConvertSources(source, library, typelib);
+			write4diacManifest(staged.resolve(LibraryManager.MANIFEST), manifest);
+			replaceInstallation(staged, destination, backup);
+			installed = true;
+		} finally {
+			try {
+				deleteFolderIfExists(staged);
+				if (installed) {
+					deleteFolderIfExists(backup);
+				}
+				// If rollback failed, keep the previous installation for recovery.
+				Files.delete(work);
+			} catch (final IOException e) {
+				ILog.get().warn("Could not clean up UAO import directory " + work, e); //$NON-NLS-1$
+			}
 		}
-		return importUri;
+	}
+
+	private static synchronized void replaceInstallation(final Path staged, final Path destination, final Path backup)
+			throws IOException {
+		if (Files.notExists(destination, LinkOption.NOFOLLOW_LINKS)) {
+			Files.move(staged, destination, StandardCopyOption.ATOMIC_MOVE);
+			return;
+		}
+		Files.move(destination, backup, StandardCopyOption.ATOMIC_MOVE);
+		try {
+			Files.move(staged, destination, StandardCopyOption.ATOMIC_MOVE);
+		} catch (final IOException e) {
+			try {
+				Files.move(backup, destination, StandardCopyOption.ATOMIC_MOVE);
+			} catch (final IOException rollbackFailure) {
+				e.addSuppressed(rollbackFailure);
+			}
+			throw e;
+		}
 	}
 
 	private static void write4diacManifest(final Path manifestPath, final Manifest m) throws IOException {
@@ -111,155 +157,95 @@ public final class UaoLibraryImporter {
 		final List<String> sourcePaths = (lib.getSources() != null && lib.getSources().getPath() != null
 				&& !lib.getSources().getPath().isEmpty()) ? lib.getSources().getPath() : List.of("src"); //$NON-NLS-1$
 
+		final Path sourceRoot = uaoFolder.toRealPath();
 		final Set<Path> sourceFiles = new HashSet<>();
-		for (final String sp : sourcePaths) {
-			final String norm = normalizeRelPathOrNull(sp);
-			if (norm == null) {
-				continue;
-			}
-			final Path resolved = uaoFolder.resolve(norm);
-			if (Files.isDirectory(resolved)) {
-				collectTypeCandidates(resolved, sourceFiles);
-			} else if (Files.isRegularFile(resolved)) {
-				sourceFiles.add(resolved);
+		for (final String sourcePath : sourcePaths) {
+			final String relative = normalizeRelPathOrNull(sourcePath);
+			if (relative != null) {
+				collectTypeCandidates(sourceRoot, sourceRoot.resolve(relative).normalize(), sourceFiles);
 			}
 		}
-
-		// Also support modules that already contain "typelib/"
-		final Path existingTypelib = uaoFolder.resolve(LibraryManager.LIB_TYPELIB_FOLDER_NAME);
-		if (Files.isDirectory(existingTypelib)) {
-			collectTypeCandidates(existingTypelib, sourceFiles);
-		}
+		collectTypeCandidates(sourceRoot, sourceRoot.resolve(LibraryManager.LIB_TYPELIB_FOLDER_NAME), sourceFiles);
 
 		for (final Path file : sourceFiles) {
-			final String fileName = file.getFileName().toString();
-			final String ext = getExtension(fileName);
-
-			String targetEnding = null;
-			String targetBaseName = stripExtension(fileName);
-
-			if (LibraryManager.TYPE_ENDINGS.contains(ext)) {
-				targetEnding = ext;
-			} else if ("xml".equalsIgnoreCase(ext)) { //$NON-NLS-1$
-				final DetectedType dt = detectIec61499RootType(file);
-				if (dt != null && dt.ending != null) {
-					targetEnding = dt.ending;
-					if (dt.typeName != null && !dt.typeName.isBlank()) {
-						targetBaseName = dt.typeName.trim();
-					}
-				}
+			if (!file.toRealPath().startsWith(sourceRoot)) {
+				throw new IOException("UAO source outside the library folder: " + file); //$NON-NLS-1$
 			}
-
-			if (targetEnding == null) {
+			final String fileName = file.getFileName().toString();
+			final String targetName = "XML".equals(getExtension(fileName)) ? detectXmlTypeFileName(file) : fileName; //$NON-NLS-1$
+			if (targetName == null) {
 				continue;
 			}
-
-			final Path rel = uaoFolder.relativize(file);
-			final Path relParent = rel.getParent() == null ? Path.of("") : rel.getParent(); //$NON-NLS-1$
-
-			final Path target = destTypelib.resolve(relParent).resolve(targetBaseName + "." + targetEnding); //$NON-NLS-1$
+			final Path target = destTypelib.resolve(sourceRoot.relativize(file)).resolveSibling(targetName).normalize();
+			if (!target.startsWith(destTypelib)) {
+				throw new IOException("UAO type outside the destination folder: " + target); //$NON-NLS-1$
+			}
 			Files.createDirectories(target.getParent());
 			Files.copy(file, target);
-
 			LibraryPermission.setPathReadOnly(target);
 		}
 	}
 
-	private static void collectTypeCandidates(final Path root, final Set<Path> out) throws IOException {
-		Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
+	private static void collectTypeCandidates(final Path sourceRoot, final Path source, final Set<Path> out)
+			throws IOException {
+		if (Files.notExists(source)) {
+			return;
+		}
+		if (!source.toRealPath().startsWith(sourceRoot)) {
+			throw new IOException("UAO source outside the library folder: " + source); //$NON-NLS-1$
+		}
+		Files.walkFileTree(source, new SimpleFileVisitor<>() {
 			@Override
 			public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs) {
-				final String n = file.getFileName().toString().toLowerCase();
-				if (n.endsWith(".xml")) { //$NON-NLS-1$
+				final String ext = getExtension(file.getFileName().toString());
+				if (attrs.isRegularFile() && (LibraryManager.TYPE_ENDINGS.contains(ext) || "XML".equals(ext))) { //$NON-NLS-1$
 					out.add(file);
-				} else {
-					final int dot = n.lastIndexOf('.');
-					if (dot > 0) {
-						final String ext = n.substring(dot + 1);
-						if (LibraryManager.TYPE_ENDINGS.contains(ext)) {
-							out.add(file);
-						}
-					}
 				}
 				return FileVisitResult.CONTINUE;
 			}
 		});
 	}
 
-	private static DetectedType detectIec61499RootType(final Path xmlFile) {
-		try {
-			final String head = readPrefix(xmlFile, 16 * 1024);
-
-			final String[][] map = { { "FBType", "fbt" }, //$NON-NLS-1$ //$NON-NLS-2$
-					{ "AdapterType", "adp" }, //$NON-NLS-1$ //$NON-NLS-2$
-					{ "SubAppType", "sub" }, //$NON-NLS-1$ //$NON-NLS-2$
-					{ "DataType", "dtp" }, //$NON-NLS-1$ //$NON-NLS-2$
-					{ "ResourceType", "res" }, //$NON-NLS-1$ //$NON-NLS-2$
-					{ "DeviceType", "dev" }, //$NON-NLS-1$ //$NON-NLS-2$
-					{ "SegmentType", "seg" }, //$NON-NLS-1$ //$NON-NLS-2$
-					{ "System", "sys" } //$NON-NLS-1$ //$NON-NLS-2$
-			};
-
-			for (final String[] e : map) {
-				final String tag = e[0];
-				final int idx = indexOfStartTag(head, tag);
-				if (idx >= 0) {
-					final String name = extractAttrValueFromTag(head.substring(idx), "Name"); //$NON-NLS-1$
-					return new DetectedType(e[1], name);
+	private static String detectXmlTypeFileName(final Path file) throws IOException {
+		final XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
+		factory.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
+		factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+		try (var stream = Files.newInputStream(file)) {
+			final XMLStreamReader reader = factory
+					.createXMLStreamReader(new ByteArrayInputStream(stream.readNBytes(XML_HEADER_BYTES)));
+			try {
+				while (reader.hasNext()) {
+					if (reader.next() == XMLStreamConstants.START_ELEMENT) {
+						return typeFileName(reader, file);
+					}
 				}
+				return null;
+			} finally {
+				reader.close();
 			}
-		} catch (final IOException e) {
-			// ignore
+		} catch (final XMLStreamException e) {
+			throw new IOException("Could not read the XML root element of " + file, e); //$NON-NLS-1$
 		}
-		return null;
 	}
 
-	private static int indexOfStartTag(final String text, final String localName) {
-		final String needle1 = "<" + localName; //$NON-NLS-1$
-		int i = text.indexOf(needle1);
-		if (i >= 0) {
-			return i;
-		}
-		i = text.indexOf(":" + localName); //$NON-NLS-1$
-		if (i < 0) {
-			return -1;
-		}
-		return text.lastIndexOf('<', i);
-	}
-
-	private static String extractAttrValueFromTag(final String tagAndRest, final String attr) {
-		final String a = attr + "=\""; //$NON-NLS-1$
-		final int i = tagAndRest.indexOf(a);
-		if (i < 0) {
+	private static String typeFileName(final XMLStreamReader reader, final Path file) throws IOException {
+		final String ending = XML_TYPE_ENDINGS.get(reader.getLocalName());
+		if (ending == null) {
 			return null;
 		}
-		final int s = i + a.length();
-		final int e = tagAndRest.indexOf('"', s);
-		return e > s ? tagAndRest.substring(s, e) : null;
-	}
-
-	private static String readPrefix(final Path file, final int maxBytes) throws IOException {
-		final byte[] b = Files.readAllBytes(file);
-		final int len = Math.min(b.length, maxBytes);
-		return new String(b, 0, len, StandardCharsets.UTF_8);
+		final String name = reader.getAttributeValue("", LibraryElementTags.NAME_ATTRIBUTE); //$NON-NLS-1$
+		final String fileName = file.getFileName().toString();
+		final String base = name == null || name.isBlank() ? fileName.substring(0, fileName.lastIndexOf('.'))
+				: name.trim();
+		if (base.indexOf('/') >= 0 || base.indexOf('\\') >= 0) {
+			throw new IOException("Invalid UAO type name in " + file + ": " + base); //$NON-NLS-1$ //$NON-NLS-2$
+		}
+		return base + "." + ending; //$NON-NLS-1$
 	}
 
 	private static String getExtension(final String name) {
 		final int dot = name.lastIndexOf('.');
-		return dot >= 0 ? name.substring(dot + 1) : ""; //$NON-NLS-1$
-	}
-
-	private static String stripExtension(final String name) {
-		final int dot = name.lastIndexOf('.');
-		return dot >= 0 ? name.substring(0, dot) : name;
-	}
-
-	private static String sanitize(final String s, final String fallback) {
-		if (s == null || s.isBlank()) {
-			return fallback;
-		}
-		return s.trim().replaceAll("\\s+", "_") //$NON-NLS-1$ //$NON-NLS-2$
-				.replaceAll("[^0-9A-Za-z._-]", "_"); //$NON-NLS-1$ //$NON-NLS-2$
+		return dot >= 0 ? name.substring(dot + 1).toUpperCase(Locale.ROOT) : ""; //$NON-NLS-1$
 	}
 
 	private static String normalizeRelPathOrNull(final String s) {
@@ -280,33 +266,28 @@ public final class UaoLibraryImporter {
 	}
 
 	private static void deleteFolderIfExists(final Path folder) throws IOException {
-		if (!Files.exists(folder)) {
+		if (Files.notExists(folder, LinkOption.NOFOLLOW_LINKS)) {
 			return;
 		}
 		Files.walkFileTree(folder, new SimpleFileVisitor<Path>() {
 			@Override
 			public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs) throws IOException {
-				LibraryPermission.setPathEditable(file);
+				if (attrs.isRegularFile()) {
+					LibraryPermission.setPathEditable(file);
+				}
 				Files.delete(file);
 				return FileVisitResult.CONTINUE;
 			}
 
 			@Override
 			public FileVisitResult postVisitDirectory(final Path dir, final IOException exc) throws IOException {
+				if (exc != null) {
+					throw exc;
+				}
 				LibraryPermission.setPathEditable(dir);
 				Files.delete(dir);
 				return FileVisitResult.CONTINUE;
 			}
 		});
-	}
-
-	private static final class DetectedType {
-		final String ending;
-		final String typeName;
-
-		DetectedType(final String ending, final String typeName) {
-			this.ending = ending;
-			this.typeName = typeName;
-		}
 	}
 }

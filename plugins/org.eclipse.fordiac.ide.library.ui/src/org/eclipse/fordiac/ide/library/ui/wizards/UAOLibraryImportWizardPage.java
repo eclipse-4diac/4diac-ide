@@ -12,12 +12,17 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.ui.wizards;
 
+import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.fordiac.ide.library.uao.UaoEmfManifestLoader;
 import org.eclipse.fordiac.ide.library.uao.UaoLibraryImporter;
+import org.eclipse.fordiac.ide.library.ui.Messages;
 import org.eclipse.jface.wizard.WizardPage;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.ModifyEvent;
@@ -42,9 +47,8 @@ public class UAOLibraryImportWizardPage extends WizardPage {
 	protected UAOLibraryImportWizardPage(final String pageName, final IProject selectedProject) {
 		super(pageName);
 		this.selectedProject = selectedProject;
-		setTitle("UAO LIUB");
-		setDescription(
-				"Select a UAO module folder (must contain Manifest.mf). It will be loaded as UAO EMF model and converted to a 4diac library."); //$NON-NLS-1$
+		setTitle(Messages.UAOLibraryImportWizard_Title);
+		setDescription(Messages.UAOLibraryImportWizard_Description);
 	}
 
 	@Override
@@ -84,18 +88,44 @@ public class UAOLibraryImportWizardPage extends WizardPage {
 	}
 
 	public boolean convertAndImport() {
-		if (!isComplete()) {
+		validate();
+		if (!isPageComplete()) {
 			return false;
 		}
 
-		final java.net.URI uri = UaoLibraryImporter.convertAndInstall(selectedFolder, selectedProject, true, true);
-
-		return true;
+		final Path folder = selectedFolder;
+		final AtomicBoolean imported = new AtomicBoolean();
+		try {
+			getContainer().run(true, false, monitor -> {
+				monitor.beginTask(Messages.UnifiedLibraryImportWizardPage_LibraryImport, IProgressMonitor.UNKNOWN);
+				try {
+					imported.set(UaoLibraryImporter.convertAndInstall(folder, selectedProject, true, true) != null);
+				} finally {
+					monitor.done();
+				}
+			});
+		} catch (final InvocationTargetException e) {
+			final Throwable cause = e.getTargetException();
+			setErrorMessage(cause.getLocalizedMessage() != null ? cause.getLocalizedMessage() : cause.toString());
+			return false;
+		} catch (final InterruptedException e) {
+			Thread.currentThread().interrupt();
+			setErrorMessage(Messages.UnifiedLibraryImportWizardPage_op_cancled);
+			return false;
+		}
+		if (!imported.get()) {
+			setErrorMessage(Messages.UAOLibraryImportWizard_ImportFailed);
+		}
+		return imported.get();
 	}
 
 	private void validate() {
 		final String text = folderText.getText();
-		selectedFolder = (text == null || text.isBlank()) ? null : Path.of(text);
+		try {
+			selectedFolder = text.isBlank() ? null : Path.of(text);
+		} catch (final InvalidPathException e) {
+			selectedFolder = null;
+		}
 		setPageComplete(isComplete());
 	}
 

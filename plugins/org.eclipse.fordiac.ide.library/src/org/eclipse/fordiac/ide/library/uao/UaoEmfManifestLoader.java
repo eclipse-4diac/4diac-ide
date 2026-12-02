@@ -14,7 +14,6 @@ package org.eclipse.fordiac.ide.library.uao;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.Optional;
 
 import org.eclipse.emf.common.util.URI;
@@ -22,11 +21,11 @@ import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
-import org.eclipse.emf.ecore.xmi.XMLResource;
-import org.eclipse.emf.ecore.xmi.impl.XMLResourceFactoryImpl;
+import org.eclipse.fordiac.ide.model.util.XMLResourceOptions;
 import org.tempuri.library.mgmt.DocumentRoot;
 import org.tempuri.library.mgmt.ManifestType;
 import org.tempuri.library.mgmt.MgmtPackage;
+import org.tempuri.library.mgmt.util.MgmtResourceFactoryImpl;
 
 public final class UaoEmfManifestLoader {
 
@@ -49,22 +48,14 @@ public final class UaoEmfManifestLoader {
 			return Optional.empty();
 		}
 
-		// ensure package is initialized (important if model plugin isn't activated yet)
-		MgmtPackage.eINSTANCE.eClass();
-
-		final ResourceSet rs = new ResourceSetImpl();
-
-		// register package + resource factory for ".mf"
-		rs.getPackageRegistry().put(MgmtPackage.eNS_URI, MgmtPackage.eINSTANCE);
-		rs.getResourceFactoryRegistry().getExtensionToFactoryMap().put("mf", new XMLResourceFactoryImpl()); //$NON-NLS-1$
-
 		final URI uri = URI.createFileURI(mf.toAbsolutePath().toString());
+		final ResourceSet rs = new ResourceSetImpl();
+		rs.getPackageRegistry().put(MgmtPackage.eNS_URI, MgmtPackage.eINSTANCE);
+		rs.getResourceFactoryRegistry().getExtensionToFactoryMap().put(uri.fileExtension(), new MgmtResourceFactoryImpl());
 		final Resource res = rs.createResource(uri);
 
 		try {
-			res.load(Map.of(XMLResource.OPTION_EXTENDED_META_DATA, Boolean.TRUE,
-					XMLResource.OPTION_USE_ENCODED_ATTRIBUTE_STYLE, Boolean.TRUE,
-					XMLResource.OPTION_USE_LEXICAL_HANDLER, Boolean.TRUE));
+			res.load(XMLResourceOptions.DEFAULT_LOAD_OPTIONS);
 		} catch (final Exception e) {
 			return Optional.empty();
 		}

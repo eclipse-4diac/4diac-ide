@@ -17,9 +17,9 @@ import java.util.StringJoiner;
 import org.eclipse.fordiac.ide.library.model.library.Attribute;
 import org.eclipse.fordiac.ide.library.model.library.LibraryFactory;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
+import org.eclipse.fordiac.ide.library.model.library.util.LibraryValidator;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
-import org.osgi.framework.Version;
-// UAO generated model (adjust if needed)
+import org.eclipse.fordiac.ide.library.model.util.VersionComparator;
 import org.tempuri.library.mgmt.DependencyType;
 import org.tempuri.library.mgmt.LibraryType;
 import org.tempuri.library.mgmt.ManifestType;
@@ -35,20 +35,15 @@ public final class UaoTo4diacManifestConverter {
 
 		final LibraryType lib = uaoManifest.getLibrary();
 		if (lib != null && m.getProduct() != null) {
-			final String symbolicName = safe(lib.getName(), "unknown.library"); //$NON-NLS-1$
-			final String displayName = safe(lib.getDisplayName(), symbolicName);
-			String version = lib.getVersion();
-
-			try {
-				new Version(lib.getVersion());
-			} catch (final Exception e) {
-				version = "0.0.0";
-			}
+			final String symbolicName = requireSymbolicName(lib.getName());
+			final String displayName = isBlank(lib.getDisplayName()) ? symbolicName : lib.getDisplayName().trim();
+			final String version = lib.getVersion() == null ? "" : lib.getVersion().trim(); //$NON-NLS-1$
 
 			m.getProduct().setSymbolicName(symbolicName);
 			m.getProduct().setName(displayName);
 			m.getProduct().setComment(lib.getComment());
-			m.getProduct().getVersionInfo().setVersion(version);
+			m.getProduct().getVersionInfo().setVersion(LibraryValidator.INSTANCE.validateVersionSimple(version, null, null)
+					&& VersionComparator.isValidRange(version) ? version : "0.0.0"); //$NON-NLS-1$
 
 			addAttr(m, "UAO.Vendor", lib.getVendor()); //$NON-NLS-1$
 			if (lib.getReadMe() != null) {
@@ -73,11 +68,13 @@ public final class UaoTo4diacManifestConverter {
 		// dependencies
 		if (uaoManifest.getDependencies() != null && uaoManifest.getDependencies().getDependency() != null) {
 			for (final DependencyType d : uaoManifest.getDependencies().getDependency()) {
-				if (d == null || isBlank(d.getName()) || isBlank(d.getVersion())) {
-					continue;
+				final String name = requireSymbolicName(d.getName());
+				final String version = d.getVersion() == null ? "" : d.getVersion().trim(); //$NON-NLS-1$
+				if (!LibraryValidator.INSTANCE.validateVersionRange(version, null, null)
+						|| !VersionComparator.isValidRange(version)) {
+					throw new IllegalArgumentException("Invalid UAO dependency version for " + name + ": " + version); //$NON-NLS-1$ //$NON-NLS-2$
 				}
-				ManifestHelper.addDependency(m,
-						ManifestHelper.createRequired(d.getName().trim(), d.getVersion().trim()));
+				ManifestHelper.addDependency(m, ManifestHelper.createRequired(name, version));
 			}
 		}
 
@@ -99,14 +96,11 @@ public final class UaoTo4diacManifestConverter {
 		return s == null || s.trim().isEmpty();
 	}
 
-	private static String safe(final String s, final String fallback) {
-
-		try {
-			Integer.parseInt(s);
-		} catch (final NumberFormatException e) {
-			// return fallback;
+	private static String requireSymbolicName(final String name) {
+		final String symbolicName = name == null ? "" : name.trim(); //$NON-NLS-1$
+		if (!LibraryValidator.INSTANCE.validateSymbolicName(symbolicName, null, null)) {
+			throw new IllegalArgumentException("Invalid UAO library symbolic name: " + symbolicName); //$NON-NLS-1$
 		}
-
-		return isBlank(s) ? fallback : s.trim();
+		return symbolicName;
 	}
 }
