@@ -69,7 +69,7 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 			ElementaryTypes.LDATE_AND_TIME);
 
 	private static final String TYPE_PREFIX_FORMAT = "%s#%s"; //$NON-NLS-1$
-	private static final Pattern TYPE_PREFIX_PATTERN = Pattern.compile("\\G([_a-zA-Z][a-zA-Z_0-9:]*+)#"); //$NON-NLS-1$
+	private static final Pattern TYPE_PREFIX_PATTERN = Pattern.compile("\\G(?:([_a-zA-Z][a-zA-Z_0-9:]*+)#)?"); //$NON-NLS-1$
 
 	private static final String TIME_SHORT_FORM = "T"; //$NON-NLS-1$
 	private static final String LTIME_SHORT_FORM = "LT"; //$NON-NLS-1$
@@ -122,7 +122,7 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 		String value = string;
 		DataType valueType = type;
 		final Matcher matcher = TYPE_PREFIX_PATTERN.matcher(string);
-		if (matcher.lookingAt()) {
+		if (matcher.lookingAt() && matcher.group(1) != null) {
 			valueType = getTypeFromPrefix(matcher.group(1));
 			if (!type.isAssignableFrom(valueType)) {
 				throw new IllegalArgumentException(
@@ -147,7 +147,7 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 	public TypedValue toTypedValue(final Scanner scanner)
 			throws IllegalArgumentException, NoSuchElementException, IllegalStateException {
 		DataType valueType = type;
-		if (scanner.findWithinHorizon(TYPE_PREFIX_PATTERN, 0) != null) {
+		if (ValueConverter.skipOptional(scanner, TYPE_PREFIX_PATTERN)) {
 			valueType = getTypeFromPrefix(scanner.match().group(1));
 			if (!type.isAssignableFrom(valueType)) {
 				throw new IllegalArgumentException(

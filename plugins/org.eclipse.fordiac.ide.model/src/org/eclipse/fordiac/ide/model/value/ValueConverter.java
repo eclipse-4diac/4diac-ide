@@ -36,4 +36,9 @@ public interface ValueConverter<T> {
 		}
 		return toValue(string);
 	}
+
+	static boolean skipOptional(final Scanner scanner, final Pattern pattern) {
+		scanner.skip(pattern);
+		return !scanner.match().group().isEmpty();
+	}
 }

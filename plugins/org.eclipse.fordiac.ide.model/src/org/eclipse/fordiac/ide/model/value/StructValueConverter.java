@@ -27,7 +27,7 @@ public class StructValueConverter implements ValueConverter<Map<String, Object>>
 
 	static final Pattern STRUCT_BEGIN_PATTERN = Pattern.compile("\\G\\(\\s*+"); //$NON-NLS-1$
 	static final Pattern STRUCT_END_PATTERN = Pattern.compile("\\G\\s*+\\)"); //$NON-NLS-1$
-	static final Pattern STRUCT_SEPARATOR_PATTERN = Pattern.compile("\\G\\s*+,\\s*+"); //$NON-NLS-1$
+	static final Pattern STRUCT_SEPARATOR_PATTERN = Pattern.compile("\\G(?:\\s*+,\\s*+)?"); //$NON-NLS-1$
 	static final Pattern STRUCT_ASSIGNMENT_PATTERN = Pattern.compile("\\G(\\w++)\\s*+:=\\s*+"); //$NON-NLS-1$
 
 	private final Function<String, ValueConverter<?>> memberValueConverter;
@@ -68,7 +68,7 @@ public class StructValueConverter implements ValueConverter<Map<String, Object>>
 				throw new IllegalArgumentException(
 						MessageFormat.format(Messages.StructValueConverter_IllegalMemberValue, name), e);
 			}
-		} while (scanner.findWithinHorizon(STRUCT_SEPARATOR_PATTERN, 0) != null);
+		} while (ValueConverter.skipOptional(scanner, STRUCT_SEPARATOR_PATTERN));
 		if (scanner.findWithinHorizon(STRUCT_END_PATTERN, 0) == null) {
 			throw new IllegalArgumentException(Messages.StructValueConverter_InvalidStructLiteral);
 		}

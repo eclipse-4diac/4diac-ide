@@ -25,8 +25,8 @@ import org.eclipse.fordiac.ide.model.Messages;
 public class ArrayValueConverter<T> implements ValueConverter<List<T>> {
 	static final Pattern ARRAY_BEGIN_PATTERN = Pattern.compile("\\G\\[\\s*+"); //$NON-NLS-1$
 	static final Pattern ARRAY_END_PATTERN = Pattern.compile("\\G\\s*+\\]"); //$NON-NLS-1$
-	static final Pattern ARRAY_SEPARATOR_PATTERN = Pattern.compile("\\G\\s*+,\\s*+"); //$NON-NLS-1$
-	static final Pattern ARRAY_REPEAT_BEGIN_PATTERN = Pattern.compile("\\G(\\d++)\\s*+\\("); //$NON-NLS-1$
+	static final Pattern ARRAY_SEPARATOR_PATTERN = Pattern.compile("\\G(?:\\s*+,\\s*+)?"); //$NON-NLS-1$
+	static final Pattern ARRAY_REPEAT_BEGIN_PATTERN = Pattern.compile("\\G(?:(\\d++)\\s*+\\()?"); //$NON-NLS-1$
 	static final Pattern ARRAY_REPEAT_END_PATTERN = Pattern.compile("\\G\\)"); //$NON-NLS-1$
 
 	private final ValueConverter<T> elementValueConverter;
@@ -57,12 +57,12 @@ public class ArrayValueConverter<T> implements ValueConverter<List<T>> {
 			throw new IllegalArgumentException(Messages.VALIDATOR_ARRAY_MISSES_BRACKETS);
 		}
 		do {
-			if (scanner.findWithinHorizon(ARRAY_REPEAT_BEGIN_PATTERN, 0) != null) {
+			if (ValueConverter.skipOptional(scanner, ARRAY_REPEAT_BEGIN_PATTERN)) {
 				result.addAll(parseRepeatSyntax(scanner, result.size()));
 			} else {
 				result.add(parseValue(scanner, result.size()));
 			}
-		} while (scanner.findWithinHorizon(ARRAY_SEPARATOR_PATTERN, 0) != null);
+		} while (ValueConverter.skipOptional(scanner, ARRAY_SEPARATOR_PATTERN));
 		if (scanner.findWithinHorizon(ARRAY_END_PATTERN, 0) == null) {
 			throw new IllegalArgumentException(Messages.VALIDATOR_ARRAY_MISSES_BRACKETS);
 		}
@@ -77,12 +77,12 @@ public class ArrayValueConverter<T> implements ValueConverter<List<T>> {
 		}
 		final List<T> result = new ArrayList<>();
 		do {
-			if (scanner.findWithinHorizon(ARRAY_REPEAT_BEGIN_PATTERN, 0) != null) {
+			if (ValueConverter.skipOptional(scanner, ARRAY_REPEAT_BEGIN_PATTERN)) {
 				result.addAll(parseRepeatSyntax(scanner, index + result.size()));
 			} else {
 				result.add(parseValue(scanner, index + result.size()));
 			}
-		} while (scanner.findWithinHorizon(ARRAY_SEPARATOR_PATTERN, 0) != null);
+		} while (ValueConverter.skipOptional(scanner, ARRAY_SEPARATOR_PATTERN));
 		if (scanner.findWithinHorizon(ARRAY_REPEAT_END_PATTERN, 0) == null) {
 			throw new IllegalArgumentException(Messages.ArrayValueConverter_InvalidRepeatSyntax);
 		}
