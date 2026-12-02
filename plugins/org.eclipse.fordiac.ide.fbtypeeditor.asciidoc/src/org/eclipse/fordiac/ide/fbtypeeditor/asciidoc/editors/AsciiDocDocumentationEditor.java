@@ -32,6 +32,8 @@ import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.Messages;
 import org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.handlers.UploadImageHandler;
+import org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.phrase.FordiacMacroContentAssistProcessor;
+import org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.phrase.FordiacMacroProcessor;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElement;
 import org.eclipse.fordiac.ide.model.typelibrary.DocumentationAssetHelper;
 import org.eclipse.fordiac.ide.model.ui.editors.LibraryElementProvider;
@@ -43,11 +45,18 @@ import org.eclipse.jface.layout.GridLayoutFactory;
 import org.eclipse.jface.text.DocumentEvent;
 import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IDocumentListener;
+import org.eclipse.jface.text.contentassist.ContentAssistant;
+import org.eclipse.jface.text.contentassist.IContentAssistProcessor;
+import org.eclipse.jface.text.contentassist.IContentAssistant;
+import org.eclipse.jface.text.source.ISourceViewer;
+import org.eclipse.jface.text.source.IVerticalRuler;
+import org.eclipse.jface.text.source.SourceViewerConfiguration;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.mylyn.internal.wikitext.ui.editor.MarkupEditor;
 import org.eclipse.mylyn.wikitext.html.HtmlLanguage;
 import org.eclipse.mylyn.wikitext.parser.MarkupParser;
 import org.eclipse.mylyn.wikitext.parser.markup.MarkupLanguage;
+import org.eclipse.mylyn.wikitext.ui.editor.MarkupSourceViewerConfiguration;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.browser.Browser;
 import org.eclipse.swt.browser.LocationListener;
@@ -259,7 +268,7 @@ public class AsciiDocDocumentationEditor extends MarkupEditor implements ITypeEd
 		liveBrowser = new Browser(previewParent, SWT.NONE);
 		liveBrowser.addLocationListener(new ModelLocationListener());
 		liveBrowser.addLocationListener(createPreviewLocationListener());
-		liveBrowser.addProgressListener(ProgressListener.completedAdapter(e -> {
+		liveBrowser.addProgressListener(ProgressListener.completedAdapter(_ -> {
 			if (settingText) { // only our own setText() marks the skeleton as ready
 				settingText = false;
 				skeletonLoaded = true;
@@ -905,7 +914,7 @@ public class AsciiDocDocumentationEditor extends MarkupEditor implements ITypeEd
 			}
 			final String location = event.location;
 			if (location == null || "about:blank".equals(location) //$NON-NLS-1$
-					|| location.startsWith("fbt-entry://")) { //$NON-NLS-1$
+					|| location.startsWith(FordiacMacroProcessor.TYPE_ENTRY_URI)) {
 				return; // own setText() load, or handled by ModelLocationListener
 			}
 			// Keep fragment navigation inside the preview document
@@ -942,4 +951,37 @@ public class AsciiDocDocumentationEditor extends MarkupEditor implements ITypeEd
 		settingText = false;
 	}
 
+	@Override
+	protected ISourceViewer createSourceViewer(final Composite parent, final IVerticalRuler ruler, final int styles) {
+		// Mylyn's MarkupEditor sets its MarkupSourceViewerConfiguration right before
+		// calling createSourceViewer.
+		// We replace it with our subclass that wraps Mylyn's ContentAssistant for all
+		// AsciiDoc partitions!
+		final SourceViewerConfiguration currentConfig = getSourceViewerConfiguration();
+		if (currentConfig instanceof MarkupSourceViewerConfiguration) {
+			final MarkupSourceViewerConfiguration customConfig = new MarkupSourceViewerConfiguration(
+					getPreferenceStore()) {
+				@Override
+				public IContentAssistant getContentAssistant(final ISourceViewer sourceViewer) {
+					final IContentAssistant assistant = super.getContentAssistant(sourceViewer);
+					if (assistant instanceof final ContentAssistant contentAssistant) {
+						// Register for DEFAULT_CONTENT_TYPE and all Mylyn markup partition content
+						// types
+						for (final String contentType : getConfiguredContentTypes(sourceViewer)) {
+							final IContentAssistProcessor delegate = contentAssistant
+									.getContentAssistProcessor(contentType);
+							contentAssistant.setContentAssistProcessor(new FordiacMacroContentAssistProcessor(delegate,
+									AsciiDocDocumentationEditor.this::getType), contentType);
+						}
+						contentAssistant.enableAutoActivation(true);
+						contentAssistant.setAutoActivationDelay(0);
+					}
+					return assistant;
+				}
+			};
+			customConfig.setMarkupLanguage(getMarkupLanguage());
+			setSourceViewerConfiguration(customConfig);
+		}
+		return super.createSourceViewer(parent, ruler, styles);
+	}
 }
