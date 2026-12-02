@@ -38,6 +38,7 @@ import org.eclipse.fordiac.ide.model.data.DataType;
 import org.eclipse.fordiac.ide.model.data.DirectlyDerivedType;
 import org.eclipse.fordiac.ide.model.data.ErrorDataType;
 import org.eclipse.fordiac.ide.model.datatype.helper.InternalAttributeDeclarations;
+import org.eclipse.fordiac.ide.model.datatype.helper.TypeDeclarationParser;
 import org.eclipse.fordiac.ide.model.errormarker.FordiacErrorMarker;
 import org.eclipse.fordiac.ide.model.eval.variable.VariableOperations;
 import org.eclipse.fordiac.ide.model.helpers.ImportHelper;
@@ -203,7 +204,8 @@ public class STAlgorithmInitialValueBuilderParticipant implements IXtextBuilderP
 		}
 		final List<Issue> issues = new ArrayList<>();
 		if (varDeclaration.getType() instanceof AnyType) {
-			if (varDeclaration.isArray()) {
+			if (varDeclaration.isArray()
+					&& !TypeDeclarationParser.isValidSimpleTypeDeclaration(varDeclaration.getArraySizeString())) {
 				validate(varDeclaration.getArraySize(), delta, typeUsageCollector, variableUsageValidator, issues,
 						context);
 				issues.replaceAll(issue -> ValidationUtil.convertToModelIssue(issue, varDeclaration.getArraySize()));

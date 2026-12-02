@@ -134,7 +134,7 @@ public abstract class STCoreToBeBuiltComputerContribution implements IToBeBuiltC
 
 	protected static void updateVarDeclaration(final ToBeBuilt toBeBuilt, final VarDeclaration varDeclaration) {
 		if (varDeclaration.isArray() && !ValidationUtil.isContainedInTypedInstance(varDeclaration)
-				&& !TypeDeclarationParser.isSimpleTypeDeclaration(varDeclaration.getArraySize().getValue())) {
+				&& !TypeDeclarationParser.isValidSimpleTypeDeclaration(varDeclaration.getArraySizeString())) {
 			updateElement(toBeBuilt, varDeclaration.getArraySize());
 		}
 		if (!STCoreUtil.isSimpleInitialValue(varDeclaration, false)) {

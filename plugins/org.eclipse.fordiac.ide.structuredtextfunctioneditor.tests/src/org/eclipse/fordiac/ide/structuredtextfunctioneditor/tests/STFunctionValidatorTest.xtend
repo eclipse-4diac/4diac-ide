@@ -872,6 +872,13 @@ class STFunctionValidatorTest {
 			END_VAR
 			END_FUNCTION
 		'''.parse.assertError(STCorePackage.eINSTANCE.STNumericLiteral, STCoreValidator.INVALID_NUMERIC_LITERAL)
+		'''
+			FUNCTION hubert
+			VAR
+				int1 : ULINT := 999999999999999999999999;
+			END_VAR
+			END_FUNCTION
+		'''.parse.assertError(STCorePackage.eINSTANCE.STNumericLiteral, STCoreValidator.INVALID_NUMERIC_LITERAL)
 	}
 
 	@Test

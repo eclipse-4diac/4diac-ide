@@ -209,14 +209,14 @@ public class STCoreValidator extends AbstractSTCoreValidator {
 	private void checkRangeOnValidity(final STExpression expression) {
 		if (expression instanceof final STBinaryExpression subRangeExpression) {
 			final DataType leftType = (DataType) subRangeExpression.getLeft().getResultType();
-			if (!(leftType instanceof AnyIntType)) {
+			if (leftType != null && !(leftType instanceof AnyIntType)) {
 				error(MessageFormat.format(Messages.STCoreValidator_IndexRangeTypeInvalid, leftType.getName()),
 						subRangeExpression, STCorePackage.Literals.ST_BINARY_EXPRESSION__LEFT, INDEX_RANGE_TYPE_INVALID,
 						leftType.getName());
 				// Currently we can only process literals
 			}
 			final DataType rightType = (DataType) subRangeExpression.getRight().getResultType();
-			if (!(rightType instanceof AnyIntType)) {
+			if (rightType != null && !(rightType instanceof AnyIntType)) {
 				error(MessageFormat.format(Messages.STCoreValidator_IndexRangeTypeInvalid, rightType.getName()),
 						subRangeExpression, STCorePackage.Literals.ST_BINARY_EXPRESSION__RIGHT,
 						INDEX_RANGE_TYPE_INVALID, rightType.getName());
@@ -811,7 +811,8 @@ public class STCoreValidator extends AbstractSTCoreValidator {
 		final var type = (DataType) expression.getResultType();
 		final var expectedType = STCoreUtil.getExpectedType(expression);
 		if (!isNumericValueValid(type, expression.getValue())) {
-			error(MessageFormat.format(Messages.STCoreValidator_Invalid_Literal, type.getName(),
+			error(MessageFormat.format(Messages.STCoreValidator_Invalid_Literal,
+					type != null ? type.getName() : Messages.STCoreValidator_Numeric,
 					NumericValueConverter.INSTANCE.toString(expression.getValue())),
 					STCorePackage.Literals.ST_NUMERIC_LITERAL__VALUE, INVALID_NUMERIC_LITERAL);
 		} else if (expectedType instanceof final DataType expectedDataType

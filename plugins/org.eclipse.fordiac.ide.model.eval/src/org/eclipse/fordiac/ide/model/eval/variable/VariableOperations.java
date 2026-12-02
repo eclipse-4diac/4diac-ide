@@ -377,7 +377,7 @@ public final class VariableOperations {
 	public static boolean validateType(final VarDeclaration varDeclaration, final List<String> errors,
 			final List<String> warnings, final List<String> infos) {
 		if (!varDeclaration.isArray()
-				|| TypeDeclarationParser.isSimpleTypeDeclaration(varDeclaration.getArraySize().getValue())) {
+				|| TypeDeclarationParser.isValidSimpleTypeDeclaration(varDeclaration.getArraySizeString())) {
 			return true;
 		}
 		final Evaluator evaluator = EvaluatorFactory.createEvaluator(varDeclaration, VarDeclaration.class, null,
