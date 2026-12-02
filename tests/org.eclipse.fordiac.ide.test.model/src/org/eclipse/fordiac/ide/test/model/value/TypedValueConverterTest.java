@@ -37,6 +37,7 @@ import org.eclipse.fordiac.ide.model.data.EnumeratedValue;
 import org.eclipse.fordiac.ide.model.data.StructuredType;
 import org.eclipse.fordiac.ide.model.datatype.helper.IecTypes.ElementaryTypes;
 import org.eclipse.fordiac.ide.model.datatype.helper.IecTypes.GenericTypes;
+import org.eclipse.fordiac.ide.model.datatype.helper.TypeDeclarationParser;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElementFactory;
 import org.eclipse.fordiac.ide.model.libraryElement.VarDeclaration;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibrary;
@@ -179,6 +180,22 @@ class TypedValueConverterTest {
 			throw new IllegalArgumentException();
 		}
 		return result;
+	}
+
+	@Test
+	void toValueStringArrayTest() {
+		final DataType arrayType = TypeDeclarationParser.parseTypeDeclaration(ElementaryTypes.STRING, "0..1");
+		assertEquals(List.of("4diac", "IDE"), new TypedValueConverter(arrayType).toValue("['4diac', 'IDE']"));
+		assertThrowsExactly(IllegalArgumentException.class,
+				() -> new TypedValueConverter(arrayType).toValue("[illegal, 'IDE']"));
+	}
+
+	@Test
+	void toValueWStringArrayTest() {
+		final DataType arrayType = TypeDeclarationParser.parseTypeDeclaration(ElementaryTypes.WSTRING, "0..1");
+		assertEquals(List.of("4diac", "IDE"), new TypedValueConverter(arrayType).toValue("[\"4diac\", \"IDE\"]"));
+		assertThrowsExactly(IllegalArgumentException.class,
+				() -> new TypedValueConverter(arrayType).toValue("[illegal, \"IDE\"]"));
 	}
 
 	@Test
