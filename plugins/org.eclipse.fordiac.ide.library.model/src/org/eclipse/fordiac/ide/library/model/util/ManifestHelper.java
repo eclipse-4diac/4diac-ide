@@ -345,11 +345,15 @@ public final class ManifestHelper {
 		return manifest;
 	}
 
-	/** Returns the configured author for a project, or the user name without a project. */
+	/**
+	 * Returns the configured author for a project, or the user name without a
+	 * project.
+	 */
 	public static String getConfiguredAuthor(final IProject project) {
 		final String defaultAuthor = System.getProperty("user.name"); //$NON-NLS-1$
 		return project == null ? defaultAuthor
-				: PreferenceProvider.getString(TYPE_MANAGEMENT_PREFERENCES_ID, AUTHOR_PREFERENCE, defaultAuthor, project);
+				: PreferenceProvider.getString(TYPE_MANAGEMENT_PREFERENCES_ID, AUTHOR_PREFERENCE, defaultAuthor,
+						project);
 	}
 
 	/**
@@ -572,8 +576,10 @@ public final class ManifestHelper {
 
 	public static Library createExportLibrary(final Manifest manifest) {
 		final Exports exports = manifest.getExports();
+
 		final Stream<String> existingNames = exports == null ? Stream.empty()
 				: exports.getLibrary().stream().map(Library::getSymbolicName);
+		final String symName = createUniqueLibraryName(existingNames);
 
 		final var lib = factory.createLibrary();
 		lib.setExcludes(factory.createExcludes());
@@ -581,8 +587,10 @@ public final class ManifestHelper {
 		final Dependencies projectDependencies = manifest.getDependencies();
 		lib.setDependencies(
 				projectDependencies == null ? factory.createDependencies() : EcoreUtil.copy(projectDependencies));
-		final String symName = createUniqueLibraryName(existingNames);
+
 		lib.setSymbolicName(symName);
+		lib.setName(symName);
+		lib.setComment(""); //$NON-NLS-1$
 
 		return lib;
 	}
