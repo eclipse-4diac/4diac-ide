@@ -145,6 +145,12 @@ class TypedValueConverterTest {
 						"LDATE_AND_TIME#2017-04-21-21:04:17"), //
 				arguments("TIME", IllegalArgumentException.class, "LTIME#17s"), //
 				arguments("TIME", IllegalArgumentException.class, "17s"), //
+				arguments("TIME_OF_DAY", LocalTime.of(21, 04, 17, 100000000), "TOD#21:04:17.1"), //
+				arguments("LTIME_OF_DAY", LocalTime.of(21, 04, 17, 100000000), "LTOD#21:04:17.1"), //
+				arguments("DATE_AND_TIME", LocalDateTime.of(2017, 04, 21, 21, 04, 17, 100000000),
+						"DT#2017-04-21-21:04:17.1"), //
+				arguments("LDATE_AND_TIME", LocalDateTime.of(2017, 04, 21, 21, 04, 17, 100000000),
+						"LDT#2017-04-21-21:04:17.1"), //
 				arguments("ANY_INT", BigInteger.valueOf(17), TEST_INT), //
 				arguments("ANY_DURATION", Duration.ofSeconds(17), "TIME#17s"), //
 				arguments("ANY_STRING", "abc", "STRING#'abc'"), //
