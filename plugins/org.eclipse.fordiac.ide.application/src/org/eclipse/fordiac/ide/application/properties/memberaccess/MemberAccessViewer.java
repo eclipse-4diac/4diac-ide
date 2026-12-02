@@ -24,6 +24,7 @@ import org.eclipse.fordiac.ide.model.libraryElement.VarDeclaration;
 import org.eclipse.fordiac.ide.ui.FordiacMessages;
 import org.eclipse.fordiac.ide.ui.widget.CommandExecutor;
 import org.eclipse.gef.commands.Command;
+import org.eclipse.gef.commands.CompoundCommand;
 import org.eclipse.jface.layout.GridDataFactory;
 import org.eclipse.jface.layout.GridLayoutFactory;
 import org.eclipse.jface.layout.TreeColumnLayout;
@@ -105,7 +106,7 @@ public class MemberAccessViewer {
 	}
 
 	private TreeViewer createMemberAccessViewer(final Composite parent) {
-		final CheckboxTreeViewer newViewer = new CheckboxTreeViewer(parent);
+		final CheckboxTreeViewer newViewer = new CheckboxTreeViewer(parent, SWT.MULTI);
 		newViewer.setUseHashlookup(true);
 		newViewer.setAutoExpandLevel(2);
 		configureTreeLayout(parent, newViewer);
@@ -126,6 +127,7 @@ public class MemberAccessViewer {
 			}
 		});
 		newViewer.addCheckStateListener(getCheckStateListener());
+		attachKeyListener(newViewer);
 		hookScrollForwarding(newViewer);
 		return newViewer;
 	}
@@ -162,6 +164,29 @@ public class MemberAccessViewer {
 				((TreeViewer) event.getSource()).update(node, null);
 			}
 		};
+	}
+
+	private void attachKeyListener(final CheckboxTreeViewer newViewer) {
+		newViewer.getTree().addListener(SWT.KeyDown, e -> {
+			if (e.character != ' ' || e.stateMask != 0) {
+				return;
+			}
+			final CompoundCommand cpCmd = new CompoundCommand();
+			viewer.getStructuredSelection().stream() //
+					.filter(MemberAccessTreeNode.class::isInstance).map(MemberAccessTreeNode.class::cast)
+					.forEach(node -> {
+						final Command cmd = createPinVisibilityCommand(node.getNamePath(), !node.isVisible());
+						if (cmd != null && cmd.canExecute()) {
+							cpCmd.add(cmd);
+						}
+					});
+
+			if (!cpCmd.isEmpty()) {
+				cmdExecutor.executeCommand(cpCmd);
+			}
+
+			e.doit = false; // stop the native toggle from flipping the focused row a second time
+		});
 	}
 
 	private Command createPinVisibilityCommand(final List<String> path, final boolean visible) {
