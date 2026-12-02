@@ -76,6 +76,42 @@ public class StructValueConverter implements ValueConverter<Map<String, Object>>
 	}
 
 	@Override
+	public void validate(final String string) throws IllegalArgumentException {
+		final Scanner scanner = new Scanner(string);
+		validate(scanner);
+		if (scanner.hasNext()) { // ensure we parsed entire input
+			throw new IllegalArgumentException(Messages.StructValueConverter_InvalidStructLiteral);
+		}
+	}
+
+	@Override
+	public void validate(final Scanner scanner) throws IllegalArgumentException {
+		if (scanner.findWithinHorizon(STRUCT_BEGIN_PATTERN, 0) == null) {
+			throw new IllegalArgumentException(Messages.StructValueConverter_InvalidStructLiteral);
+		}
+		do {
+			if (scanner.findWithinHorizon(STRUCT_ASSIGNMENT_PATTERN, 0) == null) {
+				throw new IllegalArgumentException(Messages.StructValueConverter_InvalidStructLiteral);
+			}
+			final String name = scanner.match().group(1);
+			final ValueConverter<?> converter = memberValueConverter.apply(name);
+			if (converter == null) {
+				throw new IllegalArgumentException(
+						MessageFormat.format(Messages.StructValueConverter_NoValueConverter, name));
+			}
+			try {
+				converter.validate(scanner);
+			} catch (final IllegalArgumentException e) {
+				throw new IllegalArgumentException(
+						MessageFormat.format(Messages.StructValueConverter_IllegalMemberValue, name), e);
+			}
+		} while (ValueConverter.skipOptional(scanner, STRUCT_SEPARATOR_PATTERN));
+		if (scanner.findWithinHorizon(STRUCT_END_PATTERN, 0) == null) {
+			throw new IllegalArgumentException(Messages.StructValueConverter_InvalidStructLiteral);
+		}
+	}
+
+	@Override
 	public String toString(final Map<String, Object> value) {
 		return value.entrySet().stream().sorted(Comparator.comparing(Map.Entry::getKey))
 				.<String>map(entry -> toString(entry.getKey(), entry.getValue()))

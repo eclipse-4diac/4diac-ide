@@ -37,6 +37,14 @@ public interface ValueConverter<T> {
 		return toValue(string);
 	}
 
+	default void validate(final String string) throws IllegalArgumentException {
+		toValue(string);
+	}
+
+	default void validate(final Scanner scanner) throws IllegalArgumentException {
+		toValue(scanner);
+	}
+
 	static boolean skipOptional(final Scanner scanner, final Pattern pattern) {
 		scanner.skip(pattern);
 		return !scanner.match().group().isEmpty();
