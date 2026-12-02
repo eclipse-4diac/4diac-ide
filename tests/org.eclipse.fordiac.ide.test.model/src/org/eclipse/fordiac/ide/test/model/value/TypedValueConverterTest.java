@@ -69,6 +69,10 @@ class TypedValueConverterTest {
 				arguments("BOOL", Boolean.FALSE, "FALSE"), //
 				arguments("INT", BigInteger.valueOf(17), "17"), //
 				arguments("INT", BigInteger.valueOf(17), "16#11"), //
+				arguments("INT", IllegalArgumentException.class, "UNKNOWN#17"), //
+				arguments("INT", IllegalArgumentException.class, "INT#"), //
+				arguments("INT", IllegalArgumentException.class, "INT##17"), //
+				arguments("INT", IllegalArgumentException.class, "INT  #17"), //
 				arguments("LREAL", BigDecimal.valueOf(3.1415), "3.1415"), //
 				arguments("STRING", NAME, "'4diac IDE'"), //
 				arguments("WSTRING", NAME, "\"4diac IDE\""), //
@@ -186,6 +190,16 @@ class TypedValueConverterTest {
 			throw new IllegalArgumentException();
 		}
 		return result;
+	}
+
+	@Test
+	void prefixProbeLeavesFollowingInputForCaller() {
+		final TypedValueConverter converter = new TypedValueConverter(ElementaryTypes.BOOL);
+		for (final String literal : List.of("TRUE", "BOOL#TRUE")) {
+			final Scanner parsing = new Scanner(literal + ",tail");
+			assertEquals(Boolean.TRUE, converter.toValue(parsing));
+			assertEquals(",tail", parsing.findWithinHorizon(",tail", 0));
+		}
 	}
 
 	@Test
