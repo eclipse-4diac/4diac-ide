@@ -75,7 +75,7 @@ public class ArrayValueConverter<T> implements ValueConverter<List<T>> {
 		final List<T> result = new ArrayList<>();
 		do {
 			if (scanner.findWithinHorizon(ARRAY_REPEAT_BEGIN_PATTERN, 0) != null) {
-				parseRepeatSyntax(scanner, index + result.size());
+				result.addAll(parseRepeatSyntax(scanner, index + result.size()));
 			} else {
 				result.add(parseValue(scanner, index + result.size()));
 			}
