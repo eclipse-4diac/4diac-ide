@@ -121,6 +121,27 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 	}
 
 	public TypedValue toTypedValue(final String string) throws IllegalArgumentException {
+		final ParsedPrefix parsed = parsePrefix(string);
+		final ValueConverter<?> delegate = getValueConverter(parsed.type());
+		return new TypedValue(parsed.type(),
+				checkValue(parsed.type(), string, delegate.toValue(parsed.value()), strict));
+	}
+
+	@Override
+	public void validate(final String string) throws IllegalArgumentException {
+		final ParsedPrefix parsed = parsePrefix(string);
+		final ValueConverter<?> delegate = getValueConverter(parsed.type());
+		if (needsValue(parsed.type())) {
+			checkValue(parsed.type(), string, delegate.toValue(parsed.value()), strict);
+		} else {
+			delegate.validate(parsed.value());
+		}
+	}
+
+	private record ParsedPrefix(DataType type, String value) {
+	}
+
+	private ParsedPrefix parsePrefix(final String string) {
 		String value = string;
 		DataType valueType = type;
 		final Matcher matcher = TYPE_PREFIX_PATTERN.matcher(string);
@@ -136,8 +157,7 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 			throw new IllegalArgumentException(
 					MessageFormat.format(Messages.VALIDATOR_DatatypeRequiresTypeSpecifier, type.getName()));
 		}
-		final ValueConverter<?> delegate = getValueConverter(valueType);
-		return new TypedValue(valueType, checkValue(valueType, string, delegate.toValue(value), strict));
+		return new ParsedPrefix(valueType, value);
 	}
 
 	@Override
@@ -148,6 +168,24 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 
 	public TypedValue toTypedValue(final Scanner scanner)
 			throws IllegalArgumentException, NoSuchElementException, IllegalStateException {
+		final DataType valueType = parsePrefix(scanner);
+		final ValueConverter<?> delegate = getValueConverter(valueType);
+		return new TypedValue(valueType, checkValue(valueType, "<scanner>", delegate.toValue(scanner), strict)); //$NON-NLS-1$
+	}
+
+	@Override
+	public void validate(final Scanner scanner)
+			throws IllegalArgumentException, NoSuchElementException, IllegalStateException {
+		final DataType valueType = parsePrefix(scanner);
+		final ValueConverter<?> delegate = getValueConverter(valueType);
+		if (needsValue(valueType)) {
+			checkValue(valueType, "<scanner>", delegate.toValue(scanner), strict); //$NON-NLS-1$
+		} else {
+			delegate.validate(scanner);
+		}
+	}
+
+	protected DataType parsePrefix(final Scanner scanner) {
 		DataType valueType = type;
 		if (ValueConverter.skipOptional(scanner, TYPE_PREFIX_PATTERN)) {
 			valueType = getTypeFromPrefix(scanner.match().group(1));
@@ -160,8 +198,7 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 			throw new IllegalArgumentException(
 					MessageFormat.format(Messages.VALIDATOR_DatatypeRequiresTypeSpecifier, type.getName()));
 		}
-		final ValueConverter<?> delegate = getValueConverter(valueType);
-		return new TypedValue(valueType, checkValue(valueType, "<scanner>", delegate.toValue(scanner), strict)); //$NON-NLS-1$
+		return valueType;
 	}
 
 	@SuppressWarnings("unchecked")
@@ -223,6 +260,14 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 		case final AnyDurationType _,final AnyDateType _ -> true;
 		case final DirectlyDerivedType derivedType -> isTypePrefixRequired(derivedType.getBaseType());
 		default -> IecTypes.GenericTypes.isAnyType(type);
+		};
+	}
+
+	private static boolean needsValue(final DataType type) {
+		return switch (type) {
+		case final AnyNumType _,final AnyBitType _,final AnyCharType _ -> true;
+		case final DirectlyDerivedType derivedType -> needsValue(derivedType.getBaseType());
+		case null, default -> false;
 		};
 	}
 
