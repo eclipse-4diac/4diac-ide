@@ -14,6 +14,8 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.phrase;
 
+import java.util.stream.Stream;
+
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.fordiac.ide.model.data.AnyDerivedType;
@@ -27,6 +29,7 @@ import org.eclipse.fordiac.ide.model.libraryElement.GlobalConstants;
 import org.eclipse.fordiac.ide.model.libraryElement.INamedElement;
 import org.eclipse.fordiac.ide.model.libraryElement.ITypedElement;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElement;
+import org.eclipse.fordiac.ide.model.libraryElement.LibraryElementPackage;
 import org.eclipse.fordiac.ide.model.libraryElement.SubAppType;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeEntry;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibrary;
@@ -38,18 +41,38 @@ import org.eclipse.mylyn.wikitext.parser.markup.PatternBasedElementProcessor;
 
 public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 
-	public static final String ATP_TYPE_ENTRY_URI = "atp-entry://"; //$NON-NLS-1$
-	public static final String FBT_TYPE_ENTRY_URI = "fbt-entry://"; //$NON-NLS-1$
-	public static final String GCF_TYPE_ENTRY_URI = "gcf-entry://"; //$NON-NLS-1$
+	public static final String TYPE_ENTRY_URI = "fbt-entry://"; //$NON-NLS-1$
 
-	private static final String THIS = "THIS"; //$NON-NLS-1$
-	private static final String INTERFACE = "interface"; //$NON-NLS-1$
-	private static final String NAME = "name"; //$NON-NLS-1$
-	private static final String TYPE = "type"; //$NON-NLS-1$
-	private static final String PACKAGE = "package"; //$NON-NLS-1$
-	private static final String COMMENT = "comment"; //$NON-NLS-1$
-	private static final String URL = "url"; //$NON-NLS-1$
-	private static final String ELEMENT = "element"; //$NON-NLS-1$
+	protected static final String THIS = "THIS"; //$NON-NLS-1$
+
+	public enum InformationIdentifier {
+		COMMENT("comment"), //$NON-NLS-1$
+		ELEMENT("element"), //$NON-NLS-1$
+		INTERFACE("interface"), //$NON-NLS-1$
+		NAME("name"), //$NON-NLS-1$
+		PACKAGE("package"), //$NON-NLS-1$
+		TYPE("type"), //$NON-NLS-1$
+		URL("url"); //$NON-NLS-1$
+
+		private final String identifier;
+
+		InformationIdentifier(final String identifier) {
+			this.identifier = identifier;
+		}
+
+		public String getIdentifier() {
+			return identifier;
+		}
+
+		public static InformationIdentifier fromString(final String identifier) {
+			for (final InformationIdentifier info : values()) {
+				if (info.identifier.equalsIgnoreCase(identifier)) {
+					return info;
+				}
+			}
+			return null;
+		}
+	}
 
 	private final LibraryElement target;
 
@@ -88,15 +111,21 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 			return;
 		}
 
-		switch (getMacroParams()) {
+		final InformationIdentifier info = InformationIdentifier.fromString(getMacroParams());
+		if (info == null) {
+			emitWrongParamError();
+			return;
+		}
+
+		switch (info) {
+		case COMMENT -> emitTargetComment(targetElement);
+		case ELEMENT -> emitTargetElement(targetElement);
 		case INTERFACE -> emitInterface(targetElement);
 		case NAME -> emitTargetName(targetElement);
-		case TYPE -> emitTargetType(targetElement);
 		case PACKAGE -> emitTargetPackage(targetElement);
-		case COMMENT -> emitTargetComment(targetElement);
+		case TYPE -> emitTargetType(targetElement);
 		case URL -> emitTargetUrl(targetElement);
-		case ELEMENT -> emitTargetElement(targetElement);
-		default -> emitWrongParamError();
+		default -> throw new IllegalArgumentException("Unexpected value: " + info); //$NON-NLS-1$
 		}
 	}
 
@@ -162,28 +191,32 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 
 	private EObject getTargetElement() {
 		final LibraryElement libElement = getLibElement(getQualifiedName());
-
+		if (!isMatchingTarget(getMacroType(), libElement)) {
+			return null;
+		}
 		final String elementAccess = getElementAccess();
 		if (elementAccess == null || elementAccess.isEmpty()) {
 			return isMatchingTarget(getMacroType(), libElement) ? libElement : null;
 		}
+		return resolveElementAccess(libElement, elementAccess);
+	}
 
+	/**
+	 * Resolves an ElementAccess path (e.g. ".BlinkySubApp.E_SWITCH.EI") relative to
+	 * a library element.
+	 */
+	public static EObject resolveElementAccess(final LibraryElement libElement, final String elementAccess) {
 		if (libElement == null) {
 			return null;
 		}
-
+		if (elementAccess == null || elementAccess.isEmpty()) {
+			return libElement;
+		}
 		// Strip the leading '.' to resolve the path
 		String subPath = elementAccess.startsWith(".") ? elementAccess.substring(1) : elementAccess; //$NON-NLS-1$
-
 		// Clean off array subscripts '[]' and bit access indicators (e.g., '.%x1')
 		subPath = subPath.replace("[]", "").replaceAll("\\.(?:%[xbwdl])?\\d+$", ""); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
-
-		// Split the path into individual segments
-		final String[] segments = subPath.split("\\."); //$NON-NLS-1$
-		final EObject current = libElement;
-
-		return resolvePathSegments(current, segments);
-
+		return resolvePathSegments(libElement, subPath.split("\\.")); //$NON-NLS-1$
 	}
 
 	private static EObject resolvePathSegments(EObject root, final String[] segments) {
@@ -271,7 +304,7 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 	}
 
 	private static String createTargetHref(final EObject target) {
-		return FBT_TYPE_ENTRY_URI + EcoreUtil.getURI(target).toString();
+		return TYPE_ENTRY_URI + EcoreUtil.getURI(target).toString();
 	}
 
 	public enum MacroType {
@@ -285,6 +318,11 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 			public LibraryElement getLibraryElementFromTypeLibrary(final TypeLibrary typeLib, final String name) {
 				return fromTypeEntry(typeLib.getAdapterTypeEntry(name));
 			}
+
+			@Override
+			public Stream<? extends TypeEntry> getTypeEntries(final TypeLibrary typeLib) {
+				return typeLib.getAdapterTypes();
+			}
 		},
 		ATP("atp") { //$NON-NLS-1$
 			@Override
@@ -296,6 +334,11 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 			public LibraryElement getLibraryElementFromTypeLibrary(final TypeLibrary typeLib,
 					final String libElementName) {
 				return fromTypeEntry(typeLib.getAttributeTypeEntry(libElementName));
+			}
+
+			@Override
+			public Stream<? extends TypeEntry> getTypeEntries(final TypeLibrary typeLib) {
+				return typeLib.getAttributeTypes();
 			}
 		},
 		DTP("dtp") { //$NON-NLS-1$
@@ -309,17 +352,29 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 					final String libElementName) {
 				return typeLib.getDataTypeLibrary().getTypeIfExists(libElementName);
 			}
+
+			@Override
+			public Stream<? extends TypeEntry> getTypeEntries(final TypeLibrary typeLib) {
+				return typeLib.getDataTypeLibrary().getDerivedDataTypes();
+			}
 		},
 		FBT("fbt") { //$NON-NLS-1$
 			@Override
 			public boolean matches(final LibraryElement target) {
-				return target instanceof FBType;
+				return target instanceof FBType && !(target instanceof SubAppType)
+						&& !(target instanceof FunctionFBType);
 			}
 
 			@Override
 			public LibraryElement getLibraryElementFromTypeLibrary(final TypeLibrary typeLib,
 					final String libElementName) {
 				return fromTypeEntry(typeLib.getFBTypeEntry(libElementName));
+			}
+
+			@Override
+			public Stream<? extends TypeEntry> getTypeEntries(final TypeLibrary typeLib) {
+				return typeLib.getFbTypes().filter(
+						entry -> !LibraryElementPackage.Literals.FUNCTION_FB_TYPE.equals(entry.getTypeEClass()));
 			}
 		},
 		FCT("fct") { //$NON-NLS-1$
@@ -333,6 +388,12 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 					final String libElementName) {
 				return fromTypeEntry(typeLib.getFBTypeEntry(libElementName));
 			}
+
+			@Override
+			public Stream<? extends TypeEntry> getTypeEntries(final TypeLibrary typeLib) {
+				return typeLib.getFbTypes()
+						.filter(entry -> LibraryElementPackage.Literals.FUNCTION_FB_TYPE.equals(entry.getTypeEClass()));
+			}
 		},
 		GCF("gcf") { //$NON-NLS-1$
 			@Override
@@ -344,6 +405,11 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 			public LibraryElement getLibraryElementFromTypeLibrary(final TypeLibrary typeLib,
 					final String libElementName) {
 				return fromTypeEntry(typeLib.getGlobalConstantsEntry(libElementName));
+			}
+
+			@Override
+			public Stream<? extends TypeEntry> getTypeEntries(final TypeLibrary typeLib) {
+				return typeLib.getGlobalConstants();
 			}
 		},
 		SUB("sub") { //$NON-NLS-1$
@@ -357,6 +423,11 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 					final String libElementName) {
 				return fromTypeEntry(typeLib.getSubAppTypeEntry(libElementName));
 			}
+
+			@Override
+			public Stream<? extends TypeEntry> getTypeEntries(final TypeLibrary typeLib) {
+				return typeLib.getSubAppTypes();
+			}
 		},
 		SYS("sys") { //$NON-NLS-1$
 			@Override
@@ -368,6 +439,11 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 			public LibraryElement getLibraryElementFromTypeLibrary(final TypeLibrary typeLib,
 					final String libElementName) {
 				return fromTypeEntry(typeLib.getSystemEntry(libElementName));
+			}
+
+			@Override
+			public Stream<? extends TypeEntry> getTypeEntries(final TypeLibrary typeLib) {
+				return typeLib.getSystems();
 			}
 		};
 
@@ -401,6 +477,12 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 		/** Resolves the library element for this macro type. */
 		public abstract LibraryElement getLibraryElementFromTypeLibrary(final TypeLibrary typeLib,
 				final String libElementName);
+
+		/**
+		 * Returns a stream of valid TypeEntries from the TypeLibrary for this macro
+		 * type.
+		 */
+		public abstract Stream<? extends TypeEntry> getTypeEntries(final TypeLibrary typeLib);
 	}
 
 }
