@@ -299,27 +299,51 @@ public abstract class StructuredTextEvaluator extends AbstractEvaluator {
 		int index = 0;
 		final int size = value.size();
 		for (final STArrayInitElement elem : expression.getValues()) {
-			if (elem instanceof final STSingleArrayInitElement singleArrayInitElement) {
-				if (index >= size) {
-					return variable; // ignore excess initializers
-				}
-				evaluateInitializerExpression(value.getRaw(index), singleArrayInitElement.getInitExpression(),
-						explicitlyInitialized);
-				index++;
-			} else if (elem instanceof final STRepeatArrayInitElement repeatArrayInitElement) {
-				final int count = repeatArrayInitElement.getRepetitions().intValueExact();
-				for (int i = 0; i < count; i++) {
-					for (final STInitializerExpression initElement : repeatArrayInitElement.getInitExpressions()) {
-						if (index >= size) {
-							return variable; // ignore excess initializers
-						}
-						evaluateInitializerExpression(value.getRaw(index), initElement, explicitlyInitialized);
-						index++;
-					}
-				}
+			index = evaluateArrayInitElement(value, elem, explicitlyInitialized, index, size);
+			if (index < 0) {
+				break; // ignore excess initializers
 			}
 		}
 		return variable;
+	}
+
+	protected int evaluateArrayInitElement(final ArrayValue value, final STArrayInitElement elem,
+			final Set<Variable<?>> explicitlyInitialized, final int index, final int size) throws InterruptedException {
+		return switch (elem) {
+		case null -> index;
+		case final STSingleArrayInitElement singleArrayInitElement ->
+			evaluateArrayInitElement(value, singleArrayInitElement, explicitlyInitialized, index, size);
+		case final STRepeatArrayInitElement repeatArrayInitElement ->
+			evaluateArrayInitElement(value, repeatArrayInitElement, explicitlyInitialized, index, size);
+		default -> throw createUnsupportedOperationException(elem);
+		};
+	}
+
+	protected int evaluateArrayInitElement(final ArrayValue value, final STSingleArrayInitElement elem,
+			final Set<Variable<?>> explicitlyInitialized, int index, final int size) throws InterruptedException {
+		if (index >= size) {
+			return -1; // ignore excess initializers
+		}
+		evaluateInitializerExpression(value.getRaw(index), elem.getInitExpression(), explicitlyInitialized);
+		index++;
+		return index;
+	}
+
+	protected int evaluateArrayInitElement(final ArrayValue value, final STRepeatArrayInitElement elem,
+			final Set<Variable<?>> explicitlyInitialized, int index, final int size) throws InterruptedException {
+		final int count = elem.getRepetitions().intValueExact();
+		for (int i = 0; i < count; i++) {
+			for (final STArrayInitElement initElement : elem.getInitExpressions()) {
+				if (index >= size) {
+					return -1; // ignore excess initializers
+				}
+				index = evaluateArrayInitElement(value, initElement, explicitlyInitialized, index, size);
+				if (index < 0) {
+					return -1; // ignore excess initializers
+				}
+			}
+		}
+		return index;
 	}
 
 	protected Variable<?> evaluateInitializerExpression(final Variable<?> variable,

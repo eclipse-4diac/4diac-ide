@@ -38,6 +38,7 @@ import org.eclipse.fordiac.ide.model.libraryElement.ITypedElement
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElement
 import org.eclipse.fordiac.ide.model.libraryElement.VarDeclaration
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STArrayAccessExpression
+import org.eclipse.fordiac.ide.structuredtextcore.stcore.STArrayInitElement
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STArrayInitializerExpression
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STBinaryExpression
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STBuiltinFeatureExpression
@@ -448,18 +449,21 @@ final package class ExpressionAnnotations {
 
 	def package static LibraryElement addDimension(INamedElement type, STArrayInitializerExpression expr) {
 		try {
-			val size = expr.values.map [
-				switch (it) {
-					STRepeatArrayInitElement: repetitions.intValueExact
-					default: 1
-				}
-			].fold(0)[a, b|a + b]
+			val size = expr.values.map[initializerSize].fold(0)[a, b|Math.addExact(a, b)]
 			if (type instanceof ArrayType)
 				type.baseType.newArrayType(#[newSubrange(0, size - 1)] + type.subranges.map[copy])
 			else if (type instanceof DataType)
 				type.newArrayType(newSubrange(0, size - 1))
 		} catch (ArithmeticException e) {
 			null // invalid initializer expression
+		}
+	}
+
+	def private static int initializerSize(STArrayInitElement element) {
+		switch (element) {
+			STRepeatArrayInitElement: Math.multiplyExact(element.repetitions.intValueExact,
+				element.initExpressions.map[initializerSize].fold(0)[a, b|Math.addExact(a, b)])
+			default: 1
 		}
 	}
 

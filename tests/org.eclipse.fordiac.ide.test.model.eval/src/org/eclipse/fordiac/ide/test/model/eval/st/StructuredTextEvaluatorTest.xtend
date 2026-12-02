@@ -904,6 +904,41 @@ class StructuredTextEvaluatorTest {
 	}
 
 	@Test
+	def void testArrayNestedRepeatInitializer() {
+		#[
+			42.toIntValue,
+			17.toIntValue,
+			4.toIntValue,
+			17.toIntValue,
+			4.toIntValue,
+			21.toIntValue,
+			42.toIntValue,
+			17.toIntValue,
+			4.toIntValue,
+			17.toIntValue,
+			4.toIntValue,
+			21.toIntValue
+		].assertIterableTrace(emptyList, '''
+			VAR_TEMP
+				test: ARRAY [ 0 .. 11 ] OF INT := [ 2(42, 2(17, 4), 21) ];
+			END_VAR
+		'''.evaluateAlgorithm)
+	}
+
+	@Test
+	def void testArrayExcessNestedRepeatInitializer() {
+		#[
+			42.toIntValue,
+			17.toIntValue,
+			4.toIntValue
+		].assertIterableTrace(emptyList, '''
+			VAR_TEMP
+				test: ARRAY [ 0 .. 2 ] OF INT := [ 2(42, 2(17, 4), 21) ];
+			END_VAR
+		'''.evaluateAlgorithm)
+	}
+
+	@Test
 	def void testArrayIndexOutOfBounds() {
 		EvaluatorArrayIndexOutOfBoundsException.assertThrows [
 			'''
@@ -948,8 +983,7 @@ class StructuredTextEvaluatorTest {
 
 	@Test
 	def void testArrayCopyBounds() {
-		#[17.toIntValue, 4.toIntValue, 21.toIntValue].assertIterableTrace(
-			STAssignment.repeat(5), '''
+		#[17.toIntValue, 4.toIntValue, 21.toIntValue].assertIterableTrace(STAssignment.repeat(5), '''
 			VAR_TEMP
 				test: ARRAY [ 0 .. 2 ] OF INT;
 				test2: ARRAY [ 1 .. 3 ] OF INT := [ 17, 4 ];
