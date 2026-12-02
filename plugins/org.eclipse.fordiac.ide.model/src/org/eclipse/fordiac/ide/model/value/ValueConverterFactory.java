@@ -22,6 +22,7 @@ import org.eclipse.fordiac.ide.model.data.CharType;
 import org.eclipse.fordiac.ide.model.data.DataType;
 import org.eclipse.fordiac.ide.model.data.DateAndTimeType;
 import org.eclipse.fordiac.ide.model.data.DateType;
+import org.eclipse.fordiac.ide.model.data.DirectlyDerivedType;
 import org.eclipse.fordiac.ide.model.data.DwordType;
 import org.eclipse.fordiac.ide.model.data.EnumeratedType;
 import org.eclipse.fordiac.ide.model.data.LdateType;
@@ -68,6 +69,7 @@ public final class ValueConverterFactory {
 			new StructValueConverter(name -> new TypedValueConverter(getMemberType(structuredType, name),
 					getDataTypeLibrary(structuredType), strict));
 		case final EnumeratedType enumeratedType -> new EnumValueConverter(enumeratedType);
+		case final DirectlyDerivedType derivedType -> createValueConverter(derivedType.getBaseType(), strict);
 		case null, default -> null;
 		};
 	}

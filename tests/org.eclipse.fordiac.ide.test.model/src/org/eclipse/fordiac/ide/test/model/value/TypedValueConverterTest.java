@@ -32,6 +32,7 @@ import java.util.stream.Stream;
 import org.eclipse.emf.common.util.ECollections;
 import org.eclipse.fordiac.ide.model.data.DataFactory;
 import org.eclipse.fordiac.ide.model.data.DataType;
+import org.eclipse.fordiac.ide.model.data.DirectlyDerivedType;
 import org.eclipse.fordiac.ide.model.data.EnumeratedType;
 import org.eclipse.fordiac.ide.model.data.EnumeratedValue;
 import org.eclipse.fordiac.ide.model.data.StructuredType;
@@ -347,6 +348,45 @@ class TypedValueConverterTest {
 		assertEquals(blue, new TypedValueConverter(enumType).toValue("TestEnum#blue"));
 		assertEquals(green,
 				new TypedValueConverter(GenericTypes.ANY, typeLibrary.getDataTypeLibrary()).toValue("TestEnum#green"));
+	}
+
+	@Test
+	void toValueDerivedTest() {
+		final DirectlyDerivedType derivedType = DataFactory.eINSTANCE.createDirectlyDerivedType();
+		derivedType.setName("TestDerived");
+		derivedType.setBaseType(ElementaryTypes.SINT);
+		typeLibrary.addTypeEntry(new DataTypeEntryMock(derivedType, typeLibrary, null));
+		assertEquals(BigInteger.valueOf(17), new TypedValueConverter(derivedType).toValue("17"));
+		assertThrowsExactly(IllegalArgumentException.class, () -> new TypedValueConverter(derivedType).toValue("1000"));
+		derivedType.setBaseType(ElementaryTypes.TIME);
+		assertEquals(Duration.ofSeconds(17), new TypedValueConverter(derivedType).toValue("T#17s"));
+		assertThrowsExactly(IllegalArgumentException.class, () -> new TypedValueConverter(derivedType).toValue("1s"));
+	}
+
+	static Stream<Arguments> derivedDateTimeValues() {
+		return Stream.of(//
+				arguments(ElementaryTypes.TIME, Duration.ofSeconds(1), "T#1s"), //
+				arguments(ElementaryTypes.LTIME, Duration.ofSeconds(1), "LT#1s"), //
+				arguments(ElementaryTypes.DATE, LocalDate.of(2017, 4, 21), "D#2017-04-21"), //
+				arguments(ElementaryTypes.LDATE, LocalDate.of(2017, 4, 21), "LD#2017-04-21"), //
+				arguments(ElementaryTypes.TIME_OF_DAY, LocalTime.of(21, 4, 17), "TOD#21:04:17"), //
+				arguments(ElementaryTypes.LTIME_OF_DAY, LocalTime.of(21, 4, 17), "LTOD#21:04:17"), //
+				arguments(ElementaryTypes.DATE_AND_TIME, LocalDateTime.of(2017, 4, 21, 21, 4, 17),
+						"DT#2017-04-21-21:04:17"), //
+				arguments(ElementaryTypes.LDATE_AND_TIME, LocalDateTime.of(2017, 4, 21, 21, 4, 17),
+						"LDT#2017-04-21-21:04:17") //
+		);
+	}
+
+	@ParameterizedTest
+	@MethodSource("derivedDateTimeValues")
+	void derivedDateTimeSerialization(final DataType baseType, final Object value, final String expected) {
+		final DirectlyDerivedType derivedType = DataFactory.eINSTANCE.createDirectlyDerivedType();
+		derivedType.setName("Derived" + baseType.getName());
+		derivedType.setBaseType(baseType);
+		final TypedValueConverter converter = new TypedValueConverter(derivedType);
+		assertEquals(expected, converter.toString(value));
+		assertEquals(value, converter.toValue(expected));
 	}
 
 	public static VarDeclaration createVarDeclaration(final String name, final DataType type) {
