@@ -77,6 +77,7 @@ public final class Messages extends NLS {
 	public static String STCoreValidator_MaxLengthTypeInvalid;
 	public static String STCoreValidator_TooManyIndicesGiven;
 	public static String STCoreValidator_ArrayIndexOutOfBounds;
+	public static String STCoreValidator_ArrayInitializerRepeatCountZero;
 	public static String STCoreValidator_Literal_Requires_Type_Specifier;
 	public static String STCoreValidator_String_Literal_Truncated;
 	public static String STCoreValidator_StringIndexOutOfBounds;

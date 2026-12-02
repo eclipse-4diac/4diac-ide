@@ -298,6 +298,14 @@ class STFunctionValidatorTest {
 			END_FUNCTION
 		'''.parse.assertError(STCorePackage.eINSTANCE.STElementaryInitializerExpression,
 			STCoreValidator.NON_COMPATIBLE_TYPES)
+		'''
+			FUNCTION hubert
+			VAR
+				testArray: ARRAY [ 0 .. 3 ] OF INT := [0(17)];
+			END_VAR
+			END_FUNCTION
+		'''.parse.assertError(STCorePackage.eINSTANCE.STRepeatArrayInitElement,
+			STCoreValidator.REPEAT_ARRAY_INIT_ELEMENT_COUNT_ZERO)
 	}
 
 	@Test
