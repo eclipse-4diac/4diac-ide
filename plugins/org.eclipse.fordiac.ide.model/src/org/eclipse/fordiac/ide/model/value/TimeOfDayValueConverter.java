@@ -37,7 +37,7 @@ public final class TimeOfDayValueConverter implements ValueConverter<LocalTime> 
 			.toFormatter();
 
 	private static final Pattern SCANNER_PATTERN = Pattern
-			.compile("\\G\\d[_\\d]++:\\d[_\\d]++:\\d[_\\d]++(?:\\.\\d[_\\d]++)?"); //$NON-NLS-1$
+			.compile("\\G\\d[_\\d]++:\\d[_\\d]++:\\d[_\\d]++(?:\\.\\d[_\\d]*+)?"); //$NON-NLS-1$
 
 	private TimeOfDayValueConverter() {
 	}
