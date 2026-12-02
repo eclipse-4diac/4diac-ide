@@ -219,8 +219,8 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 		return ""; //$NON-NLS-1$
 	}
 
-	private static ValueConverter<?> getValueConverter(final DataType type) throws IllegalArgumentException {
-		final ValueConverter<?> valueConverter = ValueConverterFactory.createValueConverter(type);
+	private ValueConverter<?> getValueConverter(final DataType type) throws IllegalArgumentException {
+		final ValueConverter<?> valueConverter = ValueConverterFactory.createValueConverter(type, strict);
 		if (valueConverter == null) {
 			throw new IllegalArgumentException(
 					MessageFormat.format(Messages.VALIDATOR_TypeNotSupported, type.getName()));
