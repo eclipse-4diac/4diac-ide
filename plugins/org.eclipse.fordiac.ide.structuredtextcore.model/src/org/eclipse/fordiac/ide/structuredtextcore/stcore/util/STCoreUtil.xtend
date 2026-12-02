@@ -19,17 +19,16 @@ import java.math.BigDecimal
 import java.math.BigInteger
 import java.text.MessageFormat
 import java.util.List
-import java.util.regex.Pattern
 import org.eclipse.emf.ecore.EClassifier
 import org.eclipse.emf.ecore.EObject
 import org.eclipse.fordiac.ide.model.data.AnyBitType
 import org.eclipse.fordiac.ide.model.data.AnyDurationType
-import org.eclipse.fordiac.ide.model.data.AnyElementaryType
 import org.eclipse.fordiac.ide.model.data.AnyIntType
 import org.eclipse.fordiac.ide.model.data.AnyMagnitudeType
 import org.eclipse.fordiac.ide.model.data.AnyNumType
 import org.eclipse.fordiac.ide.model.data.AnyRealType
 import org.eclipse.fordiac.ide.model.data.AnyStringType
+import org.eclipse.fordiac.ide.model.data.AnyType
 import org.eclipse.fordiac.ide.model.data.AnyUnsignedType
 import org.eclipse.fordiac.ide.model.data.ArrayType
 import org.eclipse.fordiac.ide.model.data.BoolType
@@ -91,6 +90,7 @@ import org.eclipse.fordiac.ide.structuredtextcore.stcore.STCaseCases
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STCaseStatement
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STCoreFactory
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STElseIfPart
+import org.eclipse.fordiac.ide.structuredtextcore.stcore.STExpectedTypeProvider
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STExpression
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STExpressionSource
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STFeatureExpression
@@ -116,7 +116,6 @@ import org.eclipse.fordiac.ide.structuredtextcore.stcore.STWhileStatement
 
 import static extension org.eclipse.emf.ecore.util.EcoreUtil.copy
 import static extension org.eclipse.fordiac.ide.model.eval.function.Functions.*
-import org.eclipse.fordiac.ide.structuredtextcore.stcore.STExpectedTypeProvider
 
 final class STCoreUtil {
 	static final LoadingCache<Pair<DataType, String>, DataType> TYPE_DECLARATION_CACHE = CacheBuilder.newBuilder.
@@ -759,17 +758,16 @@ final class STCoreUtil {
 	def static boolean isSimpleInitialValue(VarDeclaration decl, boolean strict) {
 		switch (type : decl.type) {
 			case decl.value?.value.nullOrEmpty: true
-			case decl.array: isSimpleArrayValue(decl.value.value, strict)
-			AnyElementaryType: isSimpleValue(decl.value.value, type, strict)
-			DirectlyDerivedType: isSimpleValue(decl.value.value, type.baseType, strict)
+			case decl.array: isSimpleValue(decl.valueString,
+				TypeDeclarationParser.parseTypeDeclaration(type, decl.arraySizeString), strict)
+			AnyType: isSimpleValue(decl.valueString, type, strict)
 			default: false
 		}
 	}
 
 	def static boolean isSimpleAttributeValue(Attribute attr, boolean strict) {
 		switch (type : attr.type) {
-			AnyElementaryType: isSimpleValue(attr.value, type, strict)
-			DirectlyDerivedType: isSimpleValue(attr.value, type.baseType, strict)
+			AnyType: isSimpleValue(attr.value, type, strict)
 			default: false
 		}
 	}
@@ -779,19 +777,10 @@ final class STCoreUtil {
 			true
 		else
 			try {
-				new TypedValueConverter(type, strict).toValue(value)
+				new TypedValueConverter(type, strict).validate(value)
 				true
 			} catch (Exception e) {
 				false
 			}
-	}
-
-	static final Pattern SIMPLE_ARRAY_PATTERN = Pattern.compile("[^a-zA-Z]*")
-
-	def static boolean isSimpleArrayValue(String value, boolean strict) {
-		if (value.nullOrEmpty)
-			true
-		else
-			!strict && SIMPLE_ARRAY_PATTERN.matcher(value).matches
 	}
 }
