@@ -103,6 +103,7 @@ import org.eclipse.fordiac.ide.structuredtextcore.stcore.STMemberAccessExpressio
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STMultibitPartialExpression;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STNumericLiteral;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STPragma;
+import org.eclipse.fordiac.ide.structuredtextcore.stcore.STRepeatArrayInitElement;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STRepeatStatement;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STSource;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STStandardFunction;
@@ -202,6 +203,8 @@ public class STCoreValidator extends AbstractSTCoreValidator {
 	public static final String UNUSED_VARIABLE = ISSUE_CODE_PREFIX + "unusedVariable"; //$NON-NLS-1$
 	public static final String UNREAD_VARIABLE = ISSUE_CODE_PREFIX + "unreadVariable"; //$NON-NLS-1$
 	public static final String UNWRITTEN_VARIABLE = ISSUE_CODE_PREFIX + "unwrittenVariable"; //$NON-NLS-1$
+	public static final String REPEAT_ARRAY_INIT_ELEMENT_COUNT_ZERO = ISSUE_CODE_PREFIX
+			+ "repeatArrayInitElementCountZero"; //$NON-NLS-1$
 
 	private static final Pattern CONVERSION_FUNCTION_PATTERN = Pattern.compile("[a-zA-Z]+_TO_[a-zA-Z]+"); //$NON-NLS-1$
 	private static final Pattern IDENTIFIER_CONSECUTIVE_UNDERSCORES_PATTERN = Pattern.compile("_{2,}[^_]"); //$NON-NLS-1$
@@ -277,6 +280,15 @@ public class STCoreValidator extends AbstractSTCoreValidator {
 					typeDeclaration.getMaxLength().getResultType().getName()), typeDeclaration,
 					STCorePackage.Literals.ST_TYPE_DECLARATION__MAX_LENGTH, MAX_LENGTH_TYPE_INVALID,
 					typeDeclaration.getMaxLength().getResultType().getName());
+		}
+	}
+
+	@Check
+	public void checkRepeatArrayInitElementCount(final STRepeatArrayInitElement element) {
+		if (element.getRepetitions().signum() == 0) {
+			error(Messages.STCoreValidator_ArrayInitializerRepeatCountZero,
+					STCorePackage.Literals.ST_REPEAT_ARRAY_INIT_ELEMENT__REPETITIONS,
+					REPEAT_ARRAY_INIT_ELEMENT_COUNT_ZERO);
 		}
 	}
 

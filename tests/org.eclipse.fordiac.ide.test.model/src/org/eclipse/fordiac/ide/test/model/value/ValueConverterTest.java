@@ -158,6 +158,10 @@ class ValueConverterTest {
 						"[4"), //
 				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE), IllegalArgumentException.class,
 						"[17,4]error"), //
+				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE), IllegalArgumentException.class,
+						"[0(1,2,3)]"), //
+				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE), IllegalArgumentException.class,
+						"[100(0(1,2,3))]"), //
 				arguments(
 						named("StructValueConverter [NumericValueConverter]",
 								new StructValueConverter(_ -> NumericValueConverter.INSTANCE)),

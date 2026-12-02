@@ -72,6 +72,9 @@ public class ArrayValueConverter<T> implements ValueConverter<List<T>> {
 	private List<T> parseRepeatSyntax(final Scanner scanner, final int index)
 			throws NumberFormatException, IllegalArgumentException {
 		final int count = Integer.parseInt(scanner.match().group(1));
+		if (count == 0) {
+			throw new IllegalArgumentException(Messages.ArrayValueConverter_InvalidRepeatSyntax);
+		}
 		final List<T> result = new ArrayList<>();
 		do {
 			if (scanner.findWithinHorizon(ARRAY_REPEAT_BEGIN_PATTERN, 0) != null) {
