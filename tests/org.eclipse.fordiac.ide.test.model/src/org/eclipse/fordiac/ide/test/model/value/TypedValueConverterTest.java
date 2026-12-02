@@ -75,6 +75,10 @@ class TypedValueConverterTest {
 				arguments("INT", IllegalArgumentException.class, "INT##17"), //
 				arguments("INT", IllegalArgumentException.class, "INT  #17"), //
 				arguments("LREAL", BigDecimal.valueOf(3.1415), "3.1415"), //
+				arguments("CHAR", "I", "'I'"), //
+				arguments("WCHAR", "I", "\"I\""), //
+				arguments("CHAR", IllegalArgumentException.class, "'ID'"), //
+				arguments("WCHAR", IllegalArgumentException.class, "\"ID\""), //
 				arguments("STRING", NAME, "'4diac IDE'"), //
 				arguments("WSTRING", NAME, "\"4diac IDE\""), //
 				arguments("BOOL", Boolean.TRUE, "BOOL#TRUE"), //
@@ -82,6 +86,10 @@ class TypedValueConverterTest {
 				arguments("INT", BigInteger.valueOf(17), TEST_INT), //
 				arguments("INT", BigInteger.valueOf(17), "INT#16#11"), //
 				arguments("LREAL", BigDecimal.valueOf(3.1415), "LREAL#3.1415"), //
+				arguments("CHAR", "I", "CHAR#'I'"), //
+				arguments("WCHAR", "I", "WCHAR#\"I\""), //
+				arguments("CHAR", IllegalArgumentException.class, "CHAR#'ID'"), //
+				arguments("WCHAR", IllegalArgumentException.class, "WCHAR#\"ID\""), //
 				arguments("STRING", NAME, "STRING#'4diac IDE'"), //
 				arguments("WSTRING", NAME, "WSTRING#\"4diac IDE\""), //
 				arguments("BOOL", IllegalArgumentException.class, TEST_INT), //
