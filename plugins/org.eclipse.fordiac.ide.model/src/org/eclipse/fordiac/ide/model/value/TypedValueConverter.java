@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
 
 import org.eclipse.fordiac.ide.model.Messages;
 import org.eclipse.fordiac.ide.model.data.AnyBitType;
+import org.eclipse.fordiac.ide.model.data.AnyCharType;
 import org.eclipse.fordiac.ide.model.data.AnyDateType;
 import org.eclipse.fordiac.ide.model.data.AnyDurationType;
 import org.eclipse.fordiac.ide.model.data.AnyNumType;
@@ -230,8 +231,17 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 		return switch (type) {
 		case final AnyNumType _,final AnyBitType _ when !isNumericValueValid(type, value, strict) ->
 			throw new IllegalArgumentException(MessageFormat.format(Messages.VALIDATOR_INVALID_NUMBER_LITERAL, string));
+		case final AnyCharType _ when !isCharValueValid(value) ->
+			throw new IllegalArgumentException(MessageFormat.format(Messages.TypedValueConverter_InvalidCharacterLiteral, string));
 		case final DirectlyDerivedType derivedType -> checkValue(derivedType.getBaseType(), string, value, strict);
 		case null, default -> value;
+		};
+	}
+
+	private static boolean isCharValueValid(final Object value) {
+		return switch (value) {
+		case final String string -> string.length() == 1;
+		case null, default -> false;
 		};
 	}
 
