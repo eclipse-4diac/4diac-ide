@@ -64,7 +64,7 @@ public interface STRepeatArrayInitElement extends STArrayInitElement {
 
 	/**
 	 * Returns the value of the '<em><b>Init Expressions</b></em>' containment reference list.
-	 * The list contents are of type {@link org.eclipse.fordiac.ide.structuredtextcore.stcore.STInitializerExpression}.
+	 * The list contents are of type {@link org.eclipse.fordiac.ide.structuredtextcore.stcore.STArrayInitElement}.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
 	 * @return the value of the '<em>Init Expressions</em>' containment reference list.
@@ -72,7 +72,7 @@ public interface STRepeatArrayInitElement extends STArrayInitElement {
 	 * @model containment="true"
 	 * @generated
 	 */
-	EList<STInitializerExpression> getInitExpressions();
+	EList<STArrayInitElement> getInitExpressions();
 
 	/**
 	 * <!-- begin-user-doc -->
