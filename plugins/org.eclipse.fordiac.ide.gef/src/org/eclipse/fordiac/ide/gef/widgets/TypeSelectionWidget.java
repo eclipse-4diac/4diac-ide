@@ -32,12 +32,14 @@ import org.eclipse.fordiac.ide.model.ui.editors.DataTypeDropdown;
 import org.eclipse.fordiac.ide.model.ui.widgets.ITypeSelectionContentProvider;
 import org.eclipse.fordiac.ide.model.ui.widgets.OpenStructMenu;
 import org.eclipse.fordiac.ide.ui.FordiacMessages;
+import org.eclipse.jface.layout.TableColumnLayout;
 import org.eclipse.jface.viewers.ArrayContentProvider;
 import org.eclipse.jface.viewers.CellEditor;
+import org.eclipse.jface.viewers.ColumnLabelProvider;
+import org.eclipse.jface.viewers.ColumnViewerToolTipSupport;
 import org.eclipse.jface.viewers.ColumnWeightData;
 import org.eclipse.jface.viewers.ICellModifier;
 import org.eclipse.jface.viewers.ITreeContentProvider;
-import org.eclipse.jface.viewers.TableLayout;
 import org.eclipse.jface.viewers.TableViewer;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
@@ -88,7 +90,7 @@ public class TypeSelectionWidget {
 
 		tableViewer = createTableViewer(composite);
 		tableViewer.setColumnProperties(new String[] { TYPE });
-		tableViewer.setContentProvider(new ArrayContentProvider());
+		tableViewer.setContentProvider(ArrayContentProvider.getInstance());
 		tableViewer.setCellModifier(new ICellModifier() {
 			@Override
 			public void modify(final Object element, final String property, final Object value) {
@@ -100,10 +102,7 @@ public class TypeSelectionWidget {
 
 			@Override
 			public Object getValue(final Object element, final String property) {
-				if (TYPE.equals(property)) {
-					return element;
-				}
-				return "Could not load";
+				return TYPE.equals(property) ? element : null;
 			}
 
 			@Override
@@ -154,62 +153,40 @@ public class TypeSelectionWidget {
 		case final ITypedElement typedElement -> typedElement.getFullTypeName();
 		default -> ""; //$NON-NLS-1$
 		} });
-		resizeTextField();
 		disableOpenEditorForAnyType();
 	}
 
 	private static TableViewer createTableViewer(final Composite parent) {
-		final TableViewer viewer = new TableViewer(parent, SWT.NO_SCROLL | SWT.BORDER);
+		final Composite tableComposite = new Composite(parent, SWT.NONE);
+		tableComposite.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, false));
+		final TableColumnLayout tableLayout = new TableColumnLayout();
+		tableComposite.setLayout(tableLayout);
 
+		final TableViewer viewer = new TableViewer(tableComposite, SWT.NO_SCROLL | SWT.BORDER);
 		final Table table = viewer.getTable();
-		final TableLayout tableLayout = new TableLayout();
-		tableLayout.addColumnData(new ColumnWeightData(100));
-		table.setLayout(tableLayout);
-		table.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, false));
 		table.setLinesVisible(false);
 		table.setHeaderVisible(false);
-		addTableColumn(table);
+		final TableColumn column = new TableColumn(table, SWT.NONE);
+		tableLayout.setColumnData(column, new ColumnWeightData(100, 150));
+		viewer.setLabelProvider(new ColumnLabelProvider() {
+			@Override
+			public String getToolTipText(final Object element) {
+				final String typeName = getText(element);
+				return typeName.isEmpty() ? null : typeName;
+			}
+		});
+		ColumnViewerToolTipSupport.enableFor(viewer);
 
 		return viewer;
-	}
-
-	@SuppressWarnings("unused")
-	private static void addTableColumn(final Table table) {
-		// The constructor adds the newly instantiated TableColumn to the table
-		new TableColumn(table, SWT.NONE);
-	}
-
-	private void resizeTextField() {
-		final Table table = tableViewer.getTable();
-		table.getColumn(0).dispose();
-		table.setLayout(new TableLayout());
-		table.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, false));
-
-		final TableColumn tableColumn = new TableColumn(table, SWT.NONE);
-		tableColumn.setWidth(getMinWidth(table));
-		table.requestLayout();
-	}
-
-	private static int getMinWidth(final Table table) {
-		final int width = table.getItemCount() > 0 ? table.getItem(0).getBounds().width + 30 : 150;
-		if (width < 150) {
-			return 150;
-		}
-		return width;
 	}
 
 	private void disableOpenEditorForAnyType() {
 		if (configurableObject instanceof final ConfigurableFB configurableFb) {
 			openEditorButton.setEnabled(isNonGenericStructType(configurableFb.getDataType()));
 		} else if (configurableObject instanceof Event) {
-			// reset parent composite and dispose button
-			final Composite typeComp = tableViewer.getTable().getParent();
-			final GridLayout gridLayout = new GridLayout(1, false);
-			gridLayout.marginWidth = 0;
-			gridLayout.marginHeight = 0;
-			typeComp.setLayout(gridLayout);
-			typeComp.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, false));
+			((GridLayout) composite.getLayout()).numColumns = 1;
 			openEditorButton.dispose();
+			tableViewer.getTable().requestLayout();
 		} else if (configurableObject instanceof final VarDeclaration varDecl) {
 			final DataType dtp = varDecl.getType();
 			openEditorButton.setEnabled((dtp instanceof StructuredType) && !IecTypes.GenericTypes.isAnyType(dtp)); // $NON-NLS-1$
