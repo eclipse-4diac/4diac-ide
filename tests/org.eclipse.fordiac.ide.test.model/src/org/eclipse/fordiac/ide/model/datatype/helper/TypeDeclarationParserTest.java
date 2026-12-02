@@ -126,6 +126,19 @@ class TypeDeclarationParserTest {
 	}
 
 	@Test
+	void testCheckValidSimpleTypeDeclaration() {
+		assertTrue(TypeDeclarationParser.isValidSimpleTypeDeclaration(null));
+		assertTrue(TypeDeclarationParser.isValidSimpleTypeDeclaration("")); //$NON-NLS-1$
+		assertTrue(TypeDeclarationParser.isValidSimpleTypeDeclaration("-2147483648..2147483647")); //$NON-NLS-1$
+		assertTrue(TypeDeclarationParser.isValidSimpleTypeDeclaration("0..1, -2147483648..2147483647")); //$NON-NLS-1$
+		assertFalse(TypeDeclarationParser.isValidSimpleTypeDeclaration("-2147483649..0")); //$NON-NLS-1$
+		assertFalse(TypeDeclarationParser.isValidSimpleTypeDeclaration("0..2147483648")); //$NON-NLS-1$
+		assertFalse(TypeDeclarationParser.isValidSimpleTypeDeclaration("0..999999999999999999999999")); //$NON-NLS-1$
+		assertFalse(TypeDeclarationParser.isValidSimpleTypeDeclaration("0..1, 0..2147483648")); //$NON-NLS-1$
+		assertFalse(TypeDeclarationParser.isValidSimpleTypeDeclaration("0..VAR")); //$NON-NLS-1$
+	}
+
+	@Test
 	void testCheckVariableArrayBounds() {
 		assertFalse(TypeDeclarationParser.isVariableArrayBounds(null));
 		assertFalse(TypeDeclarationParser.isVariableArrayBounds("")); //$NON-NLS-1$

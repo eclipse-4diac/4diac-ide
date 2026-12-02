@@ -67,6 +67,28 @@ public final class TypeDeclarationParser {
 				|| SIMPLE_ARRAY_SIZE_PATTERN.matcher(arraySize.trim()).matches();
 	}
 
+	public static boolean isValidSimpleTypeDeclaration(final String arraySize) {
+		if (!isSimpleTypeDeclaration(arraySize)) {
+			return false;
+		}
+		if (arraySize == null || arraySize.isEmpty()) {
+			return true;
+		}
+		for (final String subrange : splitString(arraySize)) {
+			final Matcher matcher = SIMPLE_SUBRANGE_PATTERN.matcher(subrange);
+			if (!matcher.matches()) {
+				return false;
+			}
+			try {
+				Integer.parseInt(matcher.group(1));
+				Integer.parseInt(matcher.group(2));
+			} catch (final NumberFormatException e) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public static boolean isVariableArrayBounds(final String arraySize) {
 		return arraySize != null && !arraySize.isBlank()
 				&& splitString(arraySize).stream().map(String::strip).anyMatch("*"::equals); //$NON-NLS-1$
