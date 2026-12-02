@@ -88,8 +88,11 @@ public class VersionRangeCellEditor extends CellEditor {
 		try {
 			if (dialog.open() == Window.OK) {
 				text.setText(dialog.getVersionRange());
+				fireApplyEditorValue();
+				deactivate();
+			} else {
+				text.setFocus();
 			}
-			text.setFocus();
 		} finally {
 			dialogOpen = false;
 		}
