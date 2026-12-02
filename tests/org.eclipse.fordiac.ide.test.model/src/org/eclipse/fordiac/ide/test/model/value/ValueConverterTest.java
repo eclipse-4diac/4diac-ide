@@ -137,6 +137,10 @@ class ValueConverterTest {
 						List.of(BigInteger.valueOf(1), BigInteger.valueOf(2), BigInteger.valueOf(3),
 								BigInteger.valueOf(1), BigInteger.valueOf(2), BigInteger.valueOf(3)),
 						"[2(1,2,3)]"), //
+				arguments(new ArrayValueConverter<>(NumericValueConverter.INSTANCE),
+						List.of(BigInteger.valueOf(1), BigInteger.valueOf(1), BigInteger.valueOf(1),
+								BigInteger.valueOf(1), BigInteger.valueOf(1), BigInteger.valueOf(1)),
+						"[2(3(1))]"), //
 				arguments(new ArrayValueConverter<>(StringValueConverter.INSTANCE), List.of("abc", "ab,xy", "ab,',xy"),
 						"['abc','ab,xy','ab,$',xy']"), //
 				arguments(new ArrayValueConverter<>(new TypedValueConverter(ElementaryTypes.TIME)),
