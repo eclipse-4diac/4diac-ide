@@ -22,7 +22,7 @@ import org.eclipse.fordiac.ide.model.Messages;
 public final class WStringValueConverter implements ValueConverter<String> {
 	public static final WStringValueConverter INSTANCE = new WStringValueConverter();
 
-	private static final Pattern SCANNER_PATTERN = Pattern.compile("\"(?:\\$\"|[^\"])*\""); //$NON-NLS-1$
+	private static final Pattern SCANNER_PATTERN = Pattern.compile("\\G\"(?:\\$\"|[^\"])*\""); //$NON-NLS-1$
 
 	private WStringValueConverter() {
 	}
