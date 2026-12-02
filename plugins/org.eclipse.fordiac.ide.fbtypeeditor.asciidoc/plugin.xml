@@ -822,7 +822,7 @@
       contextId="org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.context">
     </key>
     
-    <!-- Macro FB Type (Ctrl+Shirt+F) -->
+    <!-- Macro FB Type (Ctrl+Shift+F) -->
     <key
       sequence="M1+M2+F"
       commandId="org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.commands.fbt"
