@@ -12,6 +12,7 @@
  */
 package org.eclipse.fordiac.ide.model.value;
 
+import java.math.BigInteger;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -95,6 +96,64 @@ public class ArrayValueConverter<T> implements ValueConverter<List<T>> {
 		} catch (final IllegalArgumentException e) {
 			throw new IllegalArgumentException(
 					MessageFormat.format(Messages.ArrayValueConverter_IllegalElementValue, Integer.valueOf(index)), e);
+		}
+	}
+
+	@Override
+	public void validate(final String string) throws IllegalArgumentException {
+		final Scanner scanner = new Scanner(string);
+		validate(scanner);
+		if (scanner.hasNext()) { // ensure we parsed entire input
+			throw new IllegalArgumentException(Messages.ArrayValueConverter_InvalidArrayLiteral);
+		}
+	}
+
+	@Override
+	public void validate(final Scanner scanner) throws IllegalArgumentException {
+		if (scanner.findWithinHorizon(ARRAY_BEGIN_PATTERN, 0) == null) {
+			throw new IllegalArgumentException(Messages.VALIDATOR_ARRAY_MISSES_BRACKETS);
+		}
+		BigInteger index = BigInteger.ZERO;
+		do {
+			if (ValueConverter.skipOptional(scanner, ARRAY_REPEAT_BEGIN_PATTERN)) {
+				index = index.add(validateRepeatSyntax(scanner, index));
+			} else {
+				validateValue(scanner, index);
+				index = index.add(BigInteger.ONE);
+			}
+		} while (ValueConverter.skipOptional(scanner, ARRAY_SEPARATOR_PATTERN));
+		if (scanner.findWithinHorizon(ARRAY_END_PATTERN, 0) == null) {
+			throw new IllegalArgumentException(Messages.VALIDATOR_ARRAY_MISSES_BRACKETS);
+		}
+	}
+
+	private BigInteger validateRepeatSyntax(final Scanner scanner, final BigInteger index)
+			throws NumberFormatException, IllegalArgumentException {
+		final BigInteger count = new BigInteger(scanner.match().group(1));
+		if (count.signum() == 0) {
+			throw new IllegalArgumentException(Messages.ArrayValueConverter_InvalidRepeatSyntax);
+		}
+		BigInteger repeatIndex = BigInteger.ZERO;
+		do {
+			if (ValueConverter.skipOptional(scanner, ARRAY_REPEAT_BEGIN_PATTERN)) {
+				repeatIndex = repeatIndex.add(validateRepeatSyntax(scanner, index.add(repeatIndex)));
+			} else {
+				validateValue(scanner, index.add(repeatIndex));
+				repeatIndex = repeatIndex.add(BigInteger.ONE);
+			}
+		} while (ValueConverter.skipOptional(scanner, ARRAY_SEPARATOR_PATTERN));
+		if (scanner.findWithinHorizon(ARRAY_REPEAT_END_PATTERN, 0) == null) {
+			throw new IllegalArgumentException(Messages.ArrayValueConverter_InvalidRepeatSyntax);
+		}
+		return repeatIndex.multiply(count);
+	}
+
+	private void validateValue(final Scanner scanner, final BigInteger index) {
+		try {
+			elementValueConverter.validate(scanner);
+		} catch (final IllegalArgumentException e) {
+			throw new IllegalArgumentException(
+					MessageFormat.format(Messages.ArrayValueConverter_IllegalElementValue, index), e);
 		}
 	}
 

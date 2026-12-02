@@ -17,6 +17,7 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.model.value;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
@@ -242,12 +243,47 @@ class ValueConverterTest {
 		}
 	}
 
+	static Stream<Arguments> validateLargeArray() {
+		final ArrayValueConverter<?> converter = new ArrayValueConverter<>(NumericValueConverter.INSTANCE);
+		return Stream.of( //
+				arguments(converter, Boolean.TRUE, "[1000000000(1)]"), //
+				arguments(converter, Boolean.TRUE, "[2147483648(1),18446744073709551616(2)]"), //
+				arguments(converter, IllegalArgumentException.class, "[00000000000000000000(1)]"), //
+				arguments(converter, IllegalArgumentException.class, "[2147483648(1),bad]"), //
+				arguments(converter, IllegalArgumentException.class, "[18446744073709551616(2(1,1)),bad]"), //
+				arguments(converter, IllegalArgumentException.class, "[1000000000(1,1,1),bad]"), //
+				arguments(converter, IllegalArgumentException.class, "[2000000000(1),2000000000(1),bad]"), //
+				arguments(converter, IllegalArgumentException.class, "[1,2(1000000000(1,1,1),bad)]"), //
+				arguments(converter, IllegalArgumentException.class, "[1000000000(1000000000(100(1))),bad]"));
+	}
+
+	@ParameterizedTest
+	@MethodSource({ "toValueTest", "validateLargeArray" })
+	void validateTest(final ValueConverter<?> converter, final Object expected, final String string) {
+		if (expected instanceof final Class<?> expectedClass && Throwable.class.isAssignableFrom(expectedClass)) {
+			assertThrowsExactly(expectedClass.asSubclass(Throwable.class), () -> converter.validate(string));
+			assertThrowsExactly(expectedClass.asSubclass(Throwable.class), () -> {
+				final Scanner scanner = new Scanner(string);
+				converter.validate(scanner);
+				if (scanner.hasNext()) { // ensure we parsed entire input
+					throw new IllegalArgumentException();
+				}
+			});
+		} else {
+			assertDoesNotThrow(() -> converter.validate(string));
+			assertDoesNotThrow(() -> converter.validate(new Scanner(string)));
+		}
+	}
+
 	@Test
 	void repeatProbeLeavesFollowingInputForCaller() {
 		final ArrayValueConverter<?> converter = new ArrayValueConverter<>(NumericValueConverter.INSTANCE);
 		final Scanner parsing = new Scanner("[1,2(3)],tail");
 		assertEquals(List.of(BigInteger.ONE, BigInteger.valueOf(3), BigInteger.valueOf(3)), converter.toValue(parsing));
 		assertEquals(",tail", parsing.findWithinHorizon(",tail", 0));
+		final Scanner validation = new Scanner("[1,2(3)],tail");
+		converter.validate(validation);
+		assertEquals(",tail", validation.findWithinHorizon(",tail", 0));
 	}
 
 	static Stream<Arguments> toStringTest() {
