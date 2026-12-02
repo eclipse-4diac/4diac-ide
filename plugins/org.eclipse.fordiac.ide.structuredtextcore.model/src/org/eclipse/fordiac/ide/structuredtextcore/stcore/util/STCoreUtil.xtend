@@ -414,6 +414,8 @@ final class STCoreUtil {
 
 	def private static LibraryElement computeExpectedType(STArrayInitElement initElement) {
 		switch (it : initElement.eContainer) {
+			STArrayInitElement:
+				computeExpectedType
 			STArrayInitializerExpression:
 				switch (type : expectedType) {
 					ArrayType:

@@ -106,8 +106,7 @@ STSingleArrayInitElement:
 	initExpression=STInitializerExpression;
 
 STRepeatArrayInitElement:
-	repetitions=INT '(' initExpressions+=STInitializerExpression (','
-	initExpressions+=STInitializerExpression)* ')';
+	repetitions=INT '(' initExpressions+=STArrayInitElement (',' initExpressions+=STArrayInitElement)* ')';
 
 STStructInitializerExpression:
 	(type=[datatype::StructuredType|QualifiedName] '#')? '(' values+=STStructInitElement (','

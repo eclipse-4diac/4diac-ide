@@ -13,13 +13,17 @@
 package org.eclipse.fordiac.ide.structuredtextcore.tests;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
 import org.eclipse.emf.ecore.resource.Resource.Diagnostic;
+import org.eclipse.fordiac.ide.structuredtextcore.services.STCoreGrammarAccess;
+import org.eclipse.fordiac.ide.structuredtextcore.stcore.STInitializerExpressionSource;
 import org.eclipse.fordiac.ide.structuredtextcore.stcore.STSource;
+import org.eclipse.xtext.resource.XtextResource;
 import org.eclipse.xtext.testing.InjectWith;
 import org.eclipse.xtext.testing.extensions.InjectionExtension;
 import org.eclipse.xtext.testing.util.ParseHelper;
@@ -37,6 +41,9 @@ import com.google.inject.Inject;
 class STCoreParsingTest {
 	@Inject
 	private ParseHelper<STSource> parseHelper;
+
+	@Inject
+	private STCoreGrammarAccess grammarAccess;
 
 	@Test
 	void loadModel() throws Exception {
@@ -122,5 +129,30 @@ class STCoreParsingTest {
 		assertNotNull(result);
 		final List<Diagnostic> errors = result.eResource().getErrors();
 		assertFalse(errors.isEmpty(), "Expected errors for " + literal);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { //
+			"17", //
+			"4.0", //
+			"TRUE", //
+			"[1, 2, 3]", //
+			"[2(1, 2, 3), 4, 5, 6]", //
+			"[3(2(1, 2, 3), 2(4, 5, 6))]" //
+	})
+	void parseValidInitializerExpression(final String literal) throws Exception {
+		final STInitializerExpressionSource result = parseInitializerExpression(literal);
+		final List<Diagnostic> errors = result.eResource().getErrors();
+		assertTrue(errors.isEmpty(), "Unexpected errors for " + literal + ": " + IterableExtensions.join(errors, ", "));
+	}
+
+	STInitializerExpressionSource parseInitializerExpression(final String expression) throws Exception {
+		final STSource result = parseHelper.parse("");
+		assertNotNull(result);
+		final XtextResource resource = assertInstanceOf(XtextResource.class, result.eResource(), "resource");
+		resource.setEntryPoint(grammarAccess.getSTInitializerExpressionSourceRule());
+		resource.reparse(expression);
+		return resource.getContents().stream().filter(STInitializerExpressionSource.class::isInstance)
+				.map(STInitializerExpressionSource.class::cast).findAny().orElseThrow();
 	}
 }
