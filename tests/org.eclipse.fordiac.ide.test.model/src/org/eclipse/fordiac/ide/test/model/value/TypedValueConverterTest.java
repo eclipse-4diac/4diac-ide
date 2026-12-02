@@ -160,12 +160,36 @@ class TypedValueConverterTest {
 		);
 	}
 
+	static Stream<Arguments> toValueStrictTest() {
+		return Stream.of(//
+				arguments("REAL", IllegalArgumentException.class, "17"), //
+				arguments("LREAL", IllegalArgumentException.class, "17"), //
+				arguments("REAL", IllegalArgumentException.class, "REAL#17"), //
+				arguments("LREAL", IllegalArgumentException.class, "LREAL#17"), //
+				arguments("ANY", IllegalArgumentException.class, "REAL#17"), //
+				arguments("ANY", IllegalArgumentException.class, "LREAL#17") //
+		);
+	}
+
 	@ParameterizedTest
 	@MethodSource
 	void toValueTest(final String typeName, final Object expected, final String string) {
 		final DataType type = typeLibrary.getDataTypeLibrary().getTypeIfExists(typeName);
 		assertNotNull(type, "type not found");
 		final TypedValueConverter converter = new TypedValueConverter(type);
+		assertValue(expected, string, converter);
+	}
+
+	@ParameterizedTest
+	@MethodSource({ "toValueTest", "toValueStrictTest" })
+	void toValueStrictTest(final String typeName, final Object expected, final String string) {
+		final DataType type = typeLibrary.getDataTypeLibrary().getTypeIfExists(typeName);
+		assertNotNull(type, "type not found");
+		final TypedValueConverter converter = new TypedValueConverter(type, true);
+		assertValue(expected, string, converter);
+	}
+
+	protected void assertValue(final Object expected, final String string, final TypedValueConverter converter) {
 		if (expected instanceof final Class<?> expectedClass && Throwable.class.isAssignableFrom(expectedClass)) {
 			assertThrowsExactly(expectedClass.asSubclass(Throwable.class), () -> converter.toValue(string));
 			assertThrowsExactly(expectedClass.asSubclass(Throwable.class),
@@ -202,6 +226,19 @@ class TypedValueConverterTest {
 		assertEquals(List.of("4diac", "IDE"), new TypedValueConverter(arrayType).toValue("[\"4diac\", \"IDE\"]"));
 		assertThrowsExactly(IllegalArgumentException.class,
 				() -> new TypedValueConverter(arrayType).toValue("[illegal, \"IDE\"]"));
+	}
+
+	@Test
+	void toValueStrictRealArrayTest() {
+		final DataType arrayType = TypeDeclarationParser.parseTypeDeclaration(ElementaryTypes.REAL, "0..1");
+		assertEquals(List.of(BigDecimal.valueOf(17.0), BigDecimal.valueOf(4.0)),
+				new TypedValueConverter(arrayType).toValue("[17.0, 4.0]"));
+		assertEquals(List.of(BigDecimal.valueOf(17.0), BigDecimal.valueOf(4.0)),
+				new TypedValueConverter(arrayType, true).toValue("[17.0, 4.0]"));
+		assertEquals(List.of(BigDecimal.valueOf(17.0), BigInteger.valueOf(4)),
+				new TypedValueConverter(arrayType).toValue("[17.0, 4]"));
+		assertThrowsExactly(IllegalArgumentException.class,
+				() -> new TypedValueConverter(arrayType, true).toValue("[17.0, 4]"));
 	}
 
 	@Test
@@ -264,6 +301,23 @@ class TypedValueConverterTest {
 				new TypedValueConverter(structType).toValue("(a:='4diac$$',b:='IDE')"));
 		assertEquals(Map.of("a", "4diac ", "b", "IDE"),
 				new TypedValueConverter(structType).toValue("(a:='4diac$20',b:='IDE')"));
+	}
+
+	@Test
+	void toValueStrictRealStructTest() {
+		final StructuredType structType = DataFactory.eINSTANCE.createStructuredType();
+		structType.setName("TestStruct");
+		structType.getMemberVariables().add(createVarDeclaration("a", ElementaryTypes.LREAL));
+		structType.getMemberVariables().add(createVarDeclaration("b", ElementaryTypes.LREAL));
+		typeLibrary.addTypeEntry(new DataTypeEntryMock(structType, typeLibrary, null));
+		assertEquals(Map.of("a", BigDecimal.valueOf(17.0), "b", BigDecimal.valueOf(4.0)),
+				new TypedValueConverter(structType).toValue("(a:=17.0,b:=4.0)"));
+		assertEquals(Map.of("a", BigDecimal.valueOf(17.0), "b", BigInteger.valueOf(4)),
+				new TypedValueConverter(structType).toValue("(a:=17.0,b:=4)"));
+		assertEquals(Map.of("a", BigDecimal.valueOf(17.0), "b", BigDecimal.valueOf(4.0)),
+				new TypedValueConverter(structType, true).toValue("(a:=17.0,b:=4.0)"));
+		assertThrowsExactly(IllegalArgumentException.class,
+				() -> new TypedValueConverter(structType, true).toValue("(a:=17.0,b:=4)"));
 	}
 
 	@Test
