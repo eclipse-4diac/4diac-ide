@@ -60,7 +60,7 @@ public class STAlgorithmResourceDescription extends STCoreResourceDescription {
 		if (fullTypeName != null && !fullTypeName.isEmpty()) {
 			result.add(getNameConverter().toQualifiedName(fullTypeName).toLowerCase());
 		}
-		if (!STCoreUtil.isSimpleAttributeValue(attr, false)) {
+		if (!STCoreUtil.isSimpleAttributeValue(attr, true)) {
 			final STInitializerExpressionSource source = StructuredTextParseUtil.validate(attr.getValue(), getURI(),
 					STCoreUtil.getFeatureType(attr), EcoreUtil2.getContainerOfType(attr, LibraryElement.class), null,
 					null);
@@ -81,7 +81,7 @@ public class STAlgorithmResourceDescription extends STCoreResourceDescription {
 				result.addAll(getImportedNames(source.eResource()));
 			}
 		}
-		if (!STCoreUtil.isSimpleInitialValue(decl, false)) {
+		if (!STCoreUtil.isSimpleInitialValue(decl, true)) {
 			final STInitializerExpressionSource source = StructuredTextParseUtil.validate(decl.getValue().getValue(),
 					getURI(), STCoreUtil.getFeatureType(decl),
 					EcoreUtil2.getContainerOfType(decl, LibraryElement.class), null, null);

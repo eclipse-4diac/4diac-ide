@@ -106,7 +106,7 @@ public abstract class STCoreToBeBuiltComputerContribution implements IToBeBuiltC
 	protected static void updateAttribute(final ToBeBuilt toBeBuilt, final Attribute attribute) {
 		if (attribute.getType() instanceof AnyType
 				&& !InternalAttributeDeclarations.isInternalAttribute(attribute.getAttributeDeclaration())
-				&& !STCoreUtil.isSimpleAttributeValue(attribute, false)) {
+				&& !STCoreUtil.isSimpleAttributeValue(attribute, true)) {
 			updateElement(toBeBuilt, attribute);
 		}
 	}
@@ -137,7 +137,7 @@ public abstract class STCoreToBeBuiltComputerContribution implements IToBeBuiltC
 				&& !TypeDeclarationParser.isValidSimpleTypeDeclaration(varDeclaration.getArraySizeString())) {
 			updateElement(toBeBuilt, varDeclaration.getArraySize());
 		}
-		if (!STCoreUtil.isSimpleInitialValue(varDeclaration, false)) {
+		if (!STCoreUtil.isSimpleInitialValue(varDeclaration, true)) {
 			updateElement(toBeBuilt, varDeclaration.getValue());
 		}
 	}
