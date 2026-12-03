@@ -58,13 +58,13 @@ public class Device {
 
 	public DeviceCategory deviceCategory;
 	/**
-	 * ESI physics, one letter per ESC port starting with the input port 0 (Y =
-	 * Ethernet, ESI port type MII; K = E-Bus).
+	 * ESI physics, one character per ESC port starting with the input port 0 (Y =
+	 * Ethernet, ESI port type MII; K = E-Bus; space = no port).
 	 */
 	public String physics = ""; //$NON-NLS-1$
 	/**
-	 * ESI port labels ({@code <Info><Port><Label>}, e.g. "X1 IN") by ESC port; null
-	 * where the ESI has none.
+	 * ESI port labels ({@code <Info><Port><Label>}, e.g. "X1 IN") by ESC port;
+	 * empty where the ESI has none.
 	 */
 	public List<String> portLabels = List.of();
 
