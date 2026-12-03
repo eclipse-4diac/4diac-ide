@@ -20,6 +20,7 @@ import java.text.MessageFormat;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -225,7 +226,8 @@ public final class NameRepository {
 		}
 
 		return elementsList.stream().filter(element -> element != refElement).map(INamedElement::getName)
-				.filter(Objects::nonNull).filter(Predicate.not(String::isBlank)).collect(Collectors.toSet());
+				.filter(Objects::nonNull).filter(Predicate.not(String::isBlank))
+				.collect(Collectors.toCollection(() -> new TreeSet<>(String.CASE_INSENSITIVE_ORDER)));
 	}
 
 	/**
