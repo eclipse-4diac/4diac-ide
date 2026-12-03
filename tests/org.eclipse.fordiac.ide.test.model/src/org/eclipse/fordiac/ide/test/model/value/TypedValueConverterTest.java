@@ -37,6 +37,7 @@ import org.eclipse.fordiac.ide.model.data.EnumeratedValue;
 import org.eclipse.fordiac.ide.model.data.StructuredType;
 import org.eclipse.fordiac.ide.model.datatype.helper.IecTypes.ElementaryTypes;
 import org.eclipse.fordiac.ide.model.datatype.helper.IecTypes.GenericTypes;
+import org.eclipse.fordiac.ide.model.datatype.helper.TypeDeclarationParser;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElementFactory;
 import org.eclipse.fordiac.ide.model.libraryElement.VarDeclaration;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibrary;
@@ -145,6 +146,12 @@ class TypedValueConverterTest {
 						"LDATE_AND_TIME#2017-04-21-21:04:17"), //
 				arguments("TIME", IllegalArgumentException.class, "LTIME#17s"), //
 				arguments("TIME", IllegalArgumentException.class, "17s"), //
+				arguments("TIME_OF_DAY", LocalTime.of(21, 04, 17, 100000000), "TOD#21:04:17.1"), //
+				arguments("LTIME_OF_DAY", LocalTime.of(21, 04, 17, 100000000), "LTOD#21:04:17.1"), //
+				arguments("DATE_AND_TIME", LocalDateTime.of(2017, 04, 21, 21, 04, 17, 100000000),
+						"DT#2017-04-21-21:04:17.1"), //
+				arguments("LDATE_AND_TIME", LocalDateTime.of(2017, 04, 21, 21, 04, 17, 100000000),
+						"LDT#2017-04-21-21:04:17.1"), //
 				arguments("ANY_INT", BigInteger.valueOf(17), TEST_INT), //
 				arguments("ANY_DURATION", Duration.ofSeconds(17), "TIME#17s"), //
 				arguments("ANY_STRING", "abc", "STRING#'abc'"), //
@@ -179,6 +186,22 @@ class TypedValueConverterTest {
 			throw new IllegalArgumentException();
 		}
 		return result;
+	}
+
+	@Test
+	void toValueStringArrayTest() {
+		final DataType arrayType = TypeDeclarationParser.parseTypeDeclaration(ElementaryTypes.STRING, "0..1");
+		assertEquals(List.of("4diac", "IDE"), new TypedValueConverter(arrayType).toValue("['4diac', 'IDE']"));
+		assertThrowsExactly(IllegalArgumentException.class,
+				() -> new TypedValueConverter(arrayType).toValue("[illegal, 'IDE']"));
+	}
+
+	@Test
+	void toValueWStringArrayTest() {
+		final DataType arrayType = TypeDeclarationParser.parseTypeDeclaration(ElementaryTypes.WSTRING, "0..1");
+		assertEquals(List.of("4diac", "IDE"), new TypedValueConverter(arrayType).toValue("[\"4diac\", \"IDE\"]"));
+		assertThrowsExactly(IllegalArgumentException.class,
+				() -> new TypedValueConverter(arrayType).toValue("[illegal, \"IDE\"]"));
 	}
 
 	@Test
@@ -220,6 +243,27 @@ class TypedValueConverterTest {
 				"d", LocalDateTime.of(2017, 04, 21, 21, 04, 17)//
 		), new TypedValueConverter(GenericTypes.ANY, typeLibrary.getDataTypeLibrary())
 				.toValue("TimeTestStruct#(a:=T#17d4m21s,b:=D#2017-04-21,c:=TOD#21:04:17,d:=DT#2017-04-21-21:04:17)"));
+	}
+
+	@Test
+	void toValueStringStructTest() {
+		final StructuredType structType = DataFactory.eINSTANCE.createStructuredType();
+		structType.setName("StringTestStruct");
+		structType.getMemberVariables().add(createVarDeclaration("a", ElementaryTypes.STRING));
+		structType.getMemberVariables().add(createVarDeclaration("b", ElementaryTypes.STRING));
+		typeLibrary.addTypeEntry(new DataTypeEntryMock(structType, typeLibrary, null));
+		assertEquals(Map.of("a", "4diac", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:='4diac',b:='IDE')"));
+		assertEquals(Map.of("a", "4diac", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("StringTestStruct#(a:='4diac',b:='IDE')"));
+		assertEquals(Map.of("a", "$$4diac$$", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:='$$$$4diac$$$$',b:='IDE')"));
+		assertEquals(Map.of("a", "$'4diac", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:='$$$'4diac',b:='IDE')"));
+		assertEquals(Map.of("a", "4diac$", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:='4diac$$',b:='IDE')"));
+		assertEquals(Map.of("a", "4diac ", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:='4diac$20',b:='IDE')"));
 	}
 
 	@Test
