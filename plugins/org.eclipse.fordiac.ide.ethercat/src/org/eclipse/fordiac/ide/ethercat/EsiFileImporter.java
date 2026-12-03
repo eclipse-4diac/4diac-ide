@@ -11,6 +11,7 @@
  *   Zijun Tang - initial API and implementation
  *   Tim Grocki - add the io library dependency on ESI import
  *   Moritz Pflaum - adapters per EtherCAT physics
+ *   Tim Grocki - warn about devices that were not imported
  *******************************************************************************/
 package org.eclipse.fordiac.ide.ethercat;
 
@@ -180,6 +181,7 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 				existingDeviceKeys.add(deviceKey);
 			}
 
+			warnSkippedDevices(esiFileParser.getSkippedDevices());
 			if (!importIoLibrary(project, LibraryManager.INSTANCE::importStandardLibrary)) {
 				warnMissingIoLibrary();
 			}
@@ -207,6 +209,13 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 		ILog.get().warn(Messages.EsiFileImporter_IoLibraryDependencyFailed);
 		MessageDialog.openWarning(getShell(), Messages.EsiFileImporter_WindowTitle,
 				Messages.EsiFileImporter_IoLibraryDependencyFailed);
+	}
+
+	private void warnSkippedDevices(final List<String> skippedDevices) {
+		if (!skippedDevices.isEmpty()) {
+			MessageDialog.openWarning(getShell(), Messages.EsiFileImporter_WindowTitle,
+					MessageFormat.format(Messages.EsiFileImporter_DevicesSkipped, String.join("\n", skippedDevices))); //$NON-NLS-1$
+		}
 	}
 
 	private static boolean hasFordiacNature(final IProject candidate) {

@@ -81,9 +81,29 @@
         <Type ProductCode="#x00000006" RevisionNo="#x00000001">EbusExtension</Type>
         <Name LcId="1033">E-Bus to Ethernet like EK1110</Name>
       </Device>
-      <Device Physics="YYYY">
+      <Device Physics="KYKY">
         <Type ProductCode="#x00000007" RevisionNo="#x00000001">Junction</Type>
         <Name LcId="1033">Junction like EK1122</Name>
+      </Device>
+      <Device Physics="YY K">
+        <Type ProductCode="#x00000009" RevisionNo="#x00000001">DriveWithSafetySlot</Type>
+        <Name LcId="1033">Drive like AX5101 (port 2 not used)</Name>
+        <Info>
+          <Port><Type>MII</Type><Label>X04 IN</Label></Port>
+          <Port><Type>MII</Type><Label>X05 OUT</Label></Port>
+          <Port><Type>NONE</Type></Port>
+          <Port><Type>EBUS</Type><Label>Safety slot</Label></Port>
+        </Info>
+      </Device>
+      <Device Physics="YY K">
+        <Type ProductCode="#x0000000A" RevisionNo="#x00000001">DriveWithEbusPort</Type>
+        <Name LcId="1033">Drive with an E-Bus output on port 3 (port 2 not used)</Name>
+        <Info>
+          <Port><Type>MII</Type><Label>X04 IN</Label></Port>
+          <Port><Type>MII</Type><Label>X05 OUT</Label></Port>
+          <Port><Type>NONE</Type></Port>
+          <Port><Type>EBUS</Type></Port>
+        </Info>
       </Device>
     </Devices>
   </Descriptions>
