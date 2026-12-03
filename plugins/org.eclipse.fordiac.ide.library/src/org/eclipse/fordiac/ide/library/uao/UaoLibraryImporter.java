@@ -12,7 +12,6 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.uao;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -22,11 +21,10 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.text.MessageFormat;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
@@ -34,7 +32,9 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
+import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.ILog;
 import org.eclipse.core.runtime.URIUtil;
 import org.eclipse.emf.common.util.URI;
@@ -49,7 +49,6 @@ import org.tempuri.library.mgmt.ManifestType;
 
 public final class UaoLibraryImporter {
 
-	private static final int XML_HEADER_BYTES = 16 * 1024;
 	private static final Map<String, String> XML_TYPE_ENDINGS = Map.of(
 			LibraryElementTags.FB_TYPE, "fbt", LibraryElementTags.ADAPTER_TYPE, "adp", //$NON-NLS-1$ //$NON-NLS-2$
 			LibraryElementTags.SUBAPPTYPE_ELEMENT, "sub", LibraryElementTags.DATA_TYPE, "dtp", //$NON-NLS-1$ //$NON-NLS-2$
@@ -78,19 +77,29 @@ public final class UaoLibraryImporter {
 			final var product = manifest.getProduct();
 			final String folderName = product.getSymbolicName() + "-" + product.getVersionInfo().getVersion(); //$NON-NLS-1$
 			final Path workspaceRoot = ResourcesPlugin.getWorkspace().getRoot().getLocation().toPath();
-			final Path libRoot = workspaceRoot.resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY);
-			Files.createDirectories(libRoot);
-			install(uaoFolder, uaoManifest.getLibrary(), manifest, libRoot.resolve(folderName));
+			final Path destination = workspaceRoot.resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY).resolve(folderName);
+			Files.createDirectories(destination.getParent());
+			install(uaoFolder, uaoManifest.getLibrary(), manifest, destination);
 
 			final java.net.URI importUri = URIUtil.append(WORKSPACE_LIB_URI, folderName);
-			LibraryManager.INSTANCE.getExtractedLibraries();
-			if (autoImport && project != null
-					&& !LibraryManager.INSTANCE.importLibrary(project, importUri, true, resolve)) {
-				ILog.get().warn("Could not import " + folderName + " into project " + project.getName()); //$NON-NLS-1$ //$NON-NLS-2$
-				return null;
+			final LibraryManager manager = LibraryManager.INSTANCE;
+			manager.refreshLibrary(destination);
+			if (autoImport && project != null) {
+				if (!manager.importLibrary(project, importUri, true, false)) {
+					ILog.get().warn("Could not import " + folderName + " into project " + project.getName()); //$NON-NLS-1$ //$NON-NLS-2$
+					return null;
+				}
+				if (resolve) {
+					project.getFile(LibraryManager.MANIFEST).refreshLocal(IResource.DEPTH_ZERO, null);
+					final Manifest projectManifest = ManifestHelper.getContainerManifest(project);
+					if (projectManifest == null) {
+						throw new IOException("Could not read the manifest for project " + project.getName()); //$NON-NLS-1$
+					}
+					manager.resolveDependencies(project, projectManifest, null);
+				}
 			}
 			return importUri;
-		} catch (final IOException | RuntimeException e) {
+		} catch (final CoreException | IOException | RuntimeException e) {
 			ILog.get().error("Cannot import UAO library from " + uaoFolder, e); //$NON-NLS-1$
 			return null;
 		}
@@ -158,7 +167,7 @@ public final class UaoLibraryImporter {
 				&& !lib.getSources().getPath().isEmpty()) ? lib.getSources().getPath() : List.of("src"); //$NON-NLS-1$
 
 		final Path sourceRoot = uaoFolder.toRealPath();
-		final Set<Path> sourceFiles = new HashSet<>();
+		final Map<Path, Path> sourceFiles = new LinkedHashMap<>();
 		for (final String sourcePath : sourcePaths) {
 			final String relative = normalizeRelPathOrNull(sourcePath);
 			if (relative != null) {
@@ -167,7 +176,8 @@ public final class UaoLibraryImporter {
 		}
 		collectTypeCandidates(sourceRoot, sourceRoot.resolve(LibraryManager.LIB_TYPELIB_FOLDER_NAME), sourceFiles);
 
-		for (final Path file : sourceFiles) {
+		for (final var sourceFile : sourceFiles.entrySet()) {
+			final Path file = sourceFile.getKey();
 			if (!file.toRealPath().startsWith(sourceRoot)) {
 				throw new IOException("UAO source outside the library folder: " + file); //$NON-NLS-1$
 			}
@@ -176,7 +186,8 @@ public final class UaoLibraryImporter {
 			if (targetName == null) {
 				continue;
 			}
-			final Path target = destTypelib.resolve(sourceRoot.relativize(file)).resolveSibling(targetName).normalize();
+			final Path relative = sourceFile.getValue().relativize(file);
+			final Path target = destTypelib.resolve(relative).resolveSibling(targetName).normalize();
 			if (!target.startsWith(destTypelib)) {
 				throw new IOException("UAO type outside the destination folder: " + target); //$NON-NLS-1$
 			}
@@ -186,7 +197,7 @@ public final class UaoLibraryImporter {
 		}
 	}
 
-	private static void collectTypeCandidates(final Path sourceRoot, final Path source, final Set<Path> out)
+	private static void collectTypeCandidates(final Path sourceRoot, final Path source, final Map<Path, Path> out)
 			throws IOException {
 		if (Files.notExists(source)) {
 			return;
@@ -194,12 +205,14 @@ public final class UaoLibraryImporter {
 		if (!source.toRealPath().startsWith(sourceRoot)) {
 			throw new IOException("UAO source outside the library folder: " + source); //$NON-NLS-1$
 		}
+		// Directory entries are package roots. Standalone files keep their module-relative path.
+		final Path packageRoot = Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS) ? source : sourceRoot;
 		Files.walkFileTree(source, new SimpleFileVisitor<>() {
 			@Override
 			public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs) {
 				final String ext = getExtension(file.getFileName().toString());
 				if (attrs.isRegularFile() && (LibraryManager.TYPE_ENDINGS.contains(ext) || "XML".equals(ext))) { //$NON-NLS-1$
-					out.add(file);
+					out.merge(file, packageRoot, (current, candidate) -> candidate.startsWith(current) ? candidate : current);
 				}
 				return FileVisitResult.CONTINUE;
 			}
@@ -211,8 +224,7 @@ public final class UaoLibraryImporter {
 		factory.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);
 		factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
 		try (var stream = Files.newInputStream(file)) {
-			final XMLStreamReader reader = factory
-					.createXMLStreamReader(new ByteArrayInputStream(stream.readNBytes(XML_HEADER_BYTES)));
+			final XMLStreamReader reader = factory.createXMLStreamReader(stream);
 			try {
 				while (reader.hasNext()) {
 					if (reader.next() == XMLStreamConstants.START_ELEMENT) {

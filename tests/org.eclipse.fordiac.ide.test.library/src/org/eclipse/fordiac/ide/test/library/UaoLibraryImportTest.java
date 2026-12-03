@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,12 +22,16 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
+import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LibraryPermission;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 import org.eclipse.fordiac.ide.library.uao.UaoLibraryImporter;
+import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryTags;
+import org.eclipse.fordiac.ide.systemmanagement.ProjectCreator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,6 +48,10 @@ class UaoLibraryImportTest {
 
 	@AfterEach
 	void removeInstallation() throws IOException {
+		removeInstallation(installation);
+	}
+
+	private static void removeInstallation(final Path installation) throws IOException {
 		if (!Files.exists(installation)) {
 			return;
 		}
@@ -58,16 +67,22 @@ class UaoLibraryImportTest {
 
 	@Test
 	void importsNativeSourcesAndUsesTheXmlRootForConvertedTypes() throws IOException {
-		writeManifest("<Sources><Path>src</Path><Path>Listed.fbt</Path></Sources>", "");
-		final Path src = Files.createDirectory(module.resolve("src"));
+		writeManifest("""
+				<Sources>
+					<Path>src</Path>
+					<Path>extras/Listed.fbt</Path>
+					<Path>typelib/motors/Drive.fbt</Path>
+				</Sources>
+				""", "");
+		final Path src = Files.createDirectories(module.resolve("src/devices"));
 		final String nativeType = "<DataType Name='Native'/>";
 		Files.writeString(src.resolve("Native.DtP"), nativeType);
 		final String listedType = "<FBType Name='Listed'/>";
-		Files.writeString(module.resolve("Listed.fbt"), listedType);
-		final String adapter = """
-				<!-- Old example: <FBType Name="Example"/> -->
-				<AdapterType Name='Port'/>
-				""";
+		Files.writeString(Files.createDirectory(module.resolve("extras")).resolve("Listed.fbt"), listedType);
+		final Path packaged = Files.createDirectories(module.resolve("typelib/motors"));
+		Files.writeString(packaged.resolve("Drive.fbt"), "<FBType Name='Drive'/>");
+		final String adapter = "<!-- <FBType Name='Example'/> " + " ".repeat(20_000)
+				+ " -->\n<AdapterType Name='Port'/>";
 		Files.writeString(src.resolve("type.xml"), adapter);
 
 		assertNotNull(UaoLibraryImporter.convertAndInstall(module, null, false, false));
@@ -76,9 +91,10 @@ class UaoLibraryImportTest {
 		assertNotNull(manifest);
 		assertEquals(name, manifest.getProduct().getSymbolicName());
 		final Path typelib = installation.resolve(LibraryManager.LIB_TYPELIB_FOLDER_NAME);
-		assertEquals(nativeType, Files.readString(typelib.resolve("src/Native.DtP")));
-		assertEquals(listedType, Files.readString(typelib.resolve("Listed.fbt")));
-		assertEquals(adapter, Files.readString(typelib.resolve("src/Port.adp")));
+		assertEquals(nativeType, Files.readString(typelib.resolve("devices/Native.DtP")));
+		assertEquals(listedType, Files.readString(typelib.resolve("extras/Listed.fbt")));
+		assertEquals(adapter, Files.readString(typelib.resolve("devices/Port.adp")));
+		assertTrue(Files.isRegularFile(typelib.resolve("motors/Drive.fbt")));
 	}
 
 	@Test
@@ -91,7 +107,7 @@ class UaoLibraryImportTest {
 		Files.writeString(first, original);
 		final var originalUri = UaoLibraryImporter.convertAndInstall(module, null, false, false);
 		assertNotNull(originalUri);
-		final Path installedType = installation.resolve(LibraryManager.LIB_TYPELIB_FOLDER_NAME).resolve("src/Motor.fbt");
+		final Path installedType = installation.resolve(LibraryManager.LIB_TYPELIB_FOLDER_NAME).resolve("Motor.fbt");
 		final Path installedManifest = installation.resolve(LibraryManager.MANIFEST);
 		final String originalManifest = Files.readString(installedManifest);
 
@@ -102,8 +118,13 @@ class UaoLibraryImportTest {
 		assertEquals(originalManifest, Files.readString(installedManifest));
 
 		Files.delete(duplicate);
+		writeManifest(module, name, "Version='1.0.0' DisplayName='Updated library'", "", "");
 		assertEquals(originalUri, UaoLibraryImporter.convertAndInstall(module, null, false, false));
 		assertEquals(replacement, Files.readString(installedType));
+		final var records = LibraryManager.INSTANCE.getExtractedLibraries().get(name);
+		assertNotNull(records);
+		assertEquals(1, records.size());
+		assertEquals("Updated library", records.getFirst().name());
 	}
 
 	@Test
@@ -112,6 +133,48 @@ class UaoLibraryImportTest {
 
 		assertNull(UaoLibraryImporter.convertAndInstall(module, null, false, false));
 		assertFalse(Files.exists(installation));
+	}
+
+	@Test
+	void rejectsMissingAndUnsupportedProductVersions() throws IOException {
+		final Path fallback = installation.resolveSibling(name + "-0.0.0");
+		try {
+			for (final String attributes : List.of("", "Version='1.0.0.preview'")) {
+				writeManifest(module, name, attributes, "", "");
+				assertNull(UaoLibraryImporter.convertAndInstall(module, null, false, false));
+				assertFalse(Files.exists(fallback));
+			}
+		} finally {
+			removeInstallation(fallback);
+		}
+	}
+
+	@Test
+	void resolvesTransitiveDependencyWithoutAutoBuild() throws CoreException, IOException {
+		final boolean wasAutoBuilding = LibraryTestFixtures.setAutoBuilding(false);
+		final var root = ResourcesPlugin.getWorkspace().getRoot();
+		final String dependencyName = name + "-dependency";
+		final Path dependencyInstallation = installation.resolveSibling(dependencyName + "-1.0.0");
+		try {
+			final Path dependencyModule = Files.createDirectory(module.resolve("dependency"));
+			writeManifest(dependencyModule, dependencyName, "Version='1.0.0'", "", "");
+			assertNotNull(UaoLibraryImporter.convertAndInstall(dependencyModule, null, false, false));
+			writeManifest("", "<Dependencies><Dependency Name='" + dependencyName
+					+ "' Version='1.0.0'/></Dependencies>");
+			final var project = ProjectCreator.of(name, root.getLocation().append(name))
+					.create(new NullProgressMonitor());
+			project.refreshLocal(IResource.DEPTH_INFINITE, null);
+			assertNotNull(UaoLibraryImporter.convertAndInstall(module, project, true, true));
+			final var dependency = project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(dependencyName);
+			assertTrue(dependency.isLinked());
+		} finally {
+			try {
+				LibraryTestFixtures.deleteProject(name);
+				removeInstallation(dependencyInstallation);
+			} finally {
+				LibraryTestFixtures.setAutoBuilding(wasAutoBuilding);
+			}
+		}
 	}
 
 	@Test
@@ -128,11 +191,16 @@ class UaoLibraryImportTest {
 	}
 
 	private void writeManifest(final String sources, final String dependencies) throws IOException {
-		Files.writeString(module.resolve("MANIFEST.MF"), """
+		writeManifest(module, name, "Version='1.0.0'", sources, dependencies);
+	}
+
+	private static void writeManifest(final Path folder, final String name, final String libraryAttributes,
+			final String sources, final String dependencies) throws IOException {
+		Files.writeString(folder.resolve("MANIFEST.MF"), """
 				<Manifest xmlns="http://tempuri.org/library-mgmt">
-					<Library Name="%s" Version="1.0.0">%s</Library>
+					<Library Name="%s" %s>%s</Library>
 					%s
 				</Manifest>
-				""".formatted(name, sources, dependencies));
+				""".formatted(name, libraryAttributes, sources, dependencies));
 	}
 }

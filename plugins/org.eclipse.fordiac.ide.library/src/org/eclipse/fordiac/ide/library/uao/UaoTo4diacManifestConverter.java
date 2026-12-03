@@ -38,12 +38,15 @@ public final class UaoTo4diacManifestConverter {
 			final String symbolicName = requireSymbolicName(lib.getName());
 			final String displayName = isBlank(lib.getDisplayName()) ? symbolicName : lib.getDisplayName().trim();
 			final String version = lib.getVersion() == null ? "" : lib.getVersion().trim(); //$NON-NLS-1$
+			if (!LibraryValidator.INSTANCE.validateVersionSimple(version, null, null)
+					|| !VersionComparator.isValidRange(version)) {
+				throw new IllegalArgumentException("Invalid UAO library version for " + symbolicName + ": " + version); //$NON-NLS-1$ //$NON-NLS-2$
+			}
 
 			m.getProduct().setSymbolicName(symbolicName);
 			m.getProduct().setName(displayName);
 			m.getProduct().setComment(lib.getComment());
-			m.getProduct().getVersionInfo().setVersion(LibraryValidator.INSTANCE.validateVersionSimple(version, null, null)
-					&& VersionComparator.isValidRange(version) ? version : "0.0.0"); //$NON-NLS-1$
+			m.getProduct().getVersionInfo().setVersion(version);
 
 			addAttr(m, "UAO.Vendor", lib.getVendor()); //$NON-NLS-1$
 			if (lib.getReadMe() != null) {

@@ -281,12 +281,13 @@ public enum LibraryManager {
 	}
 
 	/**
-	 * Refresh the cached library at the given path from its current file system state.
+	 * Refresh the cached workspace library at the given path from its current file
+	 * system state.
 	 *
-	 * @param path path of the library folder
+	 * @param path path of the library folder inside the workspace's library directory
 	 * @throws IOException if an I/O error occurs
 	 */
-	private void refreshLibrary(final Path path) throws IOException {
+	public void refreshLibrary(final Path path) throws IOException {
 		synchronized (libraries) {
 			libraries.values().forEach(records -> records.removeIf(record -> record.path().equals(path)));
 			libraries.values().removeIf(List::isEmpty);
