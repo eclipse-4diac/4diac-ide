@@ -28,7 +28,7 @@ public class CreateInternalVariableCommandTest extends CreateInternalVariableCom
 
 	private static final String VARIABLE1_NAME = FordiacKeywords.VARIABLE_INTERNAL;
 	private static final String VARIABLE2_NAME = "InternalVar2"; //$NON-NLS-1$
-	private static final String VARIABLE3_NAME = "INTERNALVAR1"; //$NON-NLS-1$
+	private static final String VARIABLE3_NAME = "INTERNALVAR3"; //$NON-NLS-1$
 
 	private static State executeCommandVar1(final State state) {
 		final BaseFBType baseFBType = getBaseFBType(state, tester.get());
