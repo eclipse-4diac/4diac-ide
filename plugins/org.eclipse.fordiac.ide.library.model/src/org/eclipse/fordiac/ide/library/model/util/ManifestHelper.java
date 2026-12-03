@@ -18,11 +18,15 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
@@ -38,13 +42,20 @@ import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.emf.ecore.xmi.XMLResource;
 import org.eclipse.fordiac.ide.library.model.Messages;
+import org.eclipse.fordiac.ide.library.model.library.Attribute;
+import org.eclipse.fordiac.ide.library.model.library.Dependencies;
+import org.eclipse.fordiac.ide.library.model.library.Excludes;
+import org.eclipse.fordiac.ide.library.model.library.Exports;
+import org.eclipse.fordiac.ide.library.model.library.Includes;
 import org.eclipse.fordiac.ide.library.model.library.Library;
+import org.eclipse.fordiac.ide.library.model.library.LibraryElement;
 import org.eclipse.fordiac.ide.library.model.library.LibraryFactory;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.library.Product;
 import org.eclipse.fordiac.ide.library.model.library.Required;
 import org.eclipse.fordiac.ide.library.model.library.VersionInfo;
 import org.eclipse.fordiac.ide.library.model.library.util.LibraryResourceFactoryImpl;
+import org.eclipse.fordiac.ide.model.preferences.PreferenceProvider;
 import org.eclipse.fordiac.ide.model.util.XMLResourceOptions;
 import org.osgi.framework.Version;
 
@@ -54,6 +65,8 @@ public final class ManifestHelper {
 	private static final String SCOPE_LIBRARY = "Library"; //$NON-NLS-1$
 	private static final String BASE_VERSION = "1.0.0"; //$NON-NLS-1$
 	private static final String UTF_8 = "UTF-8"; //$NON-NLS-1$
+	private static final String TYPE_MANAGEMENT_PREFERENCES_ID = "org.eclipse.fordiac.ide.typemanagement"; //$NON-NLS-1$
+	private static final String AUTHOR_PREFERENCE = "Author"; //$NON-NLS-1$
 
 	// duplicated from SystemManager to avoid dependencies
 	private static final String FORDIAC_PROJECT_NATURE_ID = "org.eclipse.fordiac.ide.systemmanagement.FordiacNature"; //$NON-NLS-1$
@@ -127,7 +140,7 @@ public final class ManifestHelper {
 			if (it.hasNext()) {
 				return getManifest(it.next());
 			}
-		} catch (final IOException e) {
+		} catch (final IOException _) {
 			// empty
 		}
 		return null;
@@ -185,7 +198,7 @@ public final class ManifestHelper {
 					return manifest;
 				}
 			}
-		} catch (final CoreException e) {
+		} catch (final CoreException _) {
 			// do nothing
 		}
 		return null;
@@ -233,7 +246,7 @@ public final class ManifestHelper {
 		}
 		try {
 			return new Version(manifest.getProduct().getVersionInfo().getVersion());
-		} catch (final IllegalArgumentException e) {
+		} catch (final IllegalArgumentException _) {
 			return defaultValue;
 		}
 	}
@@ -246,7 +259,7 @@ public final class ManifestHelper {
 	 * @return the created manifest
 	 */
 	public static Manifest createProjectManifest(final IProject project, final Collection<Required> dependencies) {
-		final Manifest manifest = createManifest(SCOPE_PROJECT);
+		final Manifest manifest = createManifest(SCOPE_PROJECT, getConfiguredAuthor(project));
 		final IFile manifestFile = project.getFile(MANIFEST_FILENAME);
 		final Product product = manifest.getProduct();
 		product.setName(project.getName());
@@ -277,7 +290,13 @@ public final class ManifestHelper {
 	 */
 	public static Manifest createLibraryManifest(final java.nio.file.Path folder, final Library library,
 			final String version) throws IOException {
-		final Manifest manifest = createManifest(SCOPE_LIBRARY);
+		return createLibraryManifest(folder, library, version, getConfiguredAuthor(null));
+	}
+
+	/** Creates a library manifest with the author from the source project. */
+	public static Manifest createLibraryManifest(final java.nio.file.Path folder, final Library library,
+			final String version, final String author) throws IOException {
+		final Manifest manifest = createManifest(SCOPE_LIBRARY, author);
 		final java.nio.file.Path manifestFile = folder.resolve(MANIFEST_FILENAME);
 		final Product product = manifest.getProduct();
 
@@ -316,20 +335,57 @@ public final class ManifestHelper {
 	 * @return the created manifest
 	 */
 	public static Manifest createManifest(final String scope) {
+		return createManifest(scope, getConfiguredAuthor(null));
+	}
+
+	private static Manifest createManifest(final String scope, final String author) {
 		final Manifest manifest = factory.createManifest();
 		manifest.setScope(scope);
+		ensureProductInformation(manifest, author);
+		return manifest;
+	}
+
+	/**
+	 * Returns the configured author for a project, or the user name without a
+	 * project.
+	 */
+	public static String getConfiguredAuthor(final IProject project) {
+		final String defaultAuthor = System.getProperty("user.name"); //$NON-NLS-1$
+		return project == null ? defaultAuthor
+				: PreferenceProvider.getString(TYPE_MANAGEMENT_PREFERENCES_ID, AUTHOR_PREFERENCE, defaultAuthor,
+						project);
+	}
+
+	/**
+	 * Creates the required product and version information if needed.
+	 *
+	 * @param manifest manifest to complete
+	 * @return whether the manifest was changed
+	 */
+	public static boolean ensureProductInformation(final Manifest manifest) {
+		return ensureProductInformation(manifest, getConfiguredAuthor(null));
+	}
+
+	/** Initializes missing product information with the supplied author. */
+	public static boolean ensureProductInformation(final Manifest manifest, final String author) {
+		Product product = manifest.getProduct();
+		if (product == null) {
+			product = factory.createProduct();
+			manifest.setProduct(product);
+		}
+
+		if (product.getVersionInfo() != null) {
+			return false;
+		}
 
 		final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd"); //$NON-NLS-1$
 		final VersionInfo versionInfo = factory.createVersionInfo();
-		versionInfo.setAuthor(""); //$NON-NLS-1$
+		versionInfo.setAuthor(author);
 		versionInfo.setVersion(BASE_VERSION);
-		versionInfo.setDate(formatter.format(LocalDate.now()));
+		versionInfo.setDate(formatter.format(LocalDate.now(ZoneId.systemDefault())));
 
-		final Product product = factory.createProduct();
 		product.setVersionInfo(versionInfo);
-		manifest.setProduct(product);
-
-		return manifest;
+		return true;
 	}
 
 	/**
@@ -362,7 +418,8 @@ public final class ManifestHelper {
 	 */
 	public static boolean addDependency(final Manifest manifest, final Required dependency) {
 		if (manifest.getDependencies() == null) {
-			manifest.setDependencies(factory.createDependencies());
+			manifest.setDependencies(createDependencies(dependency));
+			return true;
 		}
 		final EList<Required> reqList = manifest.getDependencies().getRequired();
 		int index = 0;
@@ -408,7 +465,8 @@ public final class ManifestHelper {
 	 */
 	public static void updateDependency(final Manifest manifest, final Required dependency) {
 		if (manifest.getDependencies() == null) {
-			manifest.setDependencies(factory.createDependencies());
+			manifest.setDependencies(createDependencies(dependency));
+			return;
 		}
 		sortManifestDependencies(manifest);
 		final EList<Required> reqList = manifest.getDependencies().getRequired();
@@ -455,13 +513,18 @@ public final class ManifestHelper {
 		final Resource resource = createResource(uri);
 		try {
 			resource.load(null);
-		} catch (final FileNotFoundException e) {
+		} catch (final FileNotFoundException _) {
 			return null; // suppress logging of file not found exception
 		} catch (final IOException e) {
 			ILog.get().warn("Could not load manifest for URI " + uri, e); //$NON-NLS-1$
 			return null;
 		}
-		return (Manifest) resource.getContents().get(0);
+
+		if (!resource.getContents().isEmpty() && resource.getContents().getFirst() instanceof final Manifest manifest) {
+			return manifest;
+		}
+
+		return null;
 	}
 
 	/**
@@ -473,7 +536,7 @@ public final class ManifestHelper {
 	public static boolean saveManifest(final Manifest manifest) {
 		try {
 			manifest.eResource().save(null);
-		} catch (final IOException e) {
+		} catch (final IOException _) {
 			return false;
 		}
 		return true;
@@ -511,6 +574,80 @@ public final class ManifestHelper {
 		return required;
 	}
 
+	public static Library createExportLibrary(final Manifest manifest) {
+		final Exports exports = manifest.getExports();
+
+		final Stream<String> existingNames = exports == null ? Stream.empty()
+				: exports.getLibrary().stream().map(Library::getSymbolicName);
+		final String symName = createUniqueLibraryName(existingNames);
+
+		final var lib = factory.createLibrary();
+		lib.setExcludes(factory.createExcludes());
+		lib.setIncludes(factory.createIncludes());
+		final Dependencies projectDependencies = manifest.getDependencies();
+		lib.setDependencies(
+				projectDependencies == null ? factory.createDependencies() : EcoreUtil.copy(projectDependencies));
+
+		lib.setSymbolicName(symName);
+		lib.setName(symName);
+		lib.setComment(""); //$NON-NLS-1$
+
+		return lib;
+	}
+
+	private static String createUniqueLibraryName(final Stream<String> names) {
+		final Set<String> usedNames = new HashSet<>();
+		names.forEach(usedNames::add);
+
+		int suffix = 0;
+		String symbolicName;
+		do {
+			symbolicName = "lib" + suffix; //$NON-NLS-1$
+			suffix++;
+		} while (usedNames.contains(symbolicName));
+
+		return symbolicName;
+	}
+
+	public static Exports createExports(final Library library) {
+		final Exports exports = factory.createExports();
+		exports.getLibrary().add(library);
+		return exports;
+	}
+
+	public static Includes createIncludes(final LibraryElement pattern) {
+		final Includes includes = factory.createIncludes();
+		includes.getLibraryElement().add(pattern);
+		return includes;
+	}
+
+	public static Excludes createExcludes(final LibraryElement pattern) {
+		final Excludes excludes = factory.createExcludes();
+		excludes.getLibraryElement().add(pattern);
+		return excludes;
+	}
+
+	public static Dependencies createDependencies(final Required required) {
+		final Dependencies dependencies = factory.createDependencies();
+		dependencies.getRequired().add(required);
+		return dependencies;
+	}
+
+	public static LibraryElement createPattern(final String pattern) {
+		final var exclude = factory.createLibraryElement();
+		exclude.setValue(pattern);
+		return exclude;
+	}
+
+	public static Attribute createAttribute(final String name) {
+		final var attribute = factory.createAttribute();
+		attribute.setName(name);
+		attribute.setType(""); //$NON-NLS-1$
+		attribute.setValue(""); //$NON-NLS-1$
+		attribute.setComment(""); //$NON-NLS-1$
+		return attribute;
+	}
+
 	/**
 	 * Checks if given project has the Fordiac project nature
 	 *
@@ -520,7 +657,7 @@ public final class ManifestHelper {
 	private static boolean isFordiacProject(final IProject project) {
 		try {
 			return project.getNature(FORDIAC_PROJECT_NATURE_ID) != null;
-		} catch (final CoreException e) {
+		} catch (final CoreException _) {
 			// empty
 		}
 		return false;

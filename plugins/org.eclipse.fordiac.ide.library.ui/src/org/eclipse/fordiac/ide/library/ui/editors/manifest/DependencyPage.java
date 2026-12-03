@@ -11,13 +11,12 @@
  *   Mario Kastner
  *   	- initial API and implementation and/or initial documentation
  *******************************************************************************/
-package org.eclipse.fordiac.ide.library.ui.editors;
+package org.eclipse.fordiac.ide.library.ui.editors.manifest;
 
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -37,6 +36,7 @@ import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LinkedLibrary;
+import org.eclipse.fordiac.ide.library.model.library.Dependencies;
 import org.eclipse.fordiac.ide.library.model.library.Required;
 import org.eclipse.fordiac.ide.library.model.util.VersionComparator;
 import org.eclipse.fordiac.ide.library.provider.ILibraryProvider;
@@ -44,40 +44,52 @@ import org.eclipse.fordiac.ide.library.provider.ILibraryProvider.LibraryDescript
 import org.eclipse.fordiac.ide.library.provider.OfflineLibraryProvider;
 import org.eclipse.fordiac.ide.library.provider.OnlineLibraryProvider;
 import org.eclipse.fordiac.ide.library.ui.Messages;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.controls.VersionRangeCellEditor;
+import org.eclipse.fordiac.ide.library.ui.editors.manifest.operations.RemoveElementOperation;
 import org.eclipse.fordiac.ide.library.ui.wizards.ManageLibraryWizard;
 import org.eclipse.fordiac.ide.library.ui.wizards.UnifiedLibraryImportWizard;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryTags;
 import org.eclipse.jface.dialogs.IMessageProvider;
+import org.eclipse.jface.layout.GridDataFactory;
+import org.eclipse.jface.layout.GridLayoutFactory;
 import org.eclipse.jface.layout.TreeColumnLayout;
 import org.eclipse.jface.viewers.CellEditor;
 import org.eclipse.jface.viewers.CellLabelProvider;
+import org.eclipse.jface.viewers.ColumnViewerEditor;
+import org.eclipse.jface.viewers.ColumnViewerEditorActivationEvent;
+import org.eclipse.jface.viewers.ColumnViewerEditorActivationStrategy;
 import org.eclipse.jface.viewers.ColumnWeightData;
 import org.eclipse.jface.viewers.EditingSupport;
 import org.eclipse.jface.viewers.ITreeContentProvider;
-import org.eclipse.jface.viewers.StructuredSelection;
 import org.eclipse.jface.viewers.StyledCellLabelProvider;
 import org.eclipse.jface.viewers.StyledString;
 import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.jface.viewers.TreeViewerColumn;
+import org.eclipse.jface.viewers.TreeViewerEditor;
 import org.eclipse.jface.viewers.ViewerCell;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.events.KeyAdapter;
+import org.eclipse.swt.events.KeyEvent;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.forms.IManagedForm;
-import org.eclipse.ui.forms.editor.FormEditor;
-import org.eclipse.ui.forms.editor.FormPage;
-import org.eclipse.ui.forms.widgets.ScrolledForm;
+import org.eclipse.ui.forms.IMessageManager;
+import org.eclipse.ui.forms.widgets.FormToolkit;
 
-class ManifestEditorDependencyPage extends FormPage {
+class DependencyPage extends ManifestEditorPage<Dependencies> {
 
 	private final ILibraryProvider offlineLibraryProvider = new OfflineLibraryProvider();
 	private final ILibraryProvider onlineLibraryProvider = new OnlineLibraryProvider();
 	private final List<ILibraryProvider> libraryProviders = List.of(offlineLibraryProvider, onlineLibraryProvider);
+
 	private static final Comparator<LibraryDescriptor> VERSION_DESCENDING = Comparator
 			.comparing(LibraryDescriptor::version).reversed();
+
+	private static final String REFRESH_STATUS_MESSAGE_KEY = "org.eclipse.fordiac.ide.library.ui.editors.manifest.DependencyPage.refresh"; //$NON-NLS-1$
+
 	private TreeViewer treeViewer;
 
 	/**
@@ -85,111 +97,155 @@ class ManifestEditorDependencyPage extends FormPage {
 	 */
 	private final Map<String, String> linkedLibVersions = new HashMap<>();
 
-	public ManifestEditorDependencyPage(final FormEditor editor, final String id, final String title) {
+	protected DependencyPage(final ManifestEditor editor, final String id, final String title) {
 		super(editor, id, title);
 	}
 
 	@Override
-	protected void createFormContent(final IManagedForm managedForm) {
-		super.createFormContent(managedForm);
-		final ScrolledForm form = managedForm.getForm();
+	protected void createPageContent(final Composite parent, final FormToolkit toolkit, final IManagedForm form) {
+		final Composite container = createContainer(parent, toolkit);
 
-		final Composite root = form.getBody();
-		root.setLayout(new GridLayout(1, false));
-
-		final Composite treeContainer = new Composite(root, SWT.NONE);
-		treeContainer.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-
-		final TreeColumnLayout columnLayout = new TreeColumnLayout();
-		treeContainer.setLayout(columnLayout);
-
-		treeViewer = new TreeViewer(treeContainer,
-				SWT.BORDER | SWT.SINGLE | SWT.H_SCROLL | SWT.V_SCROLL | SWT.FULL_SELECTION);
-		treeViewer.getTree().setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-
-		configureColumns(columnLayout);
-
-		// do not compute dependencies
-		offlineLibraryProvider.refresh(new NullProgressMonitor(), false);
-
-		collectLinkedLibraryVersions();
-
-		treeViewer.getTree().setHeaderVisible(true);
-		treeViewer.setContentProvider(new ITreeContentProvider() {
-
-			@Override
-			public boolean hasChildren(final Object element) {
-				if (element instanceof final Collection<?> list) {
-					return !list.isEmpty();
-				}
-				if (element instanceof final LibContainer container) {
-					return !container.children().isEmpty();
-				}
-				return false;
-			}
-
-			@Override
-			public Object getParent(final Object element) {
-				return null;
-			}
-
-			@Override
-			public Object[] getElements(final Object inputElement) {
-				if (inputElement instanceof final Collection<?> list) {
-					return list.toArray();
-				}
-				if (inputElement instanceof final LibContainer container) {
-					return container.children().toArray();
-				}
-				return new Object[0];
-			}
-
-			@Override
-			public Object[] getChildren(final Object parentElement) {
-				if (parentElement instanceof final Collection<?> list) {
-					return list.toArray();
-				}
-				if (parentElement instanceof final LibContainer desc) {
-					return desc.children().toArray();
-				}
-				return new Object[0];
-			}
-		});
-
-		treeViewer.setInput(createViewerInput());
-		treeViewer.getTree().setLinesVisible(true);
-		treeViewer.expandAll();
-
-		createButtonBar(root, managedForm);
-
-		form.reflow(true);
-
-		refreshLibraries(managedForm);
+		if (isProjectManifest()) {
+			createButtonBar(container, form);
+			refreshLibraries(form);
+		}
 	}
 
+	@Override
+	protected Dependencies getModel() {
+		return getManifestEditor().getManifest().getDependencies();
+	}
+
+	@Override
 	public void refresh() {
 		if (treeViewer == null || treeViewer.getControl().isDisposed()) {
 			return;
 		}
-		collectLinkedLibraryVersions();
-		treeViewer.setInput(createViewerInput());
-		treeViewer.expandAll();
+		final List<LibContainer> input = createViewerInput();
+		if (input.equals(treeViewer.getInput())) {
+			treeViewer.refresh();
+		} else {
+			final var selection = treeViewer.getStructuredSelection();
+			treeViewer.setInput(input);
+			treeViewer.expandAll();
+			treeViewer.setSelection(selection);
+		}
 	}
 
-	public void reveal(final Required required) {
-		if (treeViewer == null || treeViewer.getTree().isDisposed()) {
-			return;
+	void refreshLinkedLibraryVersions() {
+		if (treeViewer != null && !treeViewer.getControl().isDisposed() && isProjectManifest()) {
+			collectLinkedLibraryVersions();
+			refresh();
+		}
+	}
+
+	private List<LibContainer> createViewerInput() {
+		final Dependencies dependencies = getModel();
+		if (dependencies == null) {
+			return List.of(new LibContainer(TypeLibraryTags.STANDARD_LIB_FOLDER_NAME),
+					new LibContainer(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME));
+		}
+		final Map<Boolean, List<Required>> libraries = dependencies.getRequired().stream()
+				.collect(Collectors.partitioningBy(r -> isStandardLib(r.getSymbolicName())));
+
+		return List.of(new LibContainer(TypeLibraryTags.STANDARD_LIB_FOLDER_NAME, libraries.get(Boolean.TRUE)),
+				new LibContainer(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME, libraries.get(Boolean.FALSE)));
+	}
+
+	private Composite createContainer(final Composite parent, final FormToolkit toolkit) {
+		final Composite container = new Composite(parent, SWT.NONE);
+		container.setLayout(new GridLayout(2, false));
+
+		GridDataFactory.fillDefaults().grab(true, true).align(SWT.FILL, SWT.FILL).applyTo(container);
+
+		toolkit.adapt(container);
+
+		final Composite tableComposite = toolkit.createComposite(container);
+		tableComposite.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+
+		final TreeColumnLayout columnLayout = new TreeColumnLayout();
+		tableComposite.setLayout(columnLayout);
+
+		treeViewer = new TreeViewer(tableComposite, SWT.BORDER | SWT.FULL_SELECTION | SWT.SINGLE);
+
+		configureCommonColumns(columnLayout);
+
+		if (isProjectManifest()) {
+			configureProjectManifestColumns(columnLayout);
+			collectLinkedLibraryVersions();
 		}
 
-		treeViewer.setSelection(new StructuredSelection(required), true);
-		treeViewer.getTree().setFocus();
+		// do not compute dependencies
+		offlineLibraryProvider.refresh(new NullProgressMonitor(), false);
+
+		treeViewer.getTree().setHeaderVisible(true);
+		treeViewer.getTree().setLinesVisible(true);
+		treeViewer.setContentProvider(contentProvider);
+
+		final Composite buttons = toolkit.createComposite(container);
+		buttons.setLayoutData(new GridData(SWT.FILL, SWT.TOP, false, false));
+		GridLayoutFactory.fillDefaults().applyTo(buttons);
+
+		if (isProjectManifest()) {
+			final Button importButton = toolkit.createButton(buttons, Messages.ManifestEditor_ImportLibraries,
+					SWT.PUSH);
+			importButton.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+			importButton.addListener(SWT.Selection, _ -> {
+				final ManifestEditor editor = getManifestEditor();
+				UnifiedLibraryImportWizard.openDialog(editor.getProject(), editor.getSite().getShell());
+			});
+		}
+
+		final Button removeButton = toolkit.createButton(buttons, Messages.ManifestEditor_TableRemove, SWT.PUSH);
+		removeButton.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+		removeButton.setEnabled(false);
+		removeButton.addListener(SWT.Selection, _ -> removeDependency());
+
+		final ColumnViewerEditorActivationStrategy activationStrategy = new ColumnViewerEditorActivationStrategy(
+				treeViewer) {
+			@Override
+			protected boolean isEditorActivationEvent(final ColumnViewerEditorActivationEvent event) {
+				return (event.eventType == ColumnViewerEditorActivationEvent.TRAVERSAL)
+						|| (event.eventType == ColumnViewerEditorActivationEvent.MOUSE_DOUBLE_CLICK_SELECTION)
+						|| (event.eventType == ColumnViewerEditorActivationEvent.PROGRAMMATIC);
+			}
+		};
+
+		TreeViewerEditor.create(treeViewer, activationStrategy, ColumnViewerEditor.DEFAULT);
+
+		treeViewer.addSelectionChangedListener(_ -> removeButton
+				.setEnabled(treeViewer.getStructuredSelection().getFirstElement() instanceof Required));
+
+		treeViewer.getTree().addKeyListener(new KeyAdapter() {
+			@Override
+			public void keyPressed(final KeyEvent event) {
+				if (event.keyCode == SWT.DEL && removeButton.isEnabled()) {
+					removeDependency();
+				}
+			}
+		});
+
+		treeViewer.setInput(createViewerInput());
+		treeViewer.expandAll();
+
+		return container;
+
+	}
+
+	private void removeDependency() {
+		final Object selection = treeViewer.getStructuredSelection().getFirstElement();
+
+		if (selection instanceof final Required required) {
+			execute(new RemoveElementOperation<>(Messages.ManifestEditor_DependencyRemove, getModel().getRequired(),
+					required));
+		}
 	}
 
 	private void createButtonBar(final Composite parent, final IManagedForm form) {
 		final Composite buttonBar = new Composite(parent, SWT.NONE);
 		buttonBar.setLayoutData(new GridData(SWT.END, SWT.CENTER, false, false));
 
-		final GridLayout layout = new GridLayout(3, false);
+		final GridLayout layout = new GridLayout(2, false);
 		buttonBar.setLayout(layout);
 
 		final Button refreshButton = new Button(buttonBar, SWT.PUSH);
@@ -202,24 +258,6 @@ class ManifestEditorDependencyPage extends FormPage {
 		manageLibrariesButton.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, false, false));
 		manageLibrariesButton.addListener(SWT.Selection, _ -> ManageLibraryWizard
 				.openDialog(getManifestEditor().getProject(), getEditor().getSite().getShell()));
-
-		final Button importLibrariesButton = new Button(buttonBar, SWT.PUSH);
-		importLibrariesButton.setText(Messages.ManifestEditor_ImportLibraries);
-		importLibrariesButton.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, false, false));
-		importLibrariesButton.addListener(SWT.Selection, _ -> UnifiedLibraryImportWizard
-				.openDialog(getManifestEditor().getProject(), getEditor().getSite().getShell()));
-	}
-
-	private List<LibContainer> createViewerInput() {
-		final var manifest = getManifestEditor().getManifest();
-		if (manifest == null || manifest.getDependencies() == null) {
-			return Collections.emptyList();
-		}
-		final Map<Boolean, List<Required>> libraries = manifest.getDependencies().getRequired().stream()
-				.collect(Collectors.partitioningBy(r -> isStandardLib(r.getSymbolicName())));
-
-		return List.of(new LibContainer(TypeLibraryTags.STANDARD_LIB_FOLDER_NAME, libraries.get(Boolean.TRUE)),
-				new LibContainer(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME, libraries.get(Boolean.FALSE)));
 	}
 
 	private static boolean isStandardLib(final String symbolicName) {
@@ -241,28 +279,25 @@ class ManifestEditorDependencyPage extends FormPage {
 
 	}
 
-	private ManifestEditor getManifestEditor() {
-		return (ManifestEditor) getEditor();
-	}
-
 	private String getUsedVersion(final String symbolicName) {
 		return linkedLibVersions.getOrDefault(symbolicName, ""); //$NON-NLS-1$
 	}
 
-	private void configureColumns(final TreeColumnLayout layout) {
+	private void configureCommonColumns(final TreeColumnLayout layout) {
 		// symbolic name column
 		final TreeViewerColumn symbolicNameColumn = new TreeViewerColumn(treeViewer, SWT.NONE);
-		symbolicNameColumn.getColumn().setText(Messages.ManifestEditor_Column_SymbolicName);
+		symbolicNameColumn.getColumn().setText(Messages.ManifestEditor_SymbolicName);
 		symbolicNameColumn.setLabelProvider(createLabelProvider(Required::getSymbolicName, cell -> {
-			if (cell.getElement() instanceof LibContainer(final String name, final List<Required> children)
-					&& !children.isEmpty()) {
+			if (cell.getElement() instanceof
+
+			LibContainer(final String name, final List<Required> children)) {
 				cell.setText(MessageFormat.format("{0} ({1})", name, Integer.valueOf(children.size()))); //$NON-NLS-1$
 			}
 		}, false));
 
 		// version range column
 		final TreeViewerColumn versionRangeColumn = new TreeViewerColumn(treeViewer, SWT.NONE);
-		versionRangeColumn.getColumn().setText(Messages.ManifestEditor_Column_VersionRange);
+		versionRangeColumn.getColumn().setText(Messages.ManifestEditor_VersionRange);
 		versionRangeColumn.setLabelProvider(createLabelProvider(Required::getVersion, null, true));
 		versionRangeColumn.setEditingSupport(new EditingSupport(treeViewer) {
 			private final CellEditor editor = new VersionRangeCellEditor(treeViewer.getTree());
@@ -270,15 +305,10 @@ class ManifestEditorDependencyPage extends FormPage {
 			@Override
 			protected void setValue(final Object element, final Object value) {
 				if (element instanceof final Required required) {
-
 					final String version = value.toString();
-					if (version.equals(required.getVersion())) {
-						return;
-					}
-					required.setVersion(version);
-					getViewer().refresh(required);
-					getViewer().setSelection(StructuredSelection.EMPTY);
-					getManifestEditor().setDirty(true);
+
+					setTextValue(Messages.ManifestEditor_VersionRange, required::getVersion, required::setVersion,
+							version);
 				}
 			}
 
@@ -301,15 +331,21 @@ class ManifestEditorDependencyPage extends FormPage {
 			}
 		});
 
+		// define column width ratios
+		layout.setColumnData(symbolicNameColumn.getColumn(), new ColumnWeightData(40));
+		layout.setColumnData(versionRangeColumn.getColumn(), new ColumnWeightData(30));
+	}
+
+	private void configureProjectManifestColumns(final TreeColumnLayout layout) {
 		// active version column
 		final TreeViewerColumn activeVersionColumn = new TreeViewerColumn(treeViewer, SWT.NONE);
-		activeVersionColumn.getColumn().setText(Messages.ManifestEditor_Column_Used);
+		activeVersionColumn.getColumn().setText(Messages.ManifestEditor_Used);
 		activeVersionColumn
 				.setLabelProvider(createLabelProvider(req -> getUsedVersion(req.getSymbolicName()), null, false));
 
 		// latest version in range column
 		final TreeViewerColumn latestInRangeColumn = new TreeViewerColumn(treeViewer, SWT.NONE);
-		latestInRangeColumn.getColumn().setText(Messages.ManifestEditor_Column_LatestInRange);
+		latestInRangeColumn.getColumn().setText(Messages.ManifestEditor_LatestInRange);
 		latestInRangeColumn.setLabelProvider(createLabelProvider(req -> {
 			if (!VersionComparator.isValidRange(req.getVersion())) {
 				return ""; //$NON-NLS-1$
@@ -322,23 +358,64 @@ class ManifestEditorDependencyPage extends FormPage {
 
 		// latest overall version column
 		final TreeViewerColumn latestColumn = new TreeViewerColumn(treeViewer, SWT.NONE);
-		latestColumn.getColumn().setText(Messages.ManifestEditor_Column_Latest);
+		latestColumn.getColumn().setText(Messages.ManifestEditor_Latest);
 		latestColumn.setLabelProvider(createLabelProvider(req -> libraryProviders.stream()
 				.map(provider -> provider.getLatest(req.getSymbolicName())).flatMap(Optional::stream)
 				.sorted(VERSION_DESCENDING).map(lib -> lib.version().toString()).findFirst().orElse(""), null, false) //$NON-NLS-1$
 		);
 
-		// define column width ratios
-		layout.setColumnData(symbolicNameColumn.getColumn(), new ColumnWeightData(40));
-		layout.setColumnData(versionRangeColumn.getColumn(), new ColumnWeightData(30));
 		layout.setColumnData(activeVersionColumn.getColumn(), new ColumnWeightData(20));
 		layout.setColumnData(latestInRangeColumn.getColumn(), new ColumnWeightData(20));
 		layout.setColumnData(latestColumn.getColumn(), new ColumnWeightData(20));
 	}
 
+	private final ITreeContentProvider contentProvider = new ITreeContentProvider() {
+
+		@Override
+		public boolean hasChildren(final Object element) {
+			if (element instanceof final Collection<?> list) {
+				return !list.isEmpty();
+			}
+			if (element instanceof final LibContainer container) {
+				return !container.children().isEmpty();
+			}
+			return false;
+		}
+
+		@Override
+		public Object getParent(final Object element) {
+			return null;
+		}
+
+		@Override
+		public Object[] getElements(final Object inputElement) {
+			if (inputElement instanceof final Collection<?> list) {
+				return list.toArray();
+			}
+			if (inputElement instanceof final LibContainer container) {
+				return container.children().toArray();
+			}
+			return new Object[0];
+		}
+
+		@Override
+		public Object[] getChildren(final Object parentElement) {
+			if (parentElement instanceof final Collection<?> list) {
+				return list.toArray();
+			}
+			if (parentElement instanceof final LibContainer desc) {
+				return desc.children().toArray();
+			}
+			return new Object[0];
+		}
+	};
+
 	private void refreshLibraries(final IManagedForm form) {
-		form.getForm().setMessage(Messages.ManifestEditor_RefreshLibraries + " ...", //$NON-NLS-1$
-				IMessageProvider.INFORMATION);
+		final IMessageManager messageManager = form.getMessageManager();
+
+		messageManager.addMessage(REFRESH_STATUS_MESSAGE_KEY, Messages.ManifestEditor_RefreshLibraries + " ...", //$NON-NLS-1$
+				null, IMessageProvider.INFORMATION);
+
 		final Job job = new Job(Messages.ManageLibraryWizard_LoadRemoteVersions) {
 			@Override
 			protected IStatus run(final IProgressMonitor monitor) {
@@ -349,10 +426,17 @@ class ManifestEditorDependencyPage extends FormPage {
 						return;
 					}
 
-					final String message = status.isOK() ? null : getMessage(status);
-					form.getForm().setMessage(message, toMessageProviderSeverity(status));
+					final int severity = toMessageProviderSeverity(status.getSeverity());
+					if (severity == IMessageProvider.NONE) {
+						messageManager.removeMessage(REFRESH_STATUS_MESSAGE_KEY);
+					} else {
+						messageManager.addMessage(REFRESH_STATUS_MESSAGE_KEY, getMessage(status), null, severity);
+					}
 
-					treeViewer.refresh();
+					final Dependencies dependencies = getModel();
+					if (dependencies != null) {
+						treeViewer.update(dependencies.getRequired().toArray(), null);
+					}
 				});
 				return Status.OK_STATUS;
 			}
@@ -371,16 +455,7 @@ class ManifestEditorDependencyPage extends FormPage {
 		return status.getMessage();
 	}
 
-	private static int toMessageProviderSeverity(final IStatus status) {
-		return switch (status.getSeverity()) {
-		case IStatus.ERROR -> IMessageProvider.ERROR;
-		case IStatus.WARNING -> IMessageProvider.WARNING;
-		case IStatus.INFO -> IMessageProvider.INFORMATION;
-		default -> IMessageProvider.NONE;
-		};
-	}
-
-	private static CellLabelProvider createLabelProvider(final Function<Required, String> textProvider,
+	private CellLabelProvider createLabelProvider(final Function<Required, String> textProvider,
 			final Consumer<ViewerCell> containerUpdater, final boolean editable) {
 
 		return new StyledCellLabelProvider() {
@@ -413,7 +488,7 @@ class ManifestEditorDependencyPage extends FormPage {
 					cell.setText(text);
 				}
 
-				if (!VersionComparator.isValidRange(required.getVersion())) {
+				if (highlightElement(required)) {
 					final Display display = cell.getControl().getDisplay();
 					cell.setBackground(display.getSystemColor(SWT.COLOR_INFO_BACKGROUND));
 					cell.setForeground(display.getSystemColor(SWT.COLOR_RED));
@@ -425,6 +500,11 @@ class ManifestEditorDependencyPage extends FormPage {
 				cell.setBackground(null);
 				cell.setForeground(null);
 				cell.setStyleRanges(null);
+			}
+
+			private boolean highlightElement(final Required required) {
+				final var res = getManifestEditor().getValidationResult();
+				return targets(res, required);
 			}
 		};
 	}
