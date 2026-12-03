@@ -74,6 +74,7 @@ class LibraryExtractTest {
 	private static final List<String> WELL_FORMED = List.of(LIBRARY + "/", LIBRARY + "/MANIFEST.MF", //$NON-NLS-1$ //$NON-NLS-2$
 			LIBRARY + "/typelib/"); //$NON-NLS-1$
 	private static final String MOVE_FAILURE = "simulated failure of a move"; //$NON-NLS-1$
+	private static final String PERMISSION_FAILURE = "simulated failure of a permission"; //$NON-NLS-1$
 	/**
 	 * The installer of library archives is internal to the library bundle. This
 	 * test bundle is no fragment of it, so the tests reach it through reflection.
@@ -485,6 +486,42 @@ class LibraryExtractTest {
 	}
 
 	@Test
+	void keepsTheReadOnlyFilesWhenAFileCannotBeDeleted() throws Throwable {
+		final Swap swap = createSwap();
+		try (Stream<Path> files = Files.walk(swap.installed())) {
+			for (final Path file : files.filter(Files::isRegularFile).toList()) {
+				LibraryPermission.setPathReadOnly(file);
+			}
+		}
+		final Path old = swap.installed().resolve("old.txt"); //$NON-NLS-1$
+		final Path manifest = swap.installed().resolve(LibraryManager.MANIFEST);
+		assumeFalse(Files.isWritable(old), "the read-only attribute is not enforced, for example for root"); //$NON-NLS-1$
+		final Object installer = newInstaller(swap.store(), Files::move);
+		final IOException e;
+		if (File.separatorChar == '\\') {
+			// Windows does not delete a file that is open without FILE_SHARE_DELETE
+			try (InputStream in = new FileInputStream(old.toFile())) {
+				e = assertThrows(IOException.class, () -> replaceFolder(installer, swap.staged(), swap.installed()));
+			}
+		} else {
+			// elsewhere a folder without write permission keeps its files
+			assumeTrue(swap.installed().toFile().setWritable(false), "the permission cannot be changed"); //$NON-NLS-1$
+			assumeFalse(Files.isWritable(swap.installed()), "the permission is not enforced, for example for root"); //$NON-NLS-1$
+			try {
+				e = assertThrows(IOException.class, () -> replaceFolder(installer, swap.staged(), swap.installed()));
+			} finally {
+				swap.installed().toFile().setWritable(true);
+			}
+		}
+
+		assertTrue(e.getSuppressed().length == 0, "the library must be restored"); //$NON-NLS-1$
+		assertEquals(swap.before(), contentOf(swap.installed()), "the deleted files must be restored"); //$NON-NLS-1$
+		assertFalse(Files.isWritable(old), "the file that was not deleted must stay read-only"); //$NON-NLS-1$
+		assertFalse(Files.isWritable(manifest), "the restored file must be read-only"); //$NON-NLS-1$
+		assertNoBackupLeft(swap.store());
+	}
+
+	@Test
 	void keepsTheBackupWhenItCannotBeRestored() throws Throwable {
 		final Swap swap = createSwap();
 		final Object installer = newInstaller(swap.store(), (from, to) -> {
@@ -502,6 +539,63 @@ class LibraryExtractTest {
 		assertEquals(1, e.getSuppressed().length, "the failed restore must be reported"); //$NON-NLS-1$
 		assertFalse(Files.exists(swap.installed()));
 		assertEquals(swap.before(), contentOf(getBackup(swap.store())), "the backup must keep the previous library"); //$NON-NLS-1$
+	}
+
+	@Test
+	void keepsTheBackupWhenThePermissionsCannotBeRestored() throws Throwable {
+		final Swap swap = createSwap();
+		try (Stream<Path> files = Files.walk(swap.installed())) {
+			for (final Path file : files.filter(Files::isRegularFile).toList()) {
+				LibraryPermission.setPathReadOnly(file);
+			}
+		}
+		assumeFalse(Files.isWritable(swap.installed().resolve("old.txt")), //$NON-NLS-1$
+				"the read-only attribute is not enforced, for example for root"); //$NON-NLS-1$
+		// the same failure with the permissions restored, which deletes the backup
+		final IOException expected = replaceWithAFileThatCannotBeDeleted(newInstaller(swap.store(), Files::move), swap);
+		assertNoBackupLeft(swap.store());
+		final List<String> store = folderNames(swap.store());
+		final IOException permissionFailure = new IOException(PERMISSION_FAILURE);
+		final Object installer = newInstaller(swap.store(), Files::move, (source, target) -> {
+			throw permissionFailure;
+		});
+
+		final IOException e = replaceWithAFileThatCannotBeDeleted(installer, swap);
+
+		assertEquals(expected.getClass(), e.getClass(), "the original failure must be thrown"); //$NON-NLS-1$
+		assertEquals(expected.getMessage(), e.getMessage(), "the original failure must be thrown"); //$NON-NLS-1$
+		assertEquals(1, e.getSuppressed().length, "the failed restore of the permissions must be reported"); //$NON-NLS-1$
+		assertTrue(Arrays.asList(e.getSuppressed()[0].getSuppressed()).contains(permissionFailure),
+				"the failed restore of the permissions must be reported"); //$NON-NLS-1$
+		assertEquals(swap.before(), contentOf(swap.installed()), "the deleted files must be restored"); //$NON-NLS-1$
+		assertEquals(swap.before(), contentOf(getBackup(swap.store())), "the backup must keep the previous library"); //$NON-NLS-1$
+		assertFalse(Files.isWritable(getBackup(swap.store()).resolve("old.txt")), //$NON-NLS-1$
+				"the backup must keep the permissions"); //$NON-NLS-1$
+		assertEquals(store, folderNames(swap.store()), "no folder may be added to the library store"); //$NON-NLS-1$
+		assertTrue(Files.isRegularFile(swap.staged().resolve("new.txt")), "the staged library is left to its owner"); //$NON-NLS-1$ //$NON-NLS-2$
+	}
+
+	/**
+	 * Replace the installed library while one of its files cannot be deleted.
+	 *
+	 * @return the failure of the replacement
+	 */
+	private static IOException replaceWithAFileThatCannotBeDeleted(final Object installer, final Swap swap)
+			throws IOException {
+		if (File.separatorChar == '\\') {
+			// Windows does not delete a file that is open without FILE_SHARE_DELETE
+			try (InputStream in = new FileInputStream(swap.installed().resolve("old.txt").toFile())) { //$NON-NLS-1$
+				return assertThrows(IOException.class, () -> replaceFolder(installer, swap.staged(), swap.installed()));
+			}
+		}
+		// elsewhere a folder without write permission keeps its files
+		assumeTrue(swap.installed().toFile().setWritable(false), "the permission cannot be changed"); //$NON-NLS-1$
+		assumeFalse(Files.isWritable(swap.installed()), "the permission is not enforced, for example for root"); //$NON-NLS-1$
+		try {
+			return assertThrows(IOException.class, () -> replaceFolder(installer, swap.staged(), swap.installed()));
+		} finally {
+			swap.installed().toFile().setWritable(true);
+		}
 	}
 
 	@Test
@@ -827,19 +921,44 @@ class LibraryExtractTest {
 		final ClassLoader loader = LibraryManager.class.getClassLoader();
 		final Class<?> installerClass = Class.forName(INSTALLER, false, loader);
 		final Class<?> moverClass = Class.forName(INSTALLER + "$FolderMover", false, loader); //$NON-NLS-1$
-		final Object folderMover = Proxy.newProxyInstance(loader, new Class<?>[] { moverClass },
-				(proxy, method, args) -> switch (method.getName()) {
-				case "move" -> { //$NON-NLS-1$
-					mover.move((Path) args[0], (Path) args[1]);
-					yield null;
-				}
-				case "hashCode" -> Integer.valueOf(System.identityHashCode(proxy)); //$NON-NLS-1$
-				case "equals" -> Boolean.valueOf(proxy == args[0]); //$NON-NLS-1$
-				default -> "FolderMover"; //$NON-NLS-1$
-				});
 		final Constructor<?> constructor = installerClass.getDeclaredConstructor(Path.class, moverClass);
 		constructor.setAccessible(true);
-		return constructor.newInstance(store, folderMover);
+		return constructor.newInstance(store, implement(moverClass, "move", mover)); //$NON-NLS-1$
+	}
+
+	/**
+	 * Create an installer of library archives that moves the folders with
+	 * {@code mover} and gives a restored file the permissions of its copy with
+	 * {@code restorer}.
+	 */
+	private static Object newInstaller(final Path store, final Mover mover, final Mover restorer)
+			throws ReflectiveOperationException {
+		final ClassLoader loader = LibraryManager.class.getClassLoader();
+		final Class<?> installerClass = Class.forName(INSTALLER, false, loader);
+		final Class<?> moverClass = Class.forName(INSTALLER + "$FolderMover", false, loader); //$NON-NLS-1$
+		final Class<?> restorerClass = Class.forName(INSTALLER + "$PermissionRestorer", false, loader); //$NON-NLS-1$
+		final Constructor<?> constructor = installerClass.getDeclaredConstructor(Path.class, moverClass, restorerClass);
+		constructor.setAccessible(true);
+		return constructor.newInstance(store, implement(moverClass, "move", mover), //$NON-NLS-1$
+				implement(restorerClass, "restore", restorer)); //$NON-NLS-1$
+	}
+
+	/**
+	 * Implement an interface of the installer whose method {@code name} takes two
+	 * paths with {@code call}.
+	 */
+	private static Object implement(final Class<?> type, final String name, final Mover call) {
+		return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, (proxy, method, args) -> {
+			if (name.equals(method.getName())) {
+				call.move((Path) args[0], (Path) args[1]);
+				return null;
+			}
+			return switch (method.getName()) {
+			case "hashCode" -> Integer.valueOf(System.identityHashCode(proxy)); //$NON-NLS-1$
+			case "equals" -> Boolean.valueOf(proxy == args[0]); //$NON-NLS-1$
+			default -> type.getSimpleName();
+			};
+		});
 	}
 
 	/** Call {@code replaceFolder} of the installer. */

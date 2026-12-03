@@ -23,6 +23,9 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.DosFileAttributeView;
+import java.nio.file.attribute.DosFileAttributes;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -51,6 +54,15 @@ final class LibraryArchiveInstaller {
 	@FunctionalInterface
 	interface FolderMover {
 		void move(Path source, Path target) throws IOException;
+	}
+
+	/**
+	 * Gives a file the permissions of its copy. Replaceable, so that a test can let
+	 * it fail.
+	 */
+	@FunctionalInterface
+	interface PermissionRestorer {
+		void restore(Path source, Path target) throws IOException;
 	}
 
 	/** A checked library in its own staging folder, which closing deletes. */
@@ -94,11 +106,18 @@ final class LibraryArchiveInstaller {
 	private final Path normalizedLibraryPath;
 	private final Path stagingRoot;
 	private final FolderMover mover;
+	private final PermissionRestorer permissionRestorer;
 
 	LibraryArchiveInstaller(final Path libraryPath, final FolderMover mover) {
+		this(libraryPath, mover, LibraryArchiveInstaller::restorePermissions);
+	}
+
+	LibraryArchiveInstaller(final Path libraryPath, final FolderMover mover,
+			final PermissionRestorer permissionRestorer) {
 		normalizedLibraryPath = libraryPath.toAbsolutePath().normalize();
 		stagingRoot = normalizedLibraryPath.resolve(STAGING_DIRECTORY);
 		this.mover = mover;
+		this.permissionRestorer = permissionRestorer;
 	}
 
 	/**
@@ -294,7 +313,11 @@ final class LibraryArchiveInstaller {
 	 * Windows does not rename a folder that the native refresh of the workspace
 	 * watches, but it deletes it. If the staged folder cannot be put in place, the
 	 * backup is put back. A backup that cannot be put back is kept, which is
-	 * logged. It is never merged into a folder that another process created.
+	 * logged. It is never merged into a folder that another process created. A
+	 * backup is also kept and logged if the permissions of a file could not be put
+	 * back. The rollback does not restore the permissions of folders: a folder that
+	 * was not deleted keeps the permissions that the deletion gave it, and a
+	 * created folder gets the default permissions.
 	 *
 	 * @return the folder with the backup, which the caller deletes, or {@code null}
 	 *         if no library was installed in {@code target}
@@ -322,6 +345,7 @@ final class LibraryArchiveInstaller {
 			throw e;
 		}
 		boolean deleted = false;
+		IOException permissionError = null;
 		try {
 			deleteFolder(target);
 			deleted = true;
@@ -334,7 +358,7 @@ final class LibraryArchiveInstaller {
 				}
 				if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
 					// for example a file of the installed library is in use and was not deleted
-					copyFolder(backup, target);
+					permissionError = copyFolder(backup, target);
 				} else {
 					mover.move(backup, target);
 				}
@@ -342,6 +366,12 @@ final class LibraryArchiveInstaller {
 				e.addSuppressed(restoreError);
 				ILog.get().error("The previous library folder could not be restored, it is kept in " + backup, //$NON-NLS-1$
 						restoreError);
+				throw e;
+			}
+			if (permissionError != null) {
+				e.addSuppressed(permissionError);
+				ILog.get().error("The permissions of the restored library folder are incomplete, the backup is kept in " //$NON-NLS-1$
+						+ backup, permissionError);
 				throw e;
 			}
 			deleteQuietly(backupFolder);
@@ -352,10 +382,15 @@ final class LibraryArchiveInstaller {
 
 	/**
 	 * Copy a folder with its content. A file that is already in the target is kept,
-	 * so that a partly deleted folder can be completed. Links to files are copied
-	 * as links, a junction is not copied: it fails before the library is changed.
+	 * so that a partly deleted folder can be completed. It gets the permissions of
+	 * its copy, because the deletion made it editable. Links to files are copied as
+	 * links, a junction is not copied: it fails before the library is changed.
+	 *
+	 * @return the error of the files whose permissions could not be set, or
+	 *         {@code null}; their content is copied anyway
 	 */
-	private static void copyFolder(final Path source, final Path target) throws IOException {
+	private IOException copyFolder(final Path source, final Path target) throws IOException {
+		final IOException permissionError = new IOException("Could not restore the permissions in " + target); //$NON-NLS-1$
 		Files.walkFileTree(source, new SimpleFileVisitor<Path>() {
 			@Override
 			public FileVisitResult preVisitDirectory(final Path dir, final BasicFileAttributes attrs)
@@ -373,10 +408,36 @@ final class LibraryArchiveInstaller {
 				final Path copy = target.resolve(source.relativize(file));
 				if (!Files.exists(copy, LinkOption.NOFOLLOW_LINKS)) {
 					Files.copy(file, copy, StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS);
+				} else if (!attrs.isSymbolicLink()) {
+					try {
+						permissionRestorer.restore(file, copy);
+					} catch (final IOException | RuntimeException e) {
+						permissionError.addSuppressed(e);
+					}
 				}
 				return FileVisitResult.CONTINUE;
 			}
 		});
+		return permissionError.getSuppressed().length == 0 ? null : permissionError;
+	}
+
+	/**
+	 * Give a file the permissions of its copy: the POSIX permissions, or else the
+	 * read-only attribute. Links are not followed.
+	 */
+	private static void restorePermissions(final Path source, final Path target) throws IOException {
+		final PosixFileAttributeView posix = Files.getFileAttributeView(target, PosixFileAttributeView.class,
+				LinkOption.NOFOLLOW_LINKS);
+		if (posix != null) {
+			posix.setPermissions(Files.getPosixFilePermissions(source, LinkOption.NOFOLLOW_LINKS));
+			return;
+		}
+		final DosFileAttributeView dos = Files.getFileAttributeView(target, DosFileAttributeView.class,
+				LinkOption.NOFOLLOW_LINKS);
+		if (dos != null) {
+			dos.setReadOnly(
+					Files.readAttributes(source, DosFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isReadOnly());
+		}
 	}
 
 	/** Delete a folder with its content and log if that is not possible. */
