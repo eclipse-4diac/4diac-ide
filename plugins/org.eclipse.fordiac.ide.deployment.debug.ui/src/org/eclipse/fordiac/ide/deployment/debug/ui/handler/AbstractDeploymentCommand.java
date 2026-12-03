@@ -149,7 +149,7 @@ public abstract class AbstractDeploymentCommand extends AbstractHandler {
 		final List<Object> list = getObjectSelectionArray(event);
 		for (final Object currentElement : list) {
 			if (prepareParametersToExecute(currentElement)) {
-				final Optional<DeploymentDebugDevice> activeDevice = AbstractDeploymentHandler.findActiveDevice(device);
+				final Optional<DeploymentDebugDevice> activeDevice = findCompatibleActiveDevice();
 				if (activeDevice.isPresent()) {
 					// Collect response errors on the monitoring executor and show them here.
 					executeOnMonitoredDevice(activeDevice.get());
@@ -176,6 +176,16 @@ public abstract class AbstractDeploymentCommand extends AbstractHandler {
 			}
 		}
 		return null;
+	}
+
+	private Optional<DeploymentDebugDevice> findCompatibleActiveDevice() {
+		return AbstractDeploymentHandler.findActiveDevices(device)
+				.filter(activeDevice -> isCompatibleActiveDevice(activeDevice, device)).findAny();
+	}
+
+	private static boolean isCompatibleActiveDevice(final DeploymentDebugDevice activeDevice, final Device device) {
+		final String activeProfile = activeDevice.getProfile();
+		return activeProfile != null && !activeProfile.isEmpty() && activeProfile.equals(device.getProfile());
 	}
 
 	private void executeOnMonitoredDevice(final DeploymentDebugDevice activeDevice) {
