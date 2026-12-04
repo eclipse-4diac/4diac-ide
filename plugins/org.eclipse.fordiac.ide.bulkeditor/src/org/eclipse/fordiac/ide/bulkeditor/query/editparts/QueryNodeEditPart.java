@@ -273,7 +273,17 @@ public class QueryNodeEditPart extends AbstractGraphicalEditPart implements Node
 	private IContentProposalProvider getProposalProvider(final EObject element) {
 		if (element instanceof AttributeDeclaration
 				|| element instanceof final FieldConstraint field && QueryModelHelper.isAttributeNameField(field)) {
-			return new TypeSelectionProposalProvider(this::getTypeLibrary, AttributeSelectionContentProvider.INSTANCE);
+			return new TypeSelectionProposalProvider(this::getTypeLibrary, AttributeSelectionContentProvider.INSTANCE) {
+				@Override
+				public ContentProposal[] getProposals(final String contents, final int position) {
+					return getContentProvider().getTypeEntries(getTypeLibrary())
+							.filter(entry -> matches(entry.getTypeName(), contents)
+									|| matches(entry.getFullTypeName(), contents))
+							.map(this::createProposal)
+							.sorted((left, right) -> left.getLabel().compareTo(right.getLabel()))
+							.toArray(ContentProposal[]::new);
+				}
+			};
 		}
 		if (element instanceof final FieldConstraint field
 				&& field.eContainmentFeature() == QueryPackage.Literals.PROPERTY_CONSTRAINT__TYPE) {
