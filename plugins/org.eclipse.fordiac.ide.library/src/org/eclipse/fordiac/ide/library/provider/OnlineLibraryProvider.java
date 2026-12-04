@@ -16,9 +16,13 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.provider;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -31,10 +35,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 
 import org.eclipse.core.resources.IProject;
@@ -64,9 +70,25 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	private static final String MACOS_METADATA_FOLDER = "__MACOSX"; //$NON-NLS-1$
 
 	/**
-	 * The problem with the manifest of an archive (none, several, unreadable) by
-	 * source, library and version: such an archive is not downloaded again in this
-	 * session
+	 * The signatures a ZIP archive can start with, read as little-endian int: a
+	 * local file header (PK\3\4), the end of central directory record of an empty
+	 * archive (PK\5\6), and the markers of a spanned or split archive (PK\7\8,
+	 * PK00)
+	 */
+	private static final Set<Integer> ZIP_START_SIGNATURES = Set.of(Integer.valueOf(0x04034b50),
+			Integer.valueOf(0x06054b50), Integer.valueOf(0x08074b50), Integer.valueOf(0x30304b50));
+
+	/**
+	 * The end of central directory record with the longest comment: 22 bytes and
+	 * up to 65535 bytes of comment
+	 */
+	private static final int END_RECORD_SEARCH_BYTES = 22 + 0xFFFF;
+
+	/**
+	 * The problem with the manifest of an archive (none, several, unreadable,
+	 * damaged ZIP archive) by source, library and version: such an archive is not
+	 * downloaded again in this session. A downloaded file that is no ZIP archive
+	 * at all is not remembered.
 	 */
 	private static final Map<String, String> ARCHIVE_PROBLEMS = new ConcurrentHashMap<>();
 
@@ -357,18 +379,21 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 * after the library version, otherwise the only folder that has one.
 	 *
 	 * @return {@code target}
-	 * @throws ArchiveContentException if the archive has no such manifest, the
-	 *                                 manifests of several other folders, or a
-	 *                                 manifest that is empty or cannot be read
-	 * @throws IOException             if the archive cannot be read, the manifest
-	 *                                 is too large or cannot be written
+	 * @throws ArchiveContentException if the archive is a damaged ZIP archive,
+	 *                                 has no such manifest, the manifests of
+	 *                                 several other folders, or a manifest that
+	 *                                 is empty or cannot be read
+	 * @throws IOException             if the downloaded file is no ZIP archive
+	 *                                 at all, the archive file cannot be read,
+	 *                                 the manifest is too large or cannot be
+	 *                                 written
 	 */
 	private static Path extractManifest(final Path archive, final String folderName, final Path target,
 			final IProgressMonitor monitor) throws IOException {
 		if (monitor != null && monitor.isCanceled()) {
 			throw new OperationCanceledException();
 		}
-		try (ZipFile zip = new ZipFile(archive.toFile())) {
+		try (ZipFile zip = openArchive(archive)) {
 			final List<ZipEntry> candidates = new ArrayList<>();
 			ZipEntry expected = null;
 			for (final Enumeration<? extends ZipEntry> entries = zip.entries(); entries.hasMoreElements();) {
@@ -412,10 +437,10 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 		final Path partial = Files.createTempFile(target.getParent(), "manifest-", ".part"); //$NON-NLS-1$ //$NON-NLS-2$
 		try {
 			long total = 0;
-			try (InputStream in = zip.getInputStream(manifest); OutputStream out = Files.newOutputStream(partial)) {
+			try (InputStream in = openManifest(zip, manifest); OutputStream out = Files.newOutputStream(partial)) {
 				final byte[] buffer = new byte[8192];
 				int read;
-				while ((read = in.read(buffer)) != -1) {
+				while ((read = readManifest(in, buffer)) != -1) {
 					total += read;
 					if (total > limit) {
 						throw manifestTooLarge(manifest, limit);
@@ -435,6 +460,84 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 		}
 	}
 
+	/**
+	 * Open a downloaded archive. Here and in {@link #openManifest} and
+	 * {@link #readManifest}, ZIP format errors are archive content problems: a
+	 * ZipException for an invalid structure, compression method or compressed
+	 * data, an EOFException for compressed data that ends too early. Other
+	 * failures of the local file system are passed on unchanged.
+	 *
+	 * <p>
+	 * If the file cannot be opened and is no ZIP archive at all (see
+	 * {@link #isZipArchive}), for example the HTML page of a proxy, a plain
+	 * IOException is thrown instead: another download may give the archive.
+	 */
+	private static ZipFile openArchive(final Path archive) throws IOException {
+		try {
+			return new ZipFile(archive.toFile());
+		} catch (final ZipException e) {
+			// an IOException of isZipArchive is a local problem, reported as such and not remembered
+			if (!isZipArchive(archive)) {
+				// e.g. the HTML page of a proxy: the next download may give the archive
+				throw new IOException(Messages.OnlineLibraryProvider_NotAZipArchive, e);
+			}
+			throw new ArchiveContentException(Messages.OnlineLibraryProvider_ArchiveDamaged, e);
+		}
+	}
+
+	/**
+	 * Whether a file that cannot be opened as a ZIP archive is one nevertheless,
+	 * a damaged one: it starts with the signature of a ZIP record (a local file
+	 * header, the end of central directory record of an empty archive, or a
+	 * spanning marker), or its last {@value #END_RECORD_SEARCH_BYTES} bytes
+	 * contain the signature of the end of central directory record, as an archive
+	 * with data before it, such as a self-extracting archive, does. Reads at most
+	 * these bytes.
+	 *
+	 * @throws IOException if the file cannot be read
+	 */
+	private static boolean isZipArchive(final Path archive) throws IOException {
+		try (SeekableByteChannel channel = Files.newByteChannel(archive)) {
+			final long size = channel.size();
+			final ByteBuffer start = ByteBuffer.allocate((int) Math.min(size, Integer.BYTES))
+					.order(ByteOrder.LITTLE_ENDIAN);
+			while (start.hasRemaining() && channel.read(start) >= 0) {
+				// read the start of the file
+			}
+			if (start.position() == Integer.BYTES && ZIP_START_SIGNATURES.contains(Integer.valueOf(start.getInt(0)))) {
+				return true;
+			}
+			final ByteBuffer end = ByteBuffer.allocate((int) Math.min(size, END_RECORD_SEARCH_BYTES));
+			channel.position(size - end.capacity());
+			while (end.hasRemaining() && channel.read(end) >= 0) {
+				// read the end of the file
+			}
+			final byte[] bytes = end.array();
+			for (int i = end.position() - Integer.BYTES; i >= 0; i--) {
+				if (bytes[i] == 'P' && bytes[i + 1] == 'K' && bytes[i + 2] == 5 && bytes[i + 3] == 6) {
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
+	private static InputStream openManifest(final ZipFile zip, final ZipEntry manifest) throws IOException {
+		try {
+			return zip.getInputStream(manifest);
+		} catch (final ZipException e) {
+			throw new ArchiveContentException(Messages.OnlineLibraryProvider_ArchiveDamaged, e);
+		}
+	}
+
+	private static int readManifest(final InputStream in, final byte[] buffer) throws IOException {
+		try {
+			return in.read(buffer);
+		} catch (final ZipException | EOFException e) {
+			throw new ArchiveContentException(Messages.OnlineLibraryProvider_ArchiveDamaged, e);
+		}
+	}
+
 	private static boolean isReadableManifest(final Path manifest) {
 		try {
 			return ManifestHelper.getManifest(manifest) != null;
@@ -449,8 +552,9 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	}
 
 	/**
-	 * The archive has no manifest that can be used. Another download of the archive
-	 * gives the same result, unlike the other failures.
+	 * The archive has no manifest that can be used, or it is a damaged ZIP
+	 * archive. Another download of the archive gives the same result, unlike the
+	 * other failures, including a downloaded file that is no ZIP archive at all.
 	 */
 	private static final class ArchiveContentException extends IOException {
 		private static final long serialVersionUID = 1L;
@@ -460,6 +564,11 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 
 		ArchiveContentException(final String pattern) {
 			super(pattern);
+			this.pattern = pattern;
+		}
+
+		ArchiveContentException(final String pattern, final IOException cause) {
+			super(pattern, cause);
 			this.pattern = pattern;
 		}
 

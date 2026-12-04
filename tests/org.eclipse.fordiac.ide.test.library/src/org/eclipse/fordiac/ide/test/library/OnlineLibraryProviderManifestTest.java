@@ -16,18 +16,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.MessageFormat;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.stream.Stream;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -219,11 +226,164 @@ class OnlineLibraryProviderManifestTest {
 		assertProjectSetting(true, true, false, false, true);
 	}
 
+	@Test
+	void reportsATruncatedArchive() throws Exception {
+		// the end of the archive with its central directory is missing
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveDamaged,
+				name -> new ArchiveBytes(name, (library, version) -> {
+					final byte[] archive = zip(library + "-" + version + "/" + LibraryManager.MANIFEST, //$NON-NLS-1$ //$NON-NLS-2$
+							manifestText(library, version), ZipEntry.STORED);
+					return Arrays.copyOf(archive, archive.length / 2);
+				}));
+	}
+
+	@Test
+	void reportsAManifestWithDamagedCompressedData() throws Exception {
+		// the compressed manifest starts with a deflate block of the reserved type 11
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveDamaged,
+				name -> new ArchiveBytes(name, (library, version) -> damageManifestData(library, version,
+						new byte[] { 0x07 })));
+	}
+
+	@Test
+	void reportsAManifestWithTruncatedCompressedData() throws Exception {
+		// the compressed manifest is a final stored block of 65535 bytes, the entry ends long before
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveDamaged,
+				name -> new ArchiveBytes(name, (library, version) -> damageManifestData(library, version,
+						new byte[] { 0x01, (byte) 0xFF, (byte) 0xFF, 0x00, 0x00 })));
+	}
+
+	@Test
+	void reportsADamagedArchiveWithDataBeforeIt() throws Exception {
+		// a self-extracting stub before the archive, whose central directory has a broken signature: the file does
+		// not start like a ZIP archive, but ends with the end of central directory record of one
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveDamaged,
+				name -> new ArchiveBytes(name, (library, version) -> {
+					final byte[] zip = zip(library + "-" + version + "/" + LibraryManager.MANIFEST, //$NON-NLS-1$ //$NON-NLS-2$
+							manifestText(library, version), ZipEntry.STORED);
+					// the end of central directory record without comment is the last 22 bytes
+					final ByteBuffer buffer = ByteBuffer.wrap(zip).order(ByteOrder.LITTLE_ENDIAN);
+					assertEquals(0x06054b50, buffer.getInt(zip.length - 22));
+					final int centralDirectory = buffer.getInt(zip.length - 22 + 16);
+					assertEquals(0x02014b50, buffer.getInt(centralDirectory));
+					zip[centralDirectory] = 'X';
+					final byte[] stub = new byte[300];
+					Arrays.fill(stub, (byte) 'M');
+					final byte[] archive = Arrays.copyOf(stub, stub.length + zip.length);
+					System.arraycopy(zip, 0, archive, stub.length, zip.length);
+					return archive;
+				}));
+	}
+
+	@Test
+	void downloadsTheArchiveAgainIfTheDownloadedFileIsNoZipArchive() throws Exception {
+		// e.g. a proxy or captive portal answers with an HTML page instead of the archive
+		setReadArchives(true);
+		final String name = unique(SOURCE);
+		final ArchivesOnly source = new ArchivesOnly(name) {
+			@Override
+			public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
+					final Version preferredVersion, final IProgressMonitor monitor) throws OperationCanceledException {
+				// the first refresh gets 3 HTML pages, the next one the archives
+				if (archiveDownloads.get() < 3) {
+					archiveDownloads.incrementAndGet();
+					final Path page = archiveFolder.resolve(symbolicName + "-" + preferredVersion + ".zip"); //$NON-NLS-1$ //$NON-NLS-2$
+					try {
+						Files.writeString(page, "<html><body>Please sign in</body></html>"); //$NON-NLS-1$
+					} catch (final IOException e) {
+						return new DownloadResult<>(DownloadResult.Status.ERROR, e.getMessage());
+					}
+					return new DownloadResult<>(page);
+				}
+				return super.downloadLibrary(symbolicName, range, preferredVersion, monitor);
+			}
+		};
+
+		final IStatus status = catalogue(source).refresh(new NullProgressMonitor(), true);
+
+		assertEquals(IStatus.ERROR, status.getSeverity(), status::toString);
+		final String expected = MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed, name, TEST02,
+				new Version(V1_1_0), Messages.OnlineLibraryProvider_NotAZipArchive);
+		assertTrue(Stream.of(status.getChildren()).anyMatch(child -> expected.equals(child.getMessage())),
+				status::toString);
+		assertEquals(3, source.archiveDownloads.get());
+		assertFalse(Files.exists(cachedManifest(TEST02, V1_1_0)));
+
+		// the file was not remembered as a damaged archive: the archives are downloaded again and read
+		final OnlineLibraryProvider retried = catalogue(source);
+		final IStatus retry = retried.refresh(new NullProgressMonitor(), true);
+
+		assertTrue(retry.getSeverity() < IStatus.WARNING, retry::toString);
+		assertEquals(Map.of(TEST01, VersionComparator.parseVersionRange("[1.0.0-2.0.0)")), //$NON-NLS-1$
+				retried.getLibrary(TEST02, new Version(V1_1_0)).orElseThrow().dependencies());
+		assertEquals(6, source.archiveDownloads.get());
+		assertTrue(Files.isRegularFile(cachedManifest(TEST02, V1_1_0)));
+	}
+
+	@Test
+	void downloadsTheArchiveAgainAfterAFailedDownload() throws Exception {
+		setReadArchives(true);
+		final String name = unique(SOURCE);
+		final ArchivesOnly source = new ArchivesOnly(name) {
+			@Override
+			public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
+					final Version preferredVersion, final IProgressMonitor monitor) throws OperationCanceledException {
+				// the first refresh downloads 3 archives and fails, the next one succeeds
+				if (archiveDownloads.get() < 3) {
+					archiveDownloads.incrementAndGet();
+					return new DownloadResult<>(DownloadResult.Status.ERROR, "503 Service Unavailable"); //$NON-NLS-1$
+				}
+				return super.downloadLibrary(symbolicName, range, preferredVersion, monitor);
+			}
+		};
+
+		final IStatus status = catalogue(source).refresh(new NullProgressMonitor(), true);
+
+		assertEquals(IStatus.ERROR, status.getSeverity(), status::toString);
+		final String expected = MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed, name, TEST02,
+				new Version(V1_1_0), "503 Service Unavailable"); //$NON-NLS-1$
+		assertTrue(Stream.of(status.getChildren()).anyMatch(child -> expected.equals(child.getMessage())),
+				status::toString);
+		assertEquals(3, source.archiveDownloads.get());
+
+		final IStatus retry = catalogue(source).refresh(new NullProgressMonitor(), true);
+
+		assertTrue(retry.getSeverity() < IStatus.WARNING, retry::toString);
+		assertEquals(6, source.archiveDownloads.get());
+		assertTrue(Files.isRegularFile(cachedManifest(TEST02, V1_1_0)));
+	}
+
+	@Test
+	void readsTheArchiveAgainIfTheDownloadedFileIsMissing() throws Exception {
+		// a local file system problem, not a problem of the archive
+		setReadArchives(true);
+		final ArchivesOnly source = new ArchivesOnly(unique(SOURCE)) {
+			@Override
+			public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
+					final Version preferredVersion, final IProgressMonitor monitor) throws OperationCanceledException {
+				archiveDownloads.incrementAndGet();
+				return new DownloadResult<>(archiveFolder.resolve("missing.zip")); //$NON-NLS-1$
+			}
+		};
+
+		final IStatus status = catalogue(source).refresh(new NullProgressMonitor(), true);
+
+		assertEquals(IStatus.ERROR, status.getSeverity(), status::toString);
+		assertEquals(3, source.archiveDownloads.get());
+		assertEquals(IStatus.ERROR, catalogue(source).refresh(new NullProgressMonitor(), true).getSeverity());
+		assertEquals(6, source.archiveDownloads.get());
+	}
+
 	private void assertArchiveProblem(final String pattern, final BiFunction<String, Version, Map<String, String>> entries)
+			throws Exception {
+		assertArchiveProblem(pattern, name -> new ArchivesWith(name, entries));
+	}
+
+	private void assertArchiveProblem(final String pattern, final Function<String, ArchivesOnly> sources)
 			throws Exception {
 		setReadArchives(true);
 		final String name = unique(BROKEN_SOURCE);
-		final ArchivesWith source = new ArchivesWith(name, entries);
+		final ArchivesOnly source = sources.apply(name);
 		final OnlineLibraryProvider catalogue = catalogue(source);
 
 		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
@@ -236,9 +396,57 @@ class OnlineLibraryProviderManifestTest {
 		assertFalse(Files.exists(cachedManifest(TEST02, V1_1_0)));
 		assertNoPartialFiles();
 
-		// the archive is not downloaded again in this session
-		assertEquals(IStatus.ERROR, catalogue(source).refresh(new NullProgressMonitor(), true).getSeverity());
+		// the archive is not downloaded again in this session, the problem is reported again
+		final IStatus again = catalogue(source).refresh(new NullProgressMonitor(), true);
+		assertEquals(IStatus.ERROR, again.getSeverity(), again::toString);
+		assertTrue(Stream.of(again.getChildren()).anyMatch(child -> expected.equals(child.getMessage())),
+				again::toString);
 		assertEquals(3, source.archiveDownloads.get());
+	}
+
+	private static String manifestText(final String library, final Version version) {
+		return "<Manifest><Product Name=\"" + library + "\" SymbolicName=\"" + library + "\"><VersionInfo Version=\"" //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+				+ version + "\"/></Product></Manifest>"; //$NON-NLS-1$
+	}
+
+	/** an archive with one entry, compressed with the given method */
+	private static byte[] zip(final String entryName, final String content, final int method) {
+		final byte[] data = content.getBytes(StandardCharsets.UTF_8);
+		final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+			final ZipEntry entry = new ZipEntry(entryName);
+			entry.setMethod(method);
+			if (method == ZipEntry.STORED) {
+				final CRC32 crc = new CRC32();
+				crc.update(data);
+				entry.setSize(data.length);
+				entry.setCompressedSize(data.length);
+				entry.setCrc(crc.getValue());
+			}
+			zip.putNextEntry(entry);
+			zip.write(data);
+			zip.closeEntry();
+		} catch (final IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		return bytes.toByteArray();
+	}
+
+	/**
+	 * An archive whose only entry is the deflated manifest of the library folder,
+	 * with the start of the compressed data replaced: the central directory stays
+	 * valid, the manifest fails while it is decompressed.
+	 */
+	private static byte[] damageManifestData(final String library, final Version version, final byte[] start) {
+		final String manifest = manifestText(library, version);
+		final byte[] archive = zip(library + "-" + version + "/" + LibraryManager.MANIFEST, //$NON-NLS-1$ //$NON-NLS-2$
+				manifest, ZipEntry.DEFLATED);
+		// the local header of the only entry is at 0: 30 bytes, then the name and the extra field
+		final ByteBuffer header = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN);
+		assertEquals(0x04034b50, header.getInt(0));
+		final int data = 30 + Short.toUnsignedInt(header.getShort(26)) + Short.toUnsignedInt(header.getShort(28));
+		System.arraycopy(start, 0, archive, data, start.length);
+		return archive;
 	}
 
 	private static IStatus refreshWithMetadataLimit(final MockEndpoint source, final String limit) {
@@ -398,6 +606,29 @@ class OnlineLibraryProviderManifestTest {
 					zip.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
 					zip.closeEntry();
 				}
+			} catch (final IOException e) {
+				return new DownloadResult<>(DownloadResult.Status.ERROR, e.getMessage());
+			}
+			return new DownloadResult<>(archive);
+		}
+	}
+
+	/** Offers the given bytes as archives. */
+	private class ArchiveBytes extends ArchivesOnly {
+		private final BiFunction<String, Version, byte[]> content;
+
+		ArchiveBytes(final String name, final BiFunction<String, Version, byte[]> content) {
+			super(name);
+			this.content = content;
+		}
+
+		@Override
+		public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
+				final Version preferredVersion, final IProgressMonitor monitor) throws OperationCanceledException {
+			archiveDownloads.incrementAndGet();
+			final Path archive = archiveFolder.resolve(symbolicName + "-" + preferredVersion + ".zip"); //$NON-NLS-1$ //$NON-NLS-2$
+			try {
+				Files.write(archive, content.apply(symbolicName, preferredVersion));
 			} catch (final IOException e) {
 				return new DownloadResult<>(DownloadResult.Status.ERROR, e.getMessage());
 			}

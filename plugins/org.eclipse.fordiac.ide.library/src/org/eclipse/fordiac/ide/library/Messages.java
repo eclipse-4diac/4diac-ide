@@ -118,6 +118,7 @@ public class Messages extends NLS {
 	public static String LibraryPackageDownloaderProvider_UnknownElement;
 
 	public static String OnlineLibraryProvider_ArchiveAmbiguousManifest;
+	public static String OnlineLibraryProvider_ArchiveDamaged;
 	public static String OnlineLibraryProvider_ArchiveDownloadFailed;
 	public static String OnlineLibraryProvider_ArchiveInvalidManifest;
 	public static String OnlineLibraryProvider_ArchiveWithoutManifest;
@@ -125,6 +126,7 @@ public class Messages extends NLS {
 	public static String OnlineLibraryProvider_ManifestsNotFound;
 	public static String OnlineLibraryProvider_ManifestTooLarge;
 	public static String OnlineLibraryProvider_NoLibrarySource;
+	public static String OnlineLibraryProvider_NotAZipArchive;
 
 	public static String DownloadNullResult;
 	public static String DownloadUnexpectedError;
