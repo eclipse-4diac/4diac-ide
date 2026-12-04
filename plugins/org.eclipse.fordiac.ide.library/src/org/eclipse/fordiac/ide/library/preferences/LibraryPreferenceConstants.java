@@ -21,7 +21,8 @@ public class LibraryPreferenceConstants {
 	/**
 	 * Download the archive of a library version to read its manifest if the
 	 * manifest is not offered next to the archive (default: off, archives can be
-	 * large)
+	 * large). A version without a valid manifest is not offered in the remote
+	 * library catalogue.
 	 */
 	public static final String DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST = "DownloadArchiveWithoutManifest"; //$NON-NLS-1$
 

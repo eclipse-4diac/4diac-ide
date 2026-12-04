@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Andrii Kozhushko - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - do not offer versions without a valid manifest
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.library;
 
@@ -25,11 +26,13 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.text.MessageFormat;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -45,6 +48,7 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
+import org.eclipse.core.runtime.preferences.DefaultScope;
 import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.Messages;
@@ -63,13 +67,16 @@ import org.osgi.framework.VersionRange;
 
 /**
  * A source may offer a library version as an archive without a manifest next
- * to it. The catalogue shows such versions without dependencies and reports
- * one warning per source, or reads the manifests from the archives if the
- * preference is set.
+ * to it. The catalogue does not offer such versions and reports one warning per
+ * source, or reads the manifests from the archives if the preference is set. A
+ * version whose archive has no usable manifest is not offered either, an
+ * invalid archive in the download folder is deleted, and an archive whose
+ * content is damaged is not downloaded again in this session.
  */
 class OnlineLibraryProviderManifestTest {
-	private static final String SOURCE = "Archives only"; //$NON-NLS-1$
 	// archives without a usable manifest are remembered by source for the session: see unique()
+	private static final String SOURCE = "Archives only"; //$NON-NLS-1$
+	private static final String OTHER_SOURCE = "Other archives only"; //$NON-NLS-1$
 	private static final String BROKEN_SOURCE = "Archives without manifest"; //$NON-NLS-1$
 	private static final String LIMITED_SOURCE = "Archives with a small metadata limit"; //$NON-NLS-1$
 	private static final String PROJECT = "OnlineLibraryProviderManifestTest"; //$NON-NLS-1$
@@ -77,6 +84,9 @@ class OnlineLibraryProviderManifestTest {
 	private static final String TEST02 = "test02"; //$NON-NLS-1$
 	private static final String V1_0_0 = "1.0.0"; //$NON-NLS-1$
 	private static final String V1_1_0 = "1.1.0"; //$NON-NLS-1$
+	// archives a source downloads to the download folder of the workspace
+	private static final String DOWNLOADED_ARCHIVES = "OnlineLibraryProviderManifestTest"; //$NON-NLS-1$
+	private static final String HTML_PAGE = "<html><body>Please sign in</body></html>"; //$NON-NLS-1$
 
 	private Path archiveFolder;
 	private String previousPreference;
@@ -97,9 +107,17 @@ class OnlineLibraryProviderManifestTest {
 		}
 		preferences().flush();
 		deleteCachedManifests();
-		try (Stream<Path> paths = Files.walk(archiveFolder)) {
+		deleteTree(archiveFolder);
+		deleteTree(downloadedArchives());
+	}
+
+	private static void deleteTree(final Path root) throws IOException {
+		if (!Files.exists(root)) {
+			return;
+		}
+		try (Stream<Path> paths = Files.walk(root)) {
 			for (final Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
-				Files.delete(path);
+				Files.deleteIfExists(path);
 			}
 		}
 	}
@@ -118,10 +136,64 @@ class OnlineLibraryProviderManifestTest {
 		assertEquals(1, warnings.size(), status::toString);
 		assertEquals(MessageFormat.format(Messages.OnlineLibraryProvider_ManifestsNotFound, SOURCE, Integer.valueOf(3)),
 				warnings.getFirst().getMessage());
-		// the versions are offered without dependencies, no archive is downloaded
-		assertEquals(Map.of(), catalogue.getLibrary(TEST02, new Version(V1_1_0)).orElseThrow().dependencies());
+		// the versions are not offered, no archive is downloaded
+		assertNoVersionOffered(catalogue);
 		assertEquals(0, source.archiveDownloads.get());
 		assertFalse(Files.exists(cachedManifest(TEST02, V1_1_0)));
+	}
+
+	@Test
+	void missingManifestsGiveOneWarningForEachSource() throws Exception {
+		setReadArchives(false);
+		final ArchivesOnly first = new ArchivesOnly(SOURCE);
+		final ArchivesOnly second = new ArchivesOnly(OTHER_SOURCE);
+		final OnlineLibraryProvider catalogue = new OnlineLibraryProvider(new LibraryPackageDownloaderProvider(
+				List.of(new MockDownloaderProvider(List.of(first, second)))));
+
+		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
+
+		assertEquals(IStatus.WARNING, status.getSeverity(), status::toString);
+		final List<String> warnings = warnings(status);
+		assertEquals(2, warnings.size(), status::toString);
+		assertEquals(Set.of(
+				MessageFormat.format(Messages.OnlineLibraryProvider_ManifestsNotFound, SOURCE, Integer.valueOf(3)),
+				MessageFormat.format(Messages.OnlineLibraryProvider_ManifestsNotFound, OTHER_SOURCE,
+						Integer.valueOf(3))),
+				Set.copyOf(warnings));
+		assertNoVersionOffered(catalogue);
+		assertEquals(0, first.archiveDownloads.get() + second.archiveDownloads.get());
+	}
+
+	@Test
+	void theArchivesAreNotReadByDefault() throws Exception {
+		preferences().remove(LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST);
+		preferences().flush();
+		assertFalse(DefaultScope.INSTANCE.getNode(LibraryPreferenceConstants.LIBRARY_PREFERENCES_ID)
+				.getBoolean(LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST, true), "the default value"); //$NON-NLS-1$
+		assertFalse(PreferenceProvider.getBoolean(LibraryPreferenceConstants.LIBRARY_PREFERENCES_ID,
+				LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST, false, null), "the workspace"); //$NON-NLS-1$
+		// a project of its own without project settings, no project of the workspace is touched
+		final IProject testProject = ResourcesPlugin.getWorkspace().getRoot()
+				.getProject(PROJECT + System.nanoTime());
+		testProject.create(null);
+		try {
+			testProject.open(null);
+			assertFalse(PreferenceProvider.getBoolean(LibraryPreferenceConstants.LIBRARY_PREFERENCES_ID,
+					LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST, false, testProject),
+					"a project without project settings"); //$NON-NLS-1$
+			final ArchivesOnly source = new ArchivesOnly();
+			final OnlineLibraryProvider catalogue = new OnlineLibraryProvider(downloaders(source), testProject);
+
+			final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
+
+			assertEquals(List.of(
+					MessageFormat.format(Messages.OnlineLibraryProvider_ManifestsNotFound, SOURCE, Integer.valueOf(3))),
+					warnings(status), status::toString);
+			assertEquals(0, source.archiveDownloads.get(), "no archive is downloaded"); //$NON-NLS-1$
+			assertNoVersionOffered(catalogue);
+		} finally {
+			testProject.delete(true, true, null);
+		}
 	}
 
 	@Test
@@ -171,31 +243,60 @@ class OnlineLibraryProviderManifestTest {
 	@Test
 	void rejectsAManifestAboveTheMetadataLimit() throws Exception {
 		setReadArchives(true);
-		final String limited = unique(LIMITED_SOURCE);
-		final ArchivesOnly source = new ArchivesOnly(limited);
+		final ArchivesOnly source = new ArchivesOnly(LIMITED_SOURCE);
+		final OnlineLibraryProvider catalogue = catalogue(source);
 
-		final IStatus status = refreshWithMetadataLimit(source, "16"); //$NON-NLS-1$
+		final IStatus status = refreshWithMetadataLimit(catalogue, "16"); //$NON-NLS-1$
 
-		assertEquals(IStatus.ERROR, status.getSeverity(), status::toString);
 		final String tooLarge = MessageFormat.format(Messages.OnlineLibraryProvider_ManifestTooLarge,
 				TEST02 + "-" + V1_1_0 + "/" + LibraryManager.MANIFEST, Long.valueOf(16), //$NON-NLS-1$ //$NON-NLS-2$
 				AbstractLibraryPackageDownloader.MAX_METADATA_BYTES_PROPERTY);
-		final String expected = MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed, limited,
-				TEST02, new Version(V1_1_0), tooLarge);
-		assertTrue(Stream.of(status.getChildren()).anyMatch(child -> expected.equals(child.getMessage())),
-				status::toString);
+		assertWarning(status, MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed,
+				LIMITED_SOURCE,
+				TEST02, new Version(V1_1_0), tooLarge));
+		assertNoVersionOffered(catalogue);
 		assertEquals(3, source.archiveDownloads.get());
 		assertFalse(Files.exists(cachedManifest(TEST02, V1_1_0)));
 		assertNoPartialFiles();
 	}
 
 	@Test
+	void deletesAnArchiveWithAManifestAboveTheMetadataLimitInTheDownloadFolder() throws Exception {
+		setReadArchives(true);
+		final String name = unique(LIMITED_SOURCE);
+		// no invalid download: the archives of the test data are copied to the download folder
+		final ToTheDownloadFolder source = new ToTheDownloadFolder(name, 0, (_, _) -> new byte[0]);
+		final OnlineLibraryProvider catalogue = catalogue(source);
+		final Path archive = downloadedArchive(TEST02, new Version(V1_1_0));
+
+		final IStatus status = refreshWithMetadataLimit(catalogue, "16"); //$NON-NLS-1$
+
+		final String tooLarge = MessageFormat.format(Messages.OnlineLibraryProvider_ManifestTooLarge,
+				TEST02 + "-" + V1_1_0 + "/" + LibraryManager.MANIFEST, Long.valueOf(16), //$NON-NLS-1$ //$NON-NLS-2$
+				AbstractLibraryPackageDownloader.MAX_METADATA_BYTES_PROPERTY);
+		assertWarning(status, MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed, name, TEST02,
+				new Version(V1_1_0), tooLarge));
+		assertNoVersionOffered(catalogue);
+		assertEquals(3, source.archiveDownloads.get());
+		assertFalse(Files.exists(archive), "the archive in the download folder is deleted"); //$NON-NLS-1$
+		assertNoPartialFiles();
+
+		// not remembered: with the default limit the archives are read again and the versions are offered
+		final IStatus retry = catalogue.refresh(new NullProgressMonitor(), true);
+
+		assertTrue(retry.getSeverity() < IStatus.WARNING, retry::toString);
+		assertEquals(6, source.archiveDownloads.get());
+		assertEquals(Map.of(TEST01, VersionComparator.parseVersionRange("[1.0.0-2.0.0)")), //$NON-NLS-1$
+				catalogue.getLibrary(TEST02, new Version(V1_1_0)).orElseThrow().dependencies());
+	}
+
+	@Test
 	void readsTheManifestWithAMetadataLimitAboveTheIntegerRange() throws Exception {
 		setReadArchives(true);
-		final ArchivesOnly source = new ArchivesOnly(unique(LIMITED_SOURCE));
+		final ArchivesOnly source = new ArchivesOnly(LIMITED_SOURCE);
 
 		// 8 GiB: a limit above Integer.MAX_VALUE must not wrap around
-		final IStatus status = refreshWithMetadataLimit(source, "8589934592"); //$NON-NLS-1$
+		final IStatus status = refreshWithMetadataLimit(catalogue(source), "8589934592"); //$NON-NLS-1$
 
 		assertTrue(status.getSeverity() < IStatus.WARNING, status::toString);
 		assertTrue(Files.isRegularFile(cachedManifest(TEST02, V1_1_0)));
@@ -279,7 +380,7 @@ class OnlineLibraryProviderManifestTest {
 	void downloadsTheArchiveAgainIfTheDownloadedFileIsNoZipArchive() throws Exception {
 		// e.g. a proxy or captive portal answers with an HTML page instead of the archive
 		setReadArchives(true);
-		final String name = unique(SOURCE);
+		final String name = SOURCE;
 		final ArchivesOnly source = new ArchivesOnly(name) {
 			@Override
 			public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
@@ -289,7 +390,7 @@ class OnlineLibraryProviderManifestTest {
 					archiveDownloads.incrementAndGet();
 					final Path page = archiveFolder.resolve(symbolicName + "-" + preferredVersion + ".zip"); //$NON-NLS-1$ //$NON-NLS-2$
 					try {
-						Files.writeString(page, "<html><body>Please sign in</body></html>"); //$NON-NLS-1$
+						Files.writeString(page, HTML_PAGE);
 					} catch (final IOException e) {
 						return new DownloadResult<>(DownloadResult.Status.ERROR, e.getMessage());
 					}
@@ -299,17 +400,18 @@ class OnlineLibraryProviderManifestTest {
 			}
 		};
 
-		final IStatus status = catalogue(source).refresh(new NullProgressMonitor(), true);
+		final OnlineLibraryProvider catalogue = catalogue(source);
+		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
 
-		assertEquals(IStatus.ERROR, status.getSeverity(), status::toString);
-		final String expected = MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed, name, TEST02,
-				new Version(V1_1_0), Messages.OnlineLibraryProvider_NotAZipArchive);
-		assertTrue(Stream.of(status.getChildren()).anyMatch(child -> expected.equals(child.getMessage())),
-				status::toString);
+		assertWarning(status, MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed, name, TEST02,
+				new Version(V1_1_0), Messages.OnlineLibraryProvider_NotAZipArchive));
+		assertNoVersionOffered(catalogue);
 		assertEquals(3, source.archiveDownloads.get());
 		assertFalse(Files.exists(cachedManifest(TEST02, V1_1_0)));
+		assertTrue(Files.exists(archiveFolder.resolve(TEST02 + "-" + V1_1_0 + ".zip")), //$NON-NLS-1$ //$NON-NLS-2$
+				"a file outside the download folder is not deleted"); //$NON-NLS-1$
 
-		// the file was not remembered as a damaged archive: the archives are downloaded again and read
+		// the archives are downloaded again and read
 		final OnlineLibraryProvider retried = catalogue(source);
 		final IStatus retry = retried.refresh(new NullProgressMonitor(), true);
 
@@ -323,7 +425,7 @@ class OnlineLibraryProviderManifestTest {
 	@Test
 	void downloadsTheArchiveAgainAfterAFailedDownload() throws Exception {
 		setReadArchives(true);
-		final String name = unique(SOURCE);
+		final String name = SOURCE;
 		final ArchivesOnly source = new ArchivesOnly(name) {
 			@Override
 			public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
@@ -337,27 +439,28 @@ class OnlineLibraryProviderManifestTest {
 			}
 		};
 
-		final IStatus status = catalogue(source).refresh(new NullProgressMonitor(), true);
+		final OnlineLibraryProvider catalogue = catalogue(source);
+		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
 
-		assertEquals(IStatus.ERROR, status.getSeverity(), status::toString);
-		final String expected = MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed, name, TEST02,
-				new Version(V1_1_0), "503 Service Unavailable"); //$NON-NLS-1$
-		assertTrue(Stream.of(status.getChildren()).anyMatch(child -> expected.equals(child.getMessage())),
-				status::toString);
+		assertWarning(status, MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed, name, TEST02,
+				new Version(V1_1_0), "503 Service Unavailable")); //$NON-NLS-1$
+		assertNoVersionOffered(catalogue);
 		assertEquals(3, source.archiveDownloads.get());
 
-		final IStatus retry = catalogue(source).refresh(new NullProgressMonitor(), true);
+		final IStatus retry = catalogue.refresh(new NullProgressMonitor(), true);
 
 		assertTrue(retry.getSeverity() < IStatus.WARNING, retry::toString);
 		assertEquals(6, source.archiveDownloads.get());
 		assertTrue(Files.isRegularFile(cachedManifest(TEST02, V1_1_0)));
+		assertEquals(Map.of(TEST01, VersionComparator.parseVersionRange("[1.0.0-2.0.0)")), //$NON-NLS-1$
+				catalogue.getLibrary(TEST02, new Version(V1_1_0)).orElseThrow().dependencies());
 	}
 
 	@Test
 	void readsTheArchiveAgainIfTheDownloadedFileIsMissing() throws Exception {
 		// a local file system problem, not a problem of the archive
 		setReadArchives(true);
-		final ArchivesOnly source = new ArchivesOnly(unique(SOURCE)) {
+		final ArchivesOnly source = new ArchivesOnly(SOURCE) {
 			@Override
 			public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
 					final Version preferredVersion, final IProgressMonitor monitor) throws OperationCanceledException {
@@ -365,13 +468,70 @@ class OnlineLibraryProviderManifestTest {
 				return new DownloadResult<>(archiveFolder.resolve("missing.zip")); //$NON-NLS-1$
 			}
 		};
+		final OnlineLibraryProvider catalogue = catalogue(source);
 
-		final IStatus status = catalogue(source).refresh(new NullProgressMonitor(), true);
+		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
 
-		assertEquals(IStatus.ERROR, status.getSeverity(), status::toString);
+		assertEquals(IStatus.WARNING, status.getSeverity(), status::toString);
+		assertNoVersionOffered(catalogue);
 		assertEquals(3, source.archiveDownloads.get());
-		assertEquals(IStatus.ERROR, catalogue(source).refresh(new NullProgressMonitor(), true).getSeverity());
+		assertEquals(IStatus.WARNING, catalogue.refresh(new NullProgressMonitor(), true).getSeverity());
 		assertEquals(6, source.archiveDownloads.get());
+	}
+
+	@Test
+	void offersAVersionWithADamagedArchiveOnceTheSourceOffersItsManifest() throws Exception {
+		setReadArchives(true);
+		final String name = unique(SOURCE);
+		final ToTheDownloadFolder source = new ToTheDownloadFolder(name, 3, (library, version) -> zip(
+				library + "-" + version + "/README.txt", "no manifest", ZipEntry.DEFLATED)); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+		final OnlineLibraryProvider catalogue = catalogue(source);
+		final Path archive = downloadedArchive(TEST02, new Version(V1_1_0));
+
+		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
+
+		final String expected = MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveWithoutManifest, name,
+				TEST02, new Version(V1_1_0));
+		assertWarning(status, expected);
+		assertNoVersionOffered(catalogue);
+		assertEquals(3, source.archiveDownloads.get());
+		assertFalse(Files.exists(archive), "the invalid archive in the download folder is deleted"); //$NON-NLS-1$
+		assertFalse(Files.exists(cachedManifest(TEST02, V1_1_0)));
+		assertNoPartialFiles();
+
+		// the damaged archive is remembered: not downloaded again, the problem is reported again
+		final IStatus again = catalogue.refresh(new NullProgressMonitor(), true);
+
+		assertWarning(again, expected);
+		assertNoVersionOffered(catalogue);
+		assertEquals(3, source.archiveDownloads.get());
+
+		// the source offers the manifests now: each refresh asks for them first, the versions are offered again
+		source.offersManifests = true;
+		final IStatus recovered = catalogue.refresh(new NullProgressMonitor(), true);
+
+		assertTrue(recovered.getSeverity() < IStatus.WARNING, recovered::toString);
+		assertEquals(3, source.archiveDownloads.get());
+		assertEquals(Map.of(TEST01, VersionComparator.parseVersionRange("[1.0.0-2.0.0)")), //$NON-NLS-1$
+				catalogue.getLibrary(TEST02, new Version(V1_1_0)).orElseThrow().dependencies());
+	}
+
+	@Test
+	void deletesADownloadedFileThatIsNoZipArchiveInTheDownloadFolder() throws Exception {
+		setReadArchives(true);
+		final ToTheDownloadFolder source = new ToTheDownloadFolder(SOURCE, 3,
+				(_, _) -> HTML_PAGE.getBytes(StandardCharsets.UTF_8));
+		final OnlineLibraryProvider catalogue = catalogue(source);
+		final Path page = downloadedArchive(TEST02, new Version(V1_1_0));
+
+		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
+
+		assertWarning(status, MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed, SOURCE,
+				TEST02, new Version(V1_1_0), Messages.OnlineLibraryProvider_NotAZipArchive));
+		assertNoVersionOffered(catalogue);
+		assertEquals(3, source.archiveDownloads.get());
+		assertFalse(Files.exists(page), "the downloaded file in the download folder is deleted"); //$NON-NLS-1$
+		assertNoPartialFiles();
 	}
 
 	private void assertArchiveProblem(final String pattern, final BiFunction<String, Version, Map<String, String>> entries)
@@ -388,20 +548,41 @@ class OnlineLibraryProviderManifestTest {
 
 		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
 
-		assertEquals(IStatus.ERROR, status.getSeverity(), status::toString);
 		final String expected = MessageFormat.format(pattern, name, TEST02, new Version(V1_1_0));
-		assertTrue(Stream.of(status.getChildren()).anyMatch(child -> expected.equals(child.getMessage())),
-				status::toString);
+		assertWarning(status, expected);
+		assertNoVersionOffered(catalogue);
 		assertEquals(3, source.archiveDownloads.get());
 		assertFalse(Files.exists(cachedManifest(TEST02, V1_1_0)));
+		assertTrue(Files.exists(archiveFolder.resolve(TEST02 + "-" + V1_1_0 + ".zip")), //$NON-NLS-1$ //$NON-NLS-2$
+				"an archive outside the download folder is not deleted"); //$NON-NLS-1$
 		assertNoPartialFiles();
 
 		// the archive is not downloaded again in this session, the problem is reported again
-		final IStatus again = catalogue(source).refresh(new NullProgressMonitor(), true);
-		assertEquals(IStatus.ERROR, again.getSeverity(), again::toString);
-		assertTrue(Stream.of(again.getChildren()).anyMatch(child -> expected.equals(child.getMessage())),
-				again::toString);
+		final IStatus again = catalogue.refresh(new NullProgressMonitor(), true);
+		assertWarning(again, expected);
+		assertNoVersionOffered(catalogue);
 		assertEquals(3, source.archiveDownloads.get());
+	}
+
+	private static String unique(final String name) {
+		return name + " " + System.nanoTime(); //$NON-NLS-1$
+	}
+
+	private static void assertWarning(final IStatus status, final String expected) {
+		assertEquals(IStatus.WARNING, status.getSeverity(), status::toString);
+		assertTrue(warnings(status).contains(expected), status::toString);
+	}
+
+	private static List<String> warnings(final IStatus status) {
+		return Stream.of(status.getChildren()).filter(child -> child.getSeverity() == IStatus.WARNING)
+				.map(IStatus::getMessage).toList();
+	}
+
+	/** none of the versions of the sources is offered, as none has a manifest */
+	private static void assertNoVersionOffered(final OnlineLibraryProvider catalogue) {
+		assertTrue(catalogue.getLibrary(TEST01, new Version(V1_0_0)).isEmpty(), TEST01 + " " + V1_0_0); //$NON-NLS-1$
+		assertTrue(catalogue.getLibrary(TEST01, new Version(V1_1_0)).isEmpty(), TEST01 + " " + V1_1_0); //$NON-NLS-1$
+		assertTrue(catalogue.getLibrary(TEST02, new Version(V1_1_0)).isEmpty(), TEST02 + " " + V1_1_0); //$NON-NLS-1$
 	}
 
 	private static String manifestText(final String library, final Version version) {
@@ -449,11 +630,11 @@ class OnlineLibraryProviderManifestTest {
 		return archive;
 	}
 
-	private static IStatus refreshWithMetadataLimit(final MockEndpoint source, final String limit) {
+	private static IStatus refreshWithMetadataLimit(final OnlineLibraryProvider catalogue, final String limit) {
 		final String previousLimit = System.getProperty(AbstractLibraryPackageDownloader.MAX_METADATA_BYTES_PROPERTY);
 		System.setProperty(AbstractLibraryPackageDownloader.MAX_METADATA_BYTES_PROPERTY, limit);
 		try {
-			return catalogue(source).refresh(new NullProgressMonitor(), true);
+			return catalogue.refresh(new NullProgressMonitor(), true);
 		} finally {
 			if (previousLimit == null) {
 				System.clearProperty(AbstractLibraryPackageDownloader.MAX_METADATA_BYTES_PROPERTY);
@@ -461,11 +642,6 @@ class OnlineLibraryProviderManifestTest {
 				System.setProperty(AbstractLibraryPackageDownloader.MAX_METADATA_BYTES_PROPERTY, previousLimit);
 			}
 		}
-	}
-
-	/** archives without a manifest are remembered by source name: use one per run */
-	private static String unique(final String name) {
-		return name + " " + System.nanoTime(); //$NON-NLS-1$
 	}
 
 	/** no staging file of a failed manifest copy is left in the cache */
@@ -502,7 +678,7 @@ class OnlineLibraryProviderManifestTest {
 			node.putBoolean(PreferenceProvider.PROJECT_STORE_ACTIVE, projectSettingsActive);
 			node.putBoolean(LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST, projectValue);
 			node.flush();
-			final ArchivesOnly source = new ArchivesOnly(unique(SOURCE));
+			final ArchivesOnly source = new ArchivesOnly();
 
 			final OnlineLibraryProvider catalogue = sharedSources
 					? new OnlineLibraryProvider(new OnlineLibraryProvider(downloaders(source)), testProject)
@@ -538,6 +714,14 @@ class OnlineLibraryProviderManifestTest {
 		preferences().flush();
 	}
 
+	private static Path downloadedArchives() {
+		return LibraryTestFixtures.getDownloadFolder().resolve(DOWNLOADED_ARCHIVES);
+	}
+
+	private static Path downloadedArchive(final String symbolicName, final Version version) {
+		return downloadedArchives().resolve(symbolicName + "-" + version + ".zip"); //$NON-NLS-1$ //$NON-NLS-2$
+	}
+
 	private static Path cachedManifest(final String symbolicName, final String version) {
 		return LibraryTestFixtures.getDownloadFolder().resolve(symbolicName + "-" + version) //$NON-NLS-1$
 				.resolve(LibraryManager.MANIFEST);
@@ -560,9 +744,13 @@ class OnlineLibraryProviderManifestTest {
 		}
 	}
 
-	/** Offers archives of the test data, but no manifests next to them. */
+	/**
+	 * Offers archives of the test data, but no manifests next to them, unless
+	 * {@link #offersManifests} is set.
+	 */
 	private static class ArchivesOnly extends MockEndpoint {
 		final AtomicInteger archiveDownloads = new AtomicInteger();
+		volatile boolean offersManifests;
 
 		ArchivesOnly() {
 			this(SOURCE);
@@ -582,7 +770,50 @@ class OnlineLibraryProviderManifestTest {
 		@Override
 		public DownloadResult<Path> downloadManifest(final String symbolicName, final Version version,
 				final IProgressMonitor monitor) throws OperationCanceledException {
+			if (offersManifests) {
+				return super.downloadManifest(symbolicName, version, monitor);
+			}
 			return new DownloadResult<>(DownloadResult.Status.NOT_FOUND, "404 Not Found"); //$NON-NLS-1$
+		}
+	}
+
+	/**
+	 * Downloads the archives to the download folder, as a library source does:
+	 * the first downloads give the given bytes, the next ones the archives of the
+	 * test data.
+	 */
+	private static class ToTheDownloadFolder extends ArchivesOnly {
+		private final int invalidDownloads;
+		private final BiFunction<String, Version, byte[]> content;
+
+		ToTheDownloadFolder(final String name, final int invalidDownloads,
+				final BiFunction<String, Version, byte[]> content) {
+			super(name);
+			this.invalidDownloads = invalidDownloads;
+			this.content = content;
+		}
+
+		@Override
+		public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
+				final Version preferredVersion, final IProgressMonitor monitor) throws OperationCanceledException {
+			final Path target = downloadedArchive(symbolicName, preferredVersion);
+			try {
+				Files.createDirectories(target.getParent());
+				if (archiveDownloads.get() < invalidDownloads) {
+					archiveDownloads.incrementAndGet();
+					Files.write(target, content.apply(symbolicName, preferredVersion));
+				} else {
+					final DownloadResult<Path> archive = super.downloadLibrary(symbolicName, range, preferredVersion,
+							monitor);
+					if (archive.status() != DownloadResult.Status.OK) {
+						return archive;
+					}
+					Files.copy(archive.result(), target, StandardCopyOption.REPLACE_EXISTING);
+				}
+			} catch (final IOException e) {
+				return new DownloadResult<>(DownloadResult.Status.ERROR, e.getMessage());
+			}
+			return new DownloadResult<>(target);
 		}
 	}
 

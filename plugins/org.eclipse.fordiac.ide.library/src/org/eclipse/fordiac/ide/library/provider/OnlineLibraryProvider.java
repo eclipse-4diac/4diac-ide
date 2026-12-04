@@ -13,6 +13,7 @@
  *   Michael Oberlehner - keep the libraries of all sources in the catalogue
  *   Michael Oberlehner - reuse the library sources of another catalogue
  *   Andrii Kozhushko - read the manifest from the archive if a source offers none
+ *   Andrii Kozhushko - do not offer versions without a valid manifest
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.provider;
 
@@ -85,10 +86,13 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	private static final int END_RECORD_SEARCH_BYTES = 22 + 0xFFFF;
 
 	/**
-	 * The problem with the manifest of an archive (none, several, unreadable,
-	 * damaged ZIP archive) by source, library and version: such an archive is not
-	 * downloaded again in this session. A downloaded file that is no ZIP archive
-	 * at all is not remembered.
+	 * The problem with the content of an archive (no manifest, several manifests,
+	 * a manifest that is empty or cannot be read, damaged ZIP archive) by source,
+	 * library and version: such an archive is not downloaded again in this
+	 * session. The version is not offered, but each refresh asks the source for
+	 * its manifest first, so the version is offered again as soon as the source
+	 * offers one. A failed download and a downloaded file that is no ZIP archive
+	 * at all are not remembered.
 	 */
 	private static final Map<String, String> ARCHIVE_PROBLEMS = new ConcurrentHashMap<>();
 
@@ -252,8 +256,11 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 
 	/**
 	 * Describes one version offered by the downloader. Nothing is returned for a
-	 * version that cannot be parsed or whose manifest has an invalid dependency
-	 * range.
+	 * version that cannot be parsed and, if the dependencies are fetched, for a
+	 * version without a valid manifest: the manifest is not found (and, if
+	 * enabled, cannot be read from the archive), cannot be downloaded or read, or
+	 * has an invalid dependency range. A later refresh offers the version again
+	 * once its manifest can be obtained.
 	 */
 	private static Optional<LibraryDescriptor> toLibraryDescriptor(final String symbolicName, final String version,
 			final boolean fetchDependencies, final ManifestLookup lookup) {
@@ -270,51 +277,73 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 		// Catalogues sharing a downloader download and read the same manifest files, and the archives a manifest is
 		// read from. Only one of them does so at a time, the others then find the manifest in the download folder.
 		synchronized (lookup.downloader()) {
-			// null if the manifest has an invalid dependency range, the error is already reported
+			// null if no valid manifest can be obtained, the problem is already reported
 			dependencies = getDependencies(lookup, symbolicName, parsedVersion);
 		}
 		return Optional.ofNullable(dependencies)
 				.map(required -> new LibraryDescriptor(symbolicName, parsedVersion, required));
 	}
 
+	/**
+	 * Read the dependencies of a version from its manifest: the cached manifest,
+	 * otherwise the manifest downloaded from the source, otherwise, if enabled,
+	 * the manifest of its archive. A cached or downloaded manifest that cannot be
+	 * read or has an invalid dependency range is deleted if it lies in the
+	 * download folder; a cached one that cannot be read is downloaded again.
+	 *
+	 * @return the dependencies, or {@code null} if the version is not offered: a
+	 *         missing manifest is counted for the summary warning of the source,
+	 *         any other problem is added to the status as a warning
+	 */
 	private static Map<String, VersionRange> getDependencies(final ManifestLookup lookup, final String symbolicName,
 			final Version version) {
 		final ILibraryPackageDownloader downloader = lookup.downloader();
 		final MultiStatus status = lookup.status();
 
 		Path manifestPath = getCachedManifestPath(symbolicName, version);
-		if (manifestPath == null) {
+		Manifest manifest = manifestPath != null ? loadManifest(manifestPath) : null;
+		if (manifestPath != null && manifest == null) {
+			// a damaged cache does not block the version: the manifest is downloaded again
+			deleteInvalidDownload(manifestPath);
+		}
+		if (manifest == null) {
 			final DownloadResult<Path> result = downloader.downloadManifest(symbolicName, version, lookup.monitor());
-
 			if (result.status() == DownloadResult.Status.NOT_FOUND) {
 				if (!lookup.readArchives()) {
-					// the version is shown without dependencies, the summary warning names the preference
+					// the summary warning of the source names the preference
 					lookup.missing().incrementAndGet();
-					return Collections.emptyMap();
+					return null;
 				}
 				manifestPath = readManifestFromArchive(lookup, symbolicName, version);
 				if (manifestPath == null) {
-					return Collections.emptyMap();
+					return null;
 				}
 			} else if (result.status() != DownloadResult.Status.OK) {
-				status.add(Status.error(MessageFormat.format("{0}: Failed to download manifest for {1} {2}: {3}", //$NON-NLS-1$
+				status.add(Status.warning(MessageFormat.format(Messages.OnlineLibraryProvider_ManifestDownloadFailed,
 						downloader.getName(), symbolicName, version, result.message())));
-				return Collections.emptyMap();
+				return null;
 			} else {
 				manifestPath = result.result();
 			}
+			manifest = loadManifest(manifestPath);
+			if (manifest == null) {
+				status.add(Status.warning(MessageFormat.format(Messages.OnlineLibraryProvider_ManifestUnreadable,
+						downloader.getName(), symbolicName, version)));
+				deleteInvalidDownload(manifestPath);
+				return null;
+			}
 		}
 
-		final Manifest manifest = ManifestHelper.getManifest(manifestPath);
-
 		final Map<String, VersionRange> dependencies = new HashMap<>();
-		if (manifest != null && manifest.getDependencies() != null) {
+		if (manifest.getDependencies() != null) {
 			for (final Required req : manifest.getDependencies().getRequired()) {
 				try {
 					dependencies.put(req.getSymbolicName(), VersionComparator.parseVersionRange(req.getVersion()));
 				} catch (final IllegalArgumentException e) {
-					status.add(Status.error(MessageFormat.format(Messages.OnlineLibraryProvider_InvalidDependencyRange,
+					status.add(Status.warning(MessageFormat.format(Messages.OnlineLibraryProvider_InvalidDependencyRange,
 							downloader.getName(), symbolicName, version, req.getSymbolicName(), req.getVersion())));
+					// not kept in the cache: a corrected manifest is downloaded on the next refresh
+					deleteInvalidDownload(manifestPath);
 					return null;
 				}
 			}
@@ -323,23 +352,59 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 		return dependencies;
 	}
 
+	/** @return the manifest, or {@code null} if it cannot be read */
+	private static Manifest loadManifest(final Path manifestPath) {
+		try {
+			return ManifestHelper.getManifest(manifestPath);
+		} catch (final RuntimeException e) {
+			return null;
+		}
+	}
+
 	private static Path getCachedManifestPath(final String symbolicName, final Version version) {
 		final Path cachedManifest = manifestCachePath(symbolicName, version);
 		return Files.isRegularFile(cachedManifest) ? cachedManifest : null;
 	}
 
 	private static Path manifestCachePath(final String symbolicName, final Version version) {
-		return ResourcesPlugin.getWorkspace().getRoot().getRawLocation().toPath()
-				.resolve(LibraryManager.PACKAGE_DOWNLOAD_DIRECTORY).resolve(symbolicName + "-" + version) //$NON-NLS-1$
+		return downloadFolder().resolve(symbolicName + "-" + version) //$NON-NLS-1$
 				.resolve(LibraryManager.MANIFEST);
+	}
+
+	private static Path downloadFolder() {
+		return ResourcesPlugin.getWorkspace().getRoot().getRawLocation().toPath()
+				.resolve(LibraryManager.PACKAGE_DOWNLOAD_DIRECTORY);
+	}
+
+	/**
+	 * Delete an invalid downloaded file, if it lies in the download folder of the
+	 * workspace. A file a source keeps elsewhere is not touched, nor are the
+	 * installed libraries.
+	 */
+	private static void deleteInvalidDownload(final Path file) {
+		try {
+			final Path folder = downloadFolder().toRealPath();
+			final Path realFile = file.toAbsolutePath().normalize().toRealPath();
+			if (realFile.startsWith(folder) && !realFile.equals(folder) && Files.isRegularFile(realFile)) {
+				Files.delete(realFile);
+			}
+		} catch (final IOException e) {
+			// the file stays, the version is checked again on the next refresh
+		}
 	}
 
 	/**
 	 * Download the archive of a version and keep its manifest in the cache of
-	 * downloaded manifests.
+	 * downloaded manifests. An archive that is no ZIP archive, is damaged or has
+	 * no usable manifest, or whose manifest exceeds the metadata limit, is deleted
+	 * if it lies in the download folder. A problem
+	 * with the content of the archive is remembered for the session, see
+	 * {@link #ARCHIVE_PROBLEMS}; after a failed download or a file that is no ZIP
+	 * archive, the next refresh downloads the archive again.
 	 *
 	 * @return the cached manifest, or {@code null} if it could not be read (the
-	 *         error is added to the status)
+	 *         problem is added to the status as a warning, the version is not
+	 *         offered)
 	 */
 	private static Path readManifestFromArchive(final ManifestLookup lookup, final String symbolicName,
 			final Version version) {
@@ -347,15 +412,16 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 		final String key = String.join("\n", source, symbolicName, version.toString()); //$NON-NLS-1$
 		final String knownProblem = ARCHIVE_PROBLEMS.get(key);
 		if (knownProblem != null) {
-			lookup.status().add(Status.error(knownProblem));
+			lookup.status().add(Status.warning(knownProblem));
 			return null;
 		}
 		final DownloadResult<Path> archive = lookup.downloader().downloadLibrary(symbolicName,
 				new VersionRange(VersionRange.LEFT_CLOSED, version, version, VersionRange.RIGHT_CLOSED), version,
 				lookup.monitor());
 		if (archive.status() != DownloadResult.Status.OK) {
-			lookup.status().add(Status.error(MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed,
-					source, symbolicName, version, archive.message())));
+			lookup.status().add(Status.warning(MessageFormat.format(
+					Messages.OnlineLibraryProvider_ArchiveDownloadFailed, source, symbolicName, version,
+					archive.message())));
 			return null;
 		}
 		try {
@@ -364,11 +430,19 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 		} catch (final ArchiveContentException e) {
 			final String message = e.format(source, symbolicName, version);
 			ARCHIVE_PROBLEMS.put(key, message);
-			lookup.status().add(Status.error(message));
+			lookup.status().add(Status.warning(message));
+			deleteInvalidDownload(archive.result());
+			return null;
+		} catch (final NotAZipArchiveException | ManifestTooLargeException e) {
+			lookup.status().add(Status.warning(MessageFormat.format(
+					Messages.OnlineLibraryProvider_ArchiveDownloadFailed, source, symbolicName, version,
+					e.getMessage())));
+			deleteInvalidDownload(archive.result());
 			return null;
 		} catch (final IOException e) {
-			lookup.status().add(Status.error(MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed,
-					source, symbolicName, version, e.getMessage())));
+			lookup.status().add(Status.warning(MessageFormat.format(
+					Messages.OnlineLibraryProvider_ArchiveDownloadFailed, source, symbolicName, version,
+					e.getMessage())));
 			return null;
 		}
 	}
@@ -379,14 +453,17 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 * after the library version, otherwise the only folder that has one.
 	 *
 	 * @return {@code target}
-	 * @throws ArchiveContentException if the archive is a damaged ZIP archive,
-	 *                                 has no such manifest, the manifests of
-	 *                                 several other folders, or a manifest that
-	 *                                 is empty or cannot be read
-	 * @throws IOException             if the downloaded file is no ZIP archive
-	 *                                 at all, the archive file cannot be read,
-	 *                                 the manifest is too large or cannot be
-	 *                                 written
+	 * @throws ArchiveContentException   if the archive is a damaged ZIP
+	 *                                   archive, has no such manifest, the
+	 *                                   manifests of several other folders, or
+	 *                                   a manifest that is empty or cannot be
+	 *                                   read
+	 * @throws NotAZipArchiveException   if the downloaded file is no ZIP
+	 *                                   archive at all
+	 * @throws ManifestTooLargeException if the manifest exceeds the metadata
+	 *                                   limit
+	 * @throws IOException               if the archive file cannot be read or
+	 *                                   the manifest cannot be written
 	 */
 	private static Path extractManifest(final Path archive, final String folderName, final Path target,
 			final IProgressMonitor monitor) throws IOException {
@@ -451,7 +528,7 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 					out.write(buffer, 0, read);
 				}
 			}
-			if (total == 0 || !isReadableManifest(partial)) {
+			if (total == 0 || loadManifest(partial) == null) {
 				throw new ArchiveContentException(Messages.OnlineLibraryProvider_ArchiveInvalidManifest);
 			}
 			Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -469,17 +546,17 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 *
 	 * <p>
 	 * If the file cannot be opened and is no ZIP archive at all (see
-	 * {@link #isZipArchive}), for example the HTML page of a proxy, a plain
-	 * IOException is thrown instead: another download may give the archive.
+	 * {@link #isZipArchive}), for example the HTML page of a proxy, a
+	 * {@link NotAZipArchiveException} is thrown instead.
 	 */
 	private static ZipFile openArchive(final Path archive) throws IOException {
 		try {
 			return new ZipFile(archive.toFile());
 		} catch (final ZipException e) {
-			// an IOException of isZipArchive is a local problem, reported as such and not remembered
+			// an IOException of isZipArchive is a local problem, reported as such, the file is not deleted
 			if (!isZipArchive(archive)) {
 				// e.g. the HTML page of a proxy: the next download may give the archive
-				throw new IOException(Messages.OnlineLibraryProvider_NotAZipArchive, e);
+				throw new NotAZipArchiveException(e);
 			}
 			throw new ArchiveContentException(Messages.OnlineLibraryProvider_ArchiveDamaged, e);
 		}
@@ -538,23 +615,14 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 		}
 	}
 
-	private static boolean isReadableManifest(final Path manifest) {
-		try {
-			return ManifestHelper.getManifest(manifest) != null;
-		} catch (final RuntimeException e) {
-			return false;
-		}
-	}
-
 	private static IOException manifestTooLarge(final ZipEntry manifest, final long limit) {
-		return new IOException(MessageFormat.format(Messages.OnlineLibraryProvider_ManifestTooLarge,
+		return new ManifestTooLargeException(MessageFormat.format(Messages.OnlineLibraryProvider_ManifestTooLarge,
 				manifest.getName(), Long.valueOf(limit), AbstractLibraryPackageDownloader.MAX_METADATA_BYTES_PROPERTY));
 	}
 
 	/**
 	 * The archive has no manifest that can be used, or it is a damaged ZIP
-	 * archive. Another download of the archive gives the same result, unlike the
-	 * other failures, including a downloaded file that is no ZIP archive at all.
+	 * archive. The downloaded archive is invalid and deleted.
 	 */
 	private static final class ArchiveContentException extends IOException {
 		private static final long serialVersionUID = 1L;
@@ -574,6 +642,30 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 
 		String format(final String source, final String symbolicName, final Version version) {
 			return MessageFormat.format(pattern, source, symbolicName, version);
+		}
+	}
+
+	/**
+	 * The downloaded file is no ZIP archive at all, for example the HTML page of a
+	 * proxy. The downloaded file is invalid and deleted.
+	 */
+	private static final class NotAZipArchiveException extends IOException {
+		private static final long serialVersionUID = 1L;
+
+		NotAZipArchiveException(final ZipException cause) {
+			super(Messages.OnlineLibraryProvider_NotAZipArchive, cause);
+		}
+	}
+
+	/**
+	 * The manifest of the archive exceeds the metadata limit. The archive is not
+	 * kept, but the problem is not remembered: the limit can be raised.
+	 */
+	private static final class ManifestTooLargeException extends IOException {
+		private static final long serialVersionUID = 1L;
+
+		ManifestTooLargeException(final String message) {
+			super(message);
 		}
 	}
 

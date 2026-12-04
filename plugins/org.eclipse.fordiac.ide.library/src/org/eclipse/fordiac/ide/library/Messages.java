@@ -15,6 +15,7 @@
  *     - messages of the common library package downloader
  *   Andrii Kozhushko
  *     - messages for reading manifests from archives
+ *     - messages for manifests that cannot be downloaded or read
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library;
 
@@ -123,8 +124,10 @@ public class Messages extends NLS {
 	public static String OnlineLibraryProvider_ArchiveInvalidManifest;
 	public static String OnlineLibraryProvider_ArchiveWithoutManifest;
 	public static String OnlineLibraryProvider_InvalidDependencyRange;
+	public static String OnlineLibraryProvider_ManifestDownloadFailed;
 	public static String OnlineLibraryProvider_ManifestsNotFound;
 	public static String OnlineLibraryProvider_ManifestTooLarge;
+	public static String OnlineLibraryProvider_ManifestUnreadable;
 	public static String OnlineLibraryProvider_NoLibrarySource;
 	public static String OnlineLibraryProvider_NotAZipArchive;
 
