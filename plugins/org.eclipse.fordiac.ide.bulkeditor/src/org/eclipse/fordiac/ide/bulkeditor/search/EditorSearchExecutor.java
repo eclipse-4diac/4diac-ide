@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2025, 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2025, 2026 Primetals Technologies Austria GmbH, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Sebastian Hollersbacher - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - add content assist to query nodes
  *******************************************************************************/
 package org.eclipse.fordiac.ide.bulkeditor.search;
 
@@ -20,7 +21,6 @@ import java.util.stream.Stream;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
-import org.eclipse.fordiac.ide.bulkeditor.query.model.AttributeDeclaration;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.Query;
 import org.eclipse.fordiac.ide.model.datatype.helper.IecTypes.HelperTypes;
 import org.eclipse.fordiac.ide.model.datatype.helper.InternalAttributeDeclarations;
@@ -41,9 +41,10 @@ public class EditorSearchExecutor {
 	}
 
 	public static Result search(final Query query, final IProject project) {
-		final IEC61499SearchFilter filter = QuerySearchAdapter.buildTargetSearchFilter(query);
+		final var adapter = new QuerySearchAdapter(query, TypeLibraryManager.INSTANCE.getTypeLibrary(project));
+		final IEC61499SearchFilter filter = adapter.buildTargetSearchFilter();
 
-		final PlaceConfig placeConfig = QuerySearchAdapter.buildPlaceConfig(query);
+		final PlaceConfig placeConfig = adapter.buildPlaceConfig();
 		final List<ISearchContext> contexts = List.of(SearchHelper.createSearchContext(project, placeConfig));
 
 		final Stream<? extends EObject> result = contexts.stream().flatMap(
@@ -60,21 +61,8 @@ public class EditorSearchExecutor {
 		final Set<URI> searchScope = contexts.stream().flatMap(ISearchContext::getTypes)
 				.collect(Collectors.toUnmodifiableSet());
 
-		final AttributeTypeEntry attrDeclType = resolveAttributeDeclarationType(query, project);
+		final AttributeTypeEntry attrDeclType = adapter.resolveAttributeDeclarationType();
 
 		return new Result(res, searchScope, placeConfig, attrDeclType);
-	}
-
-	private static AttributeTypeEntry resolveAttributeDeclarationType(final Query query, final IProject project) {
-		if (!(query.getTarget().getTarget() instanceof final AttributeDeclaration declaration)) {
-			return null;
-		}
-
-		final String name = QuerySearchAdapter.substitutePlaceholders(declaration.getName(),
-				QuerySearchAdapter.resolvePlaceholders(query));
-		if (name == null || name.isBlank()) {
-			return null;
-		}
-		return TypeLibraryManager.INSTANCE.getTypeLibrary(project).getAttributeTypeEntry(name);
 	}
 }

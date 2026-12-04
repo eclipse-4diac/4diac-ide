@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2025, 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2025, 2026 Primetals Technologies Austria GmbH, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,19 +9,25 @@
  *
  * Contributors:
  *   Sebastian Hollersbacher - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - add content assist to query nodes
  *******************************************************************************/
 package org.eclipse.fordiac.ide.bulkeditor.search;
 
 import java.util.regex.Pattern;
 
+import org.eclipse.fordiac.ide.model.data.DirectlyDerivedType;
+import org.eclipse.fordiac.ide.model.helpers.PackageNameHelper;
+import org.eclipse.fordiac.ide.model.typelibrary.AttributeTypeEntry;
+
 public class FilterRecord {
 
-	public static final FilterRecord INACTIVE = new FilterRecord(false, false, false, MatcherConfig.INACTIVE,
+	public static final FilterRecord INACTIVE = new FilterRecord(false, false, false, null, MatcherConfig.INACTIVE,
 			MatcherConfig.INACTIVE, MatcherConfig.INACTIVE, MatcherConfig.INACTIVE, null, null);
 
 	private final boolean selected;
 	private final boolean negate;
 	private final boolean attributeConstraint;
+	private final AttributeTypeEntry declaration;
 	private final MatcherConfig nameConfig;
 	private final MatcherConfig typeConfig;
 	private final MatcherConfig commentConfig;
@@ -34,11 +40,13 @@ public class FilterRecord {
 	private final FilterRecord andConstraint;
 
 	public FilterRecord(final boolean selected, final boolean negate, final boolean attributeConstraint,
-			final MatcherConfig nameConfig, final MatcherConfig typeConfig, final MatcherConfig commentConfig,
-			final MatcherConfig valueConfig, final FilterRecord orConstraint, final FilterRecord andConstraint) {
+			final AttributeTypeEntry declaration, final MatcherConfig nameConfig, final MatcherConfig typeConfig,
+			final MatcherConfig commentConfig, final MatcherConfig valueConfig, final FilterRecord orConstraint,
+			final FilterRecord andConstraint) {
 		this.selected = selected;
 		this.negate = negate;
 		this.attributeConstraint = attributeConstraint;
+		this.declaration = declaration;
 		this.nameConfig = nameConfig;
 		this.typeConfig = typeConfig;
 		this.commentConfig = commentConfig;
@@ -69,9 +77,32 @@ public class FilterRecord {
 	}
 
 	private boolean matchesFields(final MatchTarget target) {
-		return StringMatcher.matches(target.name(), nameConfig, namePattern)
-				&& StringMatcher.matches(target.type(), typeConfig, typePattern)
+		return matchesName(target)
+				&& matchesType(target)
 				&& StringMatcher.matches(target.comment(), commentConfig, commentPattern)
 				&& StringMatcher.matches(target.value(), valueConfig, valuePattern);
+	}
+
+	private boolean matchesName(final MatchTarget target) {
+		if (declaration != null) {
+			return target.declaration() != null && target.declaration().getTypeEntry() == declaration;
+		}
+		if (StringMatcher.matches(target.name(), nameConfig, namePattern)) {
+			return true;
+		}
+		// A qualified proposal must also find attributes stored under an imported short name.
+		return target.declaration() != null && nameConfig.value() != null
+				&& nameConfig.value().contains(PackageNameHelper.PACKAGE_NAME_DELIMITER)
+				&& StringMatcher.matches(PackageNameHelper.getFullTypeName(target.declaration()), nameConfig, namePattern);
+	}
+
+	private boolean matchesType(final MatchTarget target) {
+		if (StringMatcher.matches(target.type(), typeConfig, typePattern)) {
+			return true;
+		}
+		return target.declaration() != null
+				&& target.declaration().getType() instanceof final DirectlyDerivedType derived
+				&& derived.getBaseType() != null
+				&& StringMatcher.matches(derived.getBaseType().getName(), typeConfig, typePattern);
 	}
 }

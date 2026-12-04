@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,10 +9,13 @@
  *
  * Contributors:
  *   Sebastian Hollersbacher - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - add content assist to query nodes
  *******************************************************************************/
 package org.eclipse.fordiac.ide.bulkeditor.query.editparts;
 
+import org.eclipse.fordiac.ide.bulkeditor.query.QueryModelHelper;
 import org.eclipse.fordiac.ide.bulkeditor.query.figures.QueryNodeFigure.EditableValue;
+import org.eclipse.fordiac.ide.bulkeditor.query.model.FieldConstraint;
 import org.eclipse.fordiac.ide.gef.editparts.LabelDirectEditManager;
 import org.eclipse.fordiac.ide.ui.widget.nattable.NatTableWidgetFactory;
 import org.eclipse.gef.GraphicalEditPart;
@@ -31,10 +34,6 @@ public class QueryDirectEditManager extends LabelDirectEditManager {
 
 	private final EditableValue editableValue;
 	private final IContentProposalProvider proposalProvider;
-
-	public QueryDirectEditManager(final GraphicalEditPart source, final EditableValue editableValue) {
-		this(source, editableValue, null);
-	}
 
 	public QueryDirectEditManager(final GraphicalEditPart source, final EditableValue editableValue,
 			final IContentProposalProvider proposalProvider) {
@@ -56,14 +55,27 @@ public class QueryDirectEditManager extends LabelDirectEditManager {
 		return super.createCellEditorOn(composite);
 	}
 
+	public static boolean hasAcceptedDeclaration(final CellEditor cellEditor) {
+		return cellEditor instanceof final ProposalTextCellEditor editor && editor.acceptedDeclaration;
+	}
+
 	private class ProposalTextCellEditor extends TextCellEditor {
 		private final ContentProposalAdapter proposalAdapter;
+		private boolean acceptedDeclaration;
 
 		public ProposalTextCellEditor(final Composite parent, final IContentProposalProvider proposalProvider) {
 			super(parent);
 			proposalAdapter = new ContentProposalAdapter(text, new TextContentAdapter(), proposalProvider,
 					KeyStroke.getInstance(SWT.CTRL, SWT.SPACE), NatTableWidgetFactory.getActivationChars());
 			proposalAdapter.setProposalAcceptanceStyle(ContentProposalAdapter.PROPOSAL_REPLACE);
+			if (editableValue.element() instanceof final FieldConstraint field
+					&& QueryModelHelper.isAttributeNameField(field)) {
+				text.addModifyListener(_ -> acceptedDeclaration = false);
+				proposalAdapter.addContentProposalListener(_ -> {
+					acceptedDeclaration = true;
+					setDirty(true);
+				});
+			}
 		}
 
 		@Override

@@ -48,13 +48,22 @@ import org.eclipse.fordiac.ide.model.helpers.PackageNameHelper;
 import org.eclipse.fordiac.ide.model.libraryElement.Attribute;
 import org.eclipse.fordiac.ide.model.libraryElement.VarDeclaration;
 import org.eclipse.fordiac.ide.model.search.types.IEC61499SearchFilter;
+import org.eclipse.fordiac.ide.model.typelibrary.AttributeTypeEntry;
+import org.eclipse.fordiac.ide.model.typelibrary.TypeLibrary;
 
-public class QuerySearchAdapter {
+public final class QuerySearchAdapter {
 
 	/** Placeholder reference syntax inside FieldConstraint values: ${key} */
 	private static final Pattern PLACEHOLDER_REF = Pattern.compile("\\$\\{([^}]+)\\}"); //$NON-NLS-1$
 
-	private QuerySearchAdapter() {
+	private final Query query;
+	private final TypeLibrary typeLibrary;
+	private final Map<String, String> placeholders;
+
+	public QuerySearchAdapter(final Query query, final TypeLibrary typeLibrary) {
+		this.query = query;
+		this.typeLibrary = typeLibrary;
+		this.placeholders = resolvePlaceholders(query);
 	}
 
 	public static Map<String, String> resolvePlaceholders(final Query query) {
@@ -92,22 +101,27 @@ public class QuerySearchAdapter {
 		};
 	}
 
-	public static IEC61499SearchFilter buildTargetSearchFilter(final Query query) {
-		final Map<String, String> placeholders = resolvePlaceholders(query);
+	public AttributeTypeEntry resolveAttributeDeclarationType() {
+		if (!(query.getTarget().getTarget() instanceof final AttributeDeclaration declaration)) {
+			return null;
+		}
+		final String name = substitutePlaceholders(declaration.getName(), placeholders);
+		return name == null || name.isBlank() ? null : typeLibrary.getAttributeTypeEntry(name);
+	}
 
+	public IEC61499SearchFilter buildTargetSearchFilter() {
 		return switch (query.getTarget().getTarget()) {
 		case final PinTarget pinTarget ->
-			buildDefaultFilter(pinTarget.getConstraint(), BulkEditorMode.VARIABLE, placeholders);
+			buildDefaultFilter(pinTarget.getConstraint(), BulkEditorMode.VARIABLE);
 		case final org.eclipse.fordiac.ide.bulkeditor.query.model.Attribute attribute ->
-			buildDefaultFilter(attribute.getConstraint(), BulkEditorMode.ADVANCED_ATTRIBUTE, placeholders);
-		case final AttributeDeclaration declaration -> buildAttributeDeclarationFilter(declaration, placeholders);
+			buildDefaultFilter(attribute.getConstraint(), BulkEditorMode.ADVANCED_ATTRIBUTE);
+		case final AttributeDeclaration declaration -> buildAttributeDeclarationFilter(declaration);
 		case null, default -> _ -> false;
 		};
 	}
 
-	private static IEC61499SearchFilter buildDefaultFilter(final Constraint constraint, final BulkEditorMode mode,
-			final Map<String, String> placeholders) {
-		final FilterRecord filter = readConstraintTree(constraint, placeholders);
+	private IEC61499SearchFilter buildDefaultFilter(final Constraint constraint, final BulkEditorMode mode) {
+		final FilterRecord filter = readConstraintTree(constraint);
 
 		return searchCandidate -> switch (searchCandidate) {
 		case final Attribute attribute when mode == BulkEditorMode.ADVANCED_ATTRIBUTE ->
@@ -119,8 +133,7 @@ public class QuerySearchAdapter {
 		};
 	}
 
-	private static IEC61499SearchFilter buildAttributeDeclarationFilter(final AttributeDeclaration declaration,
-			final Map<String, String> placeholders) {
+	private IEC61499SearchFilter buildAttributeDeclarationFilter(final AttributeDeclaration declaration) {
 		final String declName = substitutePlaceholders(declaration.getName(), placeholders);
 
 		if (declName == null || declName.isBlank()) {
@@ -132,109 +145,101 @@ public class QuerySearchAdapter {
 				&& declName.equalsIgnoreCase(PackageNameHelper.getFullTypeName(attribute.getAttributeDeclaration())));
 	}
 
-	public static PlaceConfig buildPlaceConfig(final Query query) {
+	public PlaceConfig buildPlaceConfig() {
 		final Place place = query.getPlace();
-		final Map<String, String> placeholders = resolvePlaceholders(query);
 		// in attribute mode traverse pins only with pin node
 		final boolean pinsImplicit = QueryModelHelper.isPinTargetQuery(query);
 
 		//@formatter:off
 		return new PlaceConfig(
-		        buildTypeConfig(place.getAllTypes(), placeholders, pinsImplicit),
-		        buildTypeConfig(place.getSimpleType(), placeholders, pinsImplicit),
-		        buildTypeConfig(place.getBasicType(), placeholders, pinsImplicit),
-		        buildTypeConfig(place.getCompositeType(), placeholders, pinsImplicit),
-		        buildTypeConfig(place.getServiceInterfaceType(), placeholders, pinsImplicit),
-		        buildTypeConfig(place.getFunctionType(), placeholders, pinsImplicit),
-		        buildTypeConfig(place.getSubappType(), placeholders, pinsImplicit),
-		        buildTypeConfig(place.getStructType(), placeholders, pinsImplicit),
-		        buildTypeConfig(place.getAttributeType(), placeholders, pinsImplicit),
-		        buildInstanceConfig(place.getAllInstances(), placeholders, pinsImplicit),
-		        buildInstanceConfig(place.getSimpleFB(), placeholders, pinsImplicit),
-		        buildInstanceConfig(place.getBasicFB(), placeholders, pinsImplicit),
-		        buildInstanceConfig(place.getCompositeFB(), placeholders, pinsImplicit),
-		        buildInstanceConfig(place.getServiceInterfaceFB(), placeholders, pinsImplicit),
-		        buildInstanceConfig(place.getFunctionFB(), placeholders, pinsImplicit),
-		        buildInstanceConfig(place.getTypedSubapp(), placeholders, pinsImplicit),
-		        buildInstanceConfig(place.getUntypedSubapp(), placeholders, pinsImplicit),
-		        buildConnectionConfig(place.getConnection(), placeholders),
+		        buildTypeConfig(place.getAllTypes(), pinsImplicit),
+		        buildTypeConfig(place.getSimpleType(), pinsImplicit),
+		        buildTypeConfig(place.getBasicType(), pinsImplicit),
+		        buildTypeConfig(place.getCompositeType(), pinsImplicit),
+		        buildTypeConfig(place.getServiceInterfaceType(), pinsImplicit),
+		        buildTypeConfig(place.getFunctionType(), pinsImplicit),
+		        buildTypeConfig(place.getSubappType(), pinsImplicit),
+		        buildTypeConfig(place.getStructType(), pinsImplicit),
+		        buildTypeConfig(place.getAttributeType(), pinsImplicit),
+		        buildInstanceConfig(place.getAllInstances(), pinsImplicit),
+		        buildInstanceConfig(place.getSimpleFB(), pinsImplicit),
+		        buildInstanceConfig(place.getBasicFB(), pinsImplicit),
+		        buildInstanceConfig(place.getCompositeFB(), pinsImplicit),
+		        buildInstanceConfig(place.getServiceInterfaceFB(), pinsImplicit),
+		        buildInstanceConfig(place.getFunctionFB(), pinsImplicit),
+		        buildInstanceConfig(place.getTypedSubapp(), pinsImplicit),
+		        buildInstanceConfig(place.getUntypedSubapp(), pinsImplicit),
+		        buildConnectionConfig(place.getConnection()),
 		        place.isIgnoreLinkedLibraries(),
 		        place.isSubappHierarchy(),
 		        List.copyOf(place.getSubappHierarchyElements()));
 		//@formatter:on
 	}
 
-	private static TypeConfig buildTypeConfig(final Type type, final Map<String, String> placeholders,
-			final boolean pinsImplicit) {
+	private TypeConfig buildTypeConfig(final Type type, final boolean pinsImplicit) {
 		if (type == null) {
 			return TypeConfig.INACTIVE;
 		}
-		return new TypeConfig(true, readConstraintTree(type.getConstraint(), placeholders),
-				buildPinConfig(type.getPin(), placeholders, pinsImplicit));
+		return new TypeConfig(true, readConstraintTree(type.getConstraint()), buildPinConfig(type.getPin(), pinsImplicit));
 	}
 
-	private static InstanceConfig buildInstanceConfig(final Instance instance, final Map<String, String> placeholders,
-			final boolean pinsImplicit) {
+	private InstanceConfig buildInstanceConfig(final Instance instance, final boolean pinsImplicit) {
 		if (instance == null) {
 			return InstanceConfig.INACTIVE;
 		}
-		return new InstanceConfig(true, readConstraintTree(instance.getConstraint(), placeholders),
-				readOccurrencesConfig(instance, placeholders),
-				buildPinConfig(instance.getPin(), placeholders, pinsImplicit));
+		return new InstanceConfig(true, readConstraintTree(instance.getConstraint()),
+				readOccurrencesConfig(instance), buildPinConfig(instance.getPin(), pinsImplicit));
 	}
 
-	private static ConnectionConfig buildConnectionConfig(final Connection connection,
-			final Map<String, String> placeholders) {
+	private ConnectionConfig buildConnectionConfig(final Connection connection) {
 		if (connection == null) {
 			return ConnectionConfig.INACTIVE;
 		}
-		return new ConnectionConfig(true, readConstraintTree(connection.getConstraint(), placeholders),
-				readOccurrencesConfig(connection, placeholders));
+		return new ConnectionConfig(true, readConstraintTree(connection.getConstraint()),
+				readOccurrencesConfig(connection));
 	}
 
-	private static PinConfig buildPinConfig(final PIN pin, final Map<String, String> placeholders,
-			final boolean pinsImplicit) {
+	private PinConfig buildPinConfig(final PIN pin, final boolean pinsImplicit) {
 		if (pin == null) {
 			return pinsImplicit ? PinConfig.ACTIVE_UNFILTERED : PinConfig.INACTIVE;
 		}
-		return new PinConfig(true, readConstraintTree(pin.getConstraint(), placeholders));
+		return new PinConfig(true, readConstraintTree(pin.getConstraint()));
 	}
 
-	private static FilterRecord readConstraintTree(final Constraint constraint,
-			final Map<String, String> placeholders) {
+	private FilterRecord readConstraintTree(final Constraint constraint) {
 		if (constraint == null) {
 			return FilterRecord.INACTIVE;
 		}
-		return new FilterRecord(true, constraint.isNegate(), constraint instanceof AttributeConstraint,
-				readConstraintField(constraint, PropertyConstraint::getName, placeholders),
-				readConstraintField(constraint, PropertyConstraint::getType, placeholders),
-				readConstraintField(constraint, PropertyConstraint::getComment, placeholders),
-				readConstraintField(constraint, PropertyConstraint::getValue, placeholders),
-				readSubConstraint(constraint.getOrConstraint(), placeholders),
-				readSubConstraint(constraint.getAndConstraint(), placeholders));
+		final AttributeTypeEntry declaration = constraint instanceof final PropertyConstraint property
+				? QueryModelHelper.getExactAttributeDeclaration(property, typeLibrary, placeholders) : null;
+		return new FilterRecord(true, constraint.isNegate(), constraint instanceof AttributeConstraint, declaration,
+				readConstraintField(constraint, PropertyConstraint::getName),
+				declaration == null ? readConstraintField(constraint, PropertyConstraint::getType) : MatcherConfig.INACTIVE,
+				readConstraintField(constraint, PropertyConstraint::getComment),
+				readConstraintField(constraint, PropertyConstraint::getValue),
+				readSubConstraint(constraint.getOrConstraint()),
+				readSubConstraint(constraint.getAndConstraint()));
 	}
 
-	private static FilterRecord readSubConstraint(final Constraint constraint, final Map<String, String> placeholders) {
-		return constraint != null ? readConstraintTree(constraint, placeholders) : null;
+	private FilterRecord readSubConstraint(final Constraint constraint) {
+		return constraint != null ? readConstraintTree(constraint) : null;
 	}
 
-	private static OccurrencesConfig readOccurrencesConfig(final NetworkElement networkElement,
-			final Map<String, String> placeholders) {
-		return new OccurrencesConfig(readOccurrenceConfig(networkElement.getApplicationOccurrence(), placeholders),
-				readOccurrenceConfig(networkElement.getCompositeFBOccurrence(), placeholders),
-				readOccurrenceConfig(networkElement.getTypedSubappOccurrence(), placeholders));
+	private OccurrencesConfig readOccurrencesConfig(final NetworkElement networkElement) {
+		return new OccurrencesConfig(readOccurrenceConfig(networkElement.getApplicationOccurrence()),
+				readOccurrenceConfig(networkElement.getCompositeFBOccurrence()),
+				readOccurrenceConfig(networkElement.getTypedSubappOccurrence()));
 	}
 
-	private static OccurrenceConfig readOccurrenceConfig(final Occurrence occurrence,
-			final Map<String, String> placeholders) {
+	private OccurrenceConfig readOccurrenceConfig(final Occurrence occurrence) {
 		if (occurrence == null) {
 			return OccurrenceConfig.INACTIVE;
 		}
-		return new OccurrenceConfig(true, readConstraintTree(occurrence.getConstraint(), placeholders));
+		return new OccurrenceConfig(true, readConstraintTree(occurrence.getConstraint()));
 	}
 
-	private static MatcherConfig readConstraintField(final Constraint constraint,
-			final Function<PropertyConstraint, FieldConstraint> field, final Map<String, String> placeholders) {
+	private MatcherConfig readConstraintField(final Constraint constraint,
+			final Function<PropertyConstraint, FieldConstraint> field) {
 		// only property constraints have field constraints
 		if (constraint instanceof final PropertyConstraint propertyConstraint
 				&& field.apply(propertyConstraint) instanceof final FieldConstraint fieldConstraint) {
