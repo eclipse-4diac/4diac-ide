@@ -327,6 +327,27 @@ class TypedValueConverterTest {
 	}
 
 	@Test
+	void toValueWStringStructTest() {
+		final StructuredType structType = DataFactory.eINSTANCE.createStructuredType();
+		structType.setName("WStringTestStruct");
+		structType.getMemberVariables().add(createVarDeclaration("a", ElementaryTypes.WSTRING));
+		structType.getMemberVariables().add(createVarDeclaration("b", ElementaryTypes.WSTRING));
+		typeLibrary.addTypeEntry(new DataTypeEntryMock(structType, typeLibrary, null));
+		assertEquals(Map.of("a", "4diac", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:=\"4diac\",b:=\"IDE\")"));
+		assertEquals(Map.of("a", "4diac", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("WStringTestStruct#(a:=\"4diac\",b:=\"IDE\")"));
+		assertEquals(Map.of("a", "$$4diac$$", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:=\"$$$$4diac$$$$\",b:=\"IDE\")"));
+		assertEquals(Map.of("a", "$\"4diac", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:=\"$$$\"4diac\",b:=\"IDE\")"));
+		assertEquals(Map.of("a", "4diac$", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:=\"4diac$$\",b:=\"IDE\")"));
+		assertEquals(Map.of("a", "4diac ", "b", "IDE"),
+				new TypedValueConverter(structType).toValue("(a:=\"4diac$0020\",b:=\"IDE\")"));
+	}
+
+	@Test
 	void toValueStrictRealStructTest() {
 		final StructuredType structType = DataFactory.eINSTANCE.createStructuredType();
 		structType.setName("TestStruct");

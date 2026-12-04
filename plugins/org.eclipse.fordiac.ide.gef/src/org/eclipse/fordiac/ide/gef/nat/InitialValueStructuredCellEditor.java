@@ -37,6 +37,7 @@ public class InitialValueStructuredCellEditor<T> extends InitialValueCellEditor<
 	private Composite composite;
 	private StyledText textControl;
 	private Button dialogButton;
+	private boolean dialogOpen;
 
 	public InitialValueStructuredCellEditor(final IRowDataProvider<? extends T> dataProvider,
 			final InitialValueStructuredElementAccessor<T> elementAccessor) {
@@ -70,6 +71,7 @@ public class InitialValueStructuredCellEditor<T> extends InitialValueCellEditor<
 
 	protected void openDialog() {
 		try {
+			dialogOpen = true;
 			final String initialValue = FordiacMessages.ValueTooLarge.equals(getEditorValue()) ? null
 					: getEditorValue();
 			openVariableDialog(composite.getShell(), getElementAccessor().getReferenceElement(getRowObject()),
@@ -78,6 +80,7 @@ public class InitialValueStructuredCellEditor<T> extends InitialValueCellEditor<
 			if (textControl != null && !textControl.isDisposed()) {
 				textControl.forceFocus();
 			}
+			dialogOpen = false;
 		}
 	}
 
@@ -124,6 +127,9 @@ public class InitialValueStructuredCellEditor<T> extends InitialValueCellEditor<
 
 		@Override
 		public void focusLost(final FocusEvent e) {
+			if (dialogOpen) {
+				return;
+			}
 			final Point cursorLocation = Display.getDefault().getCursorLocation();
 			final Point relativeCursorLocation = dialogButton.getParent().toControl(cursorLocation);
 			if (!dialogButton.getBounds().contains(relativeCursorLocation)) {

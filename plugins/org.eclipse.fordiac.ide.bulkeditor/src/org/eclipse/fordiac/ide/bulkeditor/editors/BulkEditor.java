@@ -50,7 +50,6 @@ import org.eclipse.fordiac.ide.bulkeditor.search.QuerySearchAdapter;
 import org.eclipse.fordiac.ide.bulkeditor.search.SearchHelper;
 import org.eclipse.fordiac.ide.bulkeditor.ui.AddAttributeTreeSelectionDialog;
 import org.eclipse.fordiac.ide.gef.commands.OperationHistoryCommandStack;
-import org.eclipse.fordiac.ide.model.data.DataType;
 import org.eclipse.fordiac.ide.model.libraryElement.Attribute;
 import org.eclipse.fordiac.ide.model.libraryElement.AttributeDeclaration;
 import org.eclipse.fordiac.ide.model.libraryElement.ConfigurableObject;
@@ -320,34 +319,34 @@ public class BulkEditor extends MultiPageEditorPart
 		final List<EObject> searchRoots = searchScope.stream()
 				.filter(uri -> TypeLibraryManager.INSTANCE.getTypeEntryForURI(uri) instanceof final TypeEntry entry
 						&& SearchHelper.linkedElementsFilter.test(entry))
-				.map(SearchHelper::resolveElement).filter(Objects::nonNull).toList();
+				.map(SearchHelper::resolveElement).filter(Objects::nonNull)
+				.map(root -> Objects.requireNonNullElse(BulkEditorHelper.findEditableResult(root), root)).toList();
 
 		final AddAttributeTreeSelectionDialog addAttributeDialog = new AddAttributeTreeSelectionDialog(
 				getSite().getShell(), searchRoots, SearchHelper.createChildrenSearchProvider(latestQueryConfig),
-				attributeTypeEntry != null ? attributeTypeEntry.getFullTypeName() : null, project, new HashSet<>());
+				attributeTypeEntry != null ? attributeTypeEntry.getType() : null, project, new HashSet<>());
 		if (addAttributeDialog.open() != Window.OK) {
 			return null;
 		}
 
-		final List<ConfigurableObject> result = Arrays.stream(addAttributeDialog.getResult())
-				.filter(ConfigurableObject.class::isInstance).map(ConfigurableObject.class::cast)
-				.filter(object -> !BulkEditorHelper.isReadOnly(object)).toList();
+		final List<ConfigurableObject> result = addAttributeDialog.getTargets();
 
 		connectEditorInputs(result);
 
 		final List<ConfigurableObject> editableResults = BulkEditorHelper.findEditableResults(result);
 
-		final DataType dataType = TypeLibraryManager.INSTANCE.getTypeLibrary(project).getDataTypeLibrary()
-				.getType(addAttributeDialog.getAttributeType());
+		return createAddAttributeCommand(natTable, editableResults, addAttributeDialog);
+	}
 
-		final CompoundCommand addAttributesCompoundCommand = new CompoundCommand();
-		editableResults.stream()
-				.map(configurableObject -> new CreateAttributeBulkEditorCommand(natTable, configurableObject,
-						addAttributeDialog.getAttributeName(), addAttributeDialog.getAttributeComment(), dataType,
-						attributeTypeEntry != null ? attributeTypeEntry.getType() : null,
-						addAttributeDialog.getAttributeValue()))
-				.forEach(addAttributesCompoundCommand::add);
-		return addAttributesCompoundCommand;
+	static CompoundCommand createAddAttributeCommand(final BulkEditorNatTable table,
+			final List<ConfigurableObject> targets, final AddAttributeTreeSelectionDialog dialog) {
+		final CompoundCommand command = new CompoundCommand();
+		for (final ConfigurableObject target : targets) {
+			command.add(new CreateAttributeBulkEditorCommand(table, target, dialog.getAttributeName(),
+					dialog.getAttributeComment(), dialog.getAttributeType(), dialog.getAttributeDeclaration(),
+					dialog.getAttributeValue()));
+		}
+		return command;
 	}
 
 	private Command handleDeleteAttribute(final Object refElement) {

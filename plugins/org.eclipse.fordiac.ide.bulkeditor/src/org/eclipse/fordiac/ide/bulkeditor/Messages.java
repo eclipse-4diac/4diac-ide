@@ -52,6 +52,8 @@ public final class Messages extends NLS {
 	public static String AddElementDialog_InvalidSelection;
 	public static String AddElementDialog_EmptyName;
 	public static String AddElementDialog_DuplicateName;
+	public static String AddElementDialog_AmbiguousName;
+	public static String AddElementDialog_InvalidTarget;
 
 	public static String Tab_Result;
 	public static String Tab_Query;
