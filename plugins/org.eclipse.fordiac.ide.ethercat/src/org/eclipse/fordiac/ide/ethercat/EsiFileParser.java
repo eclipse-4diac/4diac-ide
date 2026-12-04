@@ -10,6 +10,8 @@
  * Contributors:
  *   Zijun Tang - initial API and implementation
  *   Tim Grocki - keep PDOs assigned to any sync manager
+ *   Moritz Pflaum - device category from the ESI physics
+ *   Tim Grocki - physics positions without a port, report skipped devices
  *******************************************************************************/
 package org.eclipse.fordiac.ide.ethercat;
 
@@ -19,6 +21,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -28,6 +34,8 @@ import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
+
+import org.eclipse.core.runtime.ILog;
 
 import org.eclipse.fordiac.ide.ethercat.model.Device;
 import org.eclipse.fordiac.ide.ethercat.model.Module;
@@ -46,6 +54,7 @@ public class EsiFileParser {
 	private static final String VENDOR_ENGLISH_NAME_XPATH = "//Vendor/Name[@LcId='1033']/text()"; //$NON-NLS-1$
 	private static final String VENDOR_NORMAL_NAME_XPATH = "//Vendor/Name/text()"; //$NON-NLS-1$
 	private static final String VENDOR_ID_XPATH = "//Vendor/Id/text()"; //$NON-NLS-1$
+	private static final String SAFETY_SLOT_LABEL = "Safety slot"; //$NON-NLS-1$
 	private static final String RX_PDO_TAG = "RxPdo"; //$NON-NLS-1$
 	private static final String TX_PDO_TAG = "TxPdo"; //$NON-NLS-1$
 	private static final String SYNC_MANAGER_ATTRIBUTE = "Sm"; //$NON-NLS-1$
@@ -58,6 +67,7 @@ public class EsiFileParser {
 
 	private Document document;
 	private XPath xpath;
+	private final Set<String> skippedDevices = new LinkedHashSet<>();
 
 	private static final Pattern NON_ALPHANUMERIC_PATTERN = Pattern.compile("[^a-zA-Z0-9_]"); //$NON-NLS-1$
 	private static final Pattern TRAILING_UNDERSCORES_PATTERN = Pattern.compile("_+$"); //$NON-NLS-1$
@@ -161,6 +171,14 @@ public class EsiFileParser {
 		return devices;
 	}
 
+	/**
+	 * Devices that {@link #parseDevices()} left out because their physics has no
+	 * supported role, as "type (physics)", each once.
+	 */
+	public List<String> getSkippedDevices() {
+		return List.copyOf(skippedDevices);
+	}
+
 	public ArrayList<Module> parseModulesCatalog() {
 		final ArrayList<Module> modules = new ArrayList<>();
 		try {
@@ -199,12 +217,84 @@ public class EsiFileParser {
 			}
 			device.productCode = typeElement.getAttribute("ProductCode"); //$NON-NLS-1$
 			device.revisionNo = typeElement.getAttribute("RevisionNo"); //$NON-NLS-1$
-			device.setDeviceCategory(
-					hasSlots(deviceElement) ? Device.DeviceCategory.GEN_Coupler : Device.DeviceCategory.GEN_Device);
+			final String physics = physicsOf(deviceElement);
+			final List<String> portLabels = portLabels(deviceElement);
+			// Safety option cards (FSoE) are not supported, so a safety slot does not
+			// make the device an E-Bus coupler.
+			final Optional<Device.DeviceCategory> category = categoryOf(deviceElement,
+					withoutSafetySlots(physics, portLabels));
+			if (category.isEmpty()) {
+				ILog.of(EsiFileParser.class).warn(String.format(
+						"4diac EtherCAT: %s (Physics \"%s\") is not supported out-of-the-box yet and was not imported.", //$NON-NLS-1$
+						originalDeviceType, physics));
+				skippedDevices.add(String.format("%s (%s)", originalDeviceType, physics)); //$NON-NLS-1$
+				return null;
+			}
+			device.setDeviceCategory(category.get());
+			device.physics = physics;
+			device.portLabels = portLabels;
 			return device;
 		} catch(final Exception e) {
 			return null;
 		}
+	}
+
+	/**
+	 * ESI physics of the device (see {@link Device#physics}), in upper case and
+	 * without trailing spaces.
+	 */
+	private static String physicsOf(final Element deviceElement) {
+		return deviceElement.getAttribute("Physics").stripTrailing().toUpperCase(); //$NON-NLS-1$
+	}
+
+	/**
+	 * Physics with every E-Bus port labelled "Safety slot" replaced by a space (no
+	 * port).
+	 */
+	private static String withoutSafetySlots(final String physics, final List<String> portLabels) {
+		final char[] ports = physics.toCharArray();
+		for (int i = 0; i < ports.length && i < portLabels.size(); i++) {
+			if (ports[i] == 'K' && SAFETY_SLOT_LABEL.equalsIgnoreCase(portLabels.get(i))) {
+				ports[i] = ' ';
+			}
+		}
+		return new String(ports);
+	}
+
+	/**
+	 * Role of a device on the bus from its slots and its ESI physics.
+	 *
+	 * @return empty if the role is not supported out-of-the-box (e.g. E-Bus to
+	 *         Ethernet extension, junction, fiber) or the physics has no port 0
+	 */
+	private static Optional<Device.DeviceCategory> categoryOf(final Element deviceElement, final String physics) {
+		if (hasSlots(deviceElement)) {
+			return Optional.of(Device.DeviceCategory.GEN_Coupler);
+		}
+		if (physics.startsWith(" ") || !physics.chars().allMatch(c -> c == 'Y' || c == 'K' || c == ' ')) { //$NON-NLS-1$
+			return Optional.empty();
+		}
+		final long ethPorts = physics.chars().filter(c -> c == 'Y').count();
+		final long ebusPorts = physics.chars().filter(c -> c == 'K').count();
+		if (ebusPorts == 0 && ethPorts <= 2) {
+			return Optional.of(Device.DeviceCategory.GEN_Device);
+		}
+		if (ethPorts == 0) {
+			return Optional.of(Device.DeviceCategory.GEN_Terminal);
+		}
+		if (physics.charAt(0) == 'Y' && ebusPorts == 1 && ethPorts <= 2) {
+			return Optional.of(Device.DeviceCategory.GEN_EbusCoupler);
+		}
+		return Optional.empty();
+	}
+
+	private List<String> portLabels(final Element deviceElement) throws XPathExpressionException {
+		final List<String> labels = new ArrayList<>();
+		final NodeList ports = (NodeList) xpath.evaluate("Info/Port", deviceElement, XPathConstants.NODESET); //$NON-NLS-1$
+		for (int i = 0; i < ports.getLength(); i++) {
+			labels.add(((String) xpath.evaluate("Label", ports.item(i), XPathConstants.STRING)).trim()); //$NON-NLS-1$
+		}
+		return labels;
 	}
 
 	private static boolean hasSlots(final Element deviceElement) {
