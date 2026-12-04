@@ -195,6 +195,7 @@ public class AddAttributeTreeSelectionDialog extends CheckedTreeSelectionDialog 
 		final TypeLibrary library = TypeLibraryManager.INSTANCE.getTypeLibraryFromContext(target);
 		final String suffix = ImportHelper.PACKAGE_NAME_DELIMITER + candidate;
 		final List<Import> imports = ImportHelper.getContainerImports(target).stream()
+				.filter(imp -> imp.getImportedNamespace() != null)
 				.map(imp -> matchDeclarationSpelling(imp, suffix)).toList();
 		return ImportHelper.resolveImport(candidate, PackageNameHelper.getContainerPackageName(target), imports,
 				name -> lookupDeclaration(library, name), _ -> null);
