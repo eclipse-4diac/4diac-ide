@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Sebastian Hollersbacher - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - add content assist to query nodes
  *******************************************************************************/
 package org.eclipse.fordiac.ide.bulkeditor.query.editparts;
 
@@ -23,7 +24,10 @@ import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.util.EContentAdapter;
 import org.eclipse.fordiac.ide.bulkeditor.query.figures.QueryConnectionRouter;
 import org.eclipse.fordiac.ide.bulkeditor.query.figures.QueryTreeLayout;
+import org.eclipse.fordiac.ide.bulkeditor.query.model.Constraint;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.FieldConstraint;
+import org.eclipse.fordiac.ide.bulkeditor.query.model.Placeholder;
+import org.eclipse.fordiac.ide.bulkeditor.query.model.QueryPackage;
 import org.eclipse.fordiac.ide.gef.editparts.AbstractDiagramEditPart;
 import org.eclipse.gef.EditPart;
 import org.eclipse.gef.SnapToGrid;
@@ -47,6 +51,12 @@ public class QueryDiagramEditPart extends AbstractDiagramEditPart {
 			if (notification.getNotifier() instanceof final EObject element
 					&& getViewer().getEditPartRegistry().get(getNodeElement(element)) instanceof final EditPart node) {
 				node.refresh();
+			}
+			if (notification.getNotifier() instanceof Placeholder
+					|| notification.getFeature() == QueryPackage.Literals.QUERY__PLACEHOLDER) {
+				// placeholders in an attribute name decide whether the type field is editable
+				getChildren().stream().filter(child -> child.getModel() instanceof Constraint)
+						.forEach(EditPart::refresh);
 			}
 		}
 

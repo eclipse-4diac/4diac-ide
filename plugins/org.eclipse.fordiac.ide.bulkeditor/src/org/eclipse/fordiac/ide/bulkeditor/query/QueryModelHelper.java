@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,10 +9,12 @@
  *
  * Contributors:
  *   Sebastian Hollersbacher - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - add content assist to query nodes
  *******************************************************************************/
 package org.eclipse.fordiac.ide.bulkeditor.query;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -25,6 +27,7 @@ import org.eclipse.fordiac.ide.bulkeditor.query.model.Connection;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.Constraint;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.FieldConstraint;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.Instance;
+import org.eclipse.fordiac.ide.bulkeditor.query.model.NetworkElement;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.Occurrence;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.PinTarget;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.Place;
@@ -35,6 +38,9 @@ import org.eclipse.fordiac.ide.bulkeditor.query.model.QueryPackage;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.Target;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.Type;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.UntypedSubapp;
+import org.eclipse.fordiac.ide.bulkeditor.search.QuerySearchAdapter;
+import org.eclipse.fordiac.ide.model.typelibrary.AttributeTypeEntry;
+import org.eclipse.fordiac.ide.model.typelibrary.TypeLibrary;
 
 /** Rules of the query viewer for the query model defined in query.ecore. */
 public final class QueryModelHelper {
@@ -80,6 +86,37 @@ public final class QueryModelHelper {
 			return field != QueryPackage.Literals.PROPERTY_CONSTRAINT__VALUE;
 		}
 		return true;
+	}
+
+	public static boolean isAttributeNameField(final FieldConstraint field) {
+		return field.eContainmentFeature() == QueryPackage.Literals.PROPERTY_CONSTRAINT__NAME
+				&& (field.eContainer() instanceof AttributeConstraint || findConstraintOwner(field) instanceof Attribute);
+	}
+
+	public static AttributeTypeEntry getExactAttributeDeclaration(final PropertyConstraint constraint,
+			final TypeLibrary typeLibrary, final Map<String, String> placeholders) {
+		final FieldConstraint name = constraint.getName();
+		if (name == null || !isAttributeNameField(name) || !name.isEntire() || name.isRegex() || name.isWholeWord()) {
+			return null;
+		}
+		// the search matches the name with its placeholders resolved
+		final String value = QuerySearchAdapter.substitutePlaceholders(name.getValue(), placeholders);
+		if (value == null || value.isBlank()) {
+			return null;
+		}
+		final var entry = typeLibrary.getAttributeTypeEntry(value);
+		if (entry == null || entry.hasError() || (name.isCaseSensitive() && !entry.getFullTypeName().equals(value))) {
+			return null;
+		}
+		return entry;
+	}
+
+	public static NetworkElement getConstrainedNetworkElement(final FieldConstraint field) {
+		if (!(field.eContainer() instanceof AttributeConstraint)
+				&& findConstraintOwner(field) instanceof final NetworkElement element) {
+			return element;
+		}
+		return null;
 	}
 
 	private static boolean isChildTypeAllowed(final EObject parent, final EClass childType) {
