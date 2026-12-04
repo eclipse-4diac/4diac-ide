@@ -45,7 +45,15 @@ public class BulkEditorHelper {
 	static <T extends EObject> T findEditableResult(final T original) {
 		if (EcoreUtil.getRootContainer(original) instanceof final LibraryElement originalLibraryElement) {
 			final IEditorInput editorInput = getEditorInput(originalLibraryElement);
-			final LibraryElement editorLibraryElement = LibraryElementProvider.INSTANCE.getLibraryElement(editorInput);
+			final LibraryElement editorLibraryElement = editorInput != null
+					? LibraryElementProvider.INSTANCE.getLibraryElement(editorInput)
+					: null;
+			if (editorLibraryElement == null) {
+				return null;
+			}
+			if (editorLibraryElement == originalLibraryElement) {
+				return original;
+			}
 			if (isFunctionDeclaration(original)) {
 				// The open ST editor may have changed the order of the declarations.
 				return (T) findFunctionDeclaration(editorLibraryElement, (VarDeclaration) original);

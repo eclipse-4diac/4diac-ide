@@ -19,6 +19,7 @@ import org.eclipse.fordiac.ide.bulkeditor.nattable.BulkEditorNatTable;
 import org.eclipse.fordiac.ide.model.commands.ScopedCommand;
 import org.eclipse.fordiac.ide.model.commands.create.CreateAttributeCommand;
 import org.eclipse.fordiac.ide.model.data.DataType;
+import org.eclipse.fordiac.ide.model.helpers.PackageNameHelper;
 import org.eclipse.fordiac.ide.model.libraryElement.Attribute;
 import org.eclipse.fordiac.ide.model.libraryElement.AttributeDeclaration;
 import org.eclipse.fordiac.ide.model.libraryElement.ConfigurableObject;
@@ -38,8 +39,9 @@ public class CreateAttributeBulkEditorCommand extends CreationCommand implements
 			this.createCommand = CreateAttributeCommand.forValues(configurableObject, name, comment, dataType, null,
 					value, -1);
 		} else {
-			this.createCommand = CreateAttributeCommand.forValues(configurableObject, attributeDecl.getFullTypeName(),
-					comment, attributeDecl.getType(), attributeDecl, value, -1);
+			this.createCommand = CreateAttributeCommand.forValues(configurableObject,
+					PackageNameHelper.getFullTypeName(attributeDecl), comment, attributeDecl.getType(), attributeDecl,
+					value, -1);
 		}
 	}
 
