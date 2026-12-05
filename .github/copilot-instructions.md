@@ -31,6 +31,8 @@ When reviewing pull requests, verify the following:
 - All user-facing strings should be externalized using Eclipse message bundles.
 - User-facing strings must not be marked using `//$NON-NLS-n$`.
 - When exporting packages for internal usage, such as in tests, use friend exports instead of unrestricted exports.
+- Check bundle versions against the last released version of the same bundle, not just the PR's base branch. Compatible API additions made during a release cycle do not require another minor bump if that bundle has already received the required bump since its last release. Do not request one bump per PR.
+- Assess each bundle separately. Still flag changes that require a higher version under the project's versioning rules.
 
 ## Dependency & Security Policies
 
