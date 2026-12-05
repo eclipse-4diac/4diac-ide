@@ -244,8 +244,8 @@ public class STAlgorithmInitialValueBuilderParticipant implements IXtextBuilderP
 		final List<Issue> issues = new ArrayList<>();
 		final LibraryElement featureType = STCoreUtil.getFeatureType(varDeclaration);
 		try {
-			new TypedValueConverter((DataType) featureType, true).toValue(value);
-		} catch (final Exception e) {
+			new TypedValueConverter((DataType) featureType, true).validate(value);
+		} catch (final Exception _) {
 			validate(varDeclaration.getValue(), delta, typeUsageCollector, variableUsageValidator, issues, context);
 			issues.replaceAll(issue -> ValidationUtil.convertToModelIssue(issue, varDeclaration.getValue()));
 		}
@@ -290,8 +290,8 @@ public class STAlgorithmInitialValueBuilderParticipant implements IXtextBuilderP
 
 		final List<Issue> issues = new ArrayList<>();
 		try {
-			new TypedValueConverter(featureType, attribute.getAttributeDeclaration() != null).toValue(value);
-		} catch (final Exception e) {
+			new TypedValueConverter(featureType, attribute.getAttributeDeclaration() != null).validate(value);
+		} catch (final Exception _) {
 			validate(attribute, delta, typeUsageCollector, variableUsageValidator, issues, context);
 			issues.replaceAll(issue -> ValidationUtil.convertToModelIssue(issue, attribute,
 					LibraryElementPackage.Literals.ATTRIBUTE__VALUE));

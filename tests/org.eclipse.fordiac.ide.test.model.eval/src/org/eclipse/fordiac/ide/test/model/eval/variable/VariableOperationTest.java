@@ -516,6 +516,46 @@ class VariableOperationTest extends AbstractEvaluatorTest {
 		assertEquals("21", getInitialValue(instanceVarDeclaration3));
 	}
 
+	@Test
+	void testIsSimpleInitialValue() {
+		assertTrue(VariableOperations.isSimpleInitialValue(newVarDeclaration("empty", ElementaryTypes.DINT, false)));
+		assertTrue(VariableOperations
+				.isSimpleInitialValue(newVarDeclaration("derived", directlyDerivedType1, false, "17")));
+		assertFalse(VariableOperations
+				.isSimpleInitialValue(newVarDeclaration("derived", directlyDerivedType1, false, "17+4")));
+		assertTrue(VariableOperations.isSimpleInitialValue(newVarDeclaration("enum", enumType, false, "red")));
+		assertTrue(VariableOperations
+				.isSimpleInitialValue(newVarDeclaration("struct", structType, false, "(a:=17,b:=4)")));
+		assertFalse(VariableOperations
+				.isSimpleInitialValue(newVarDeclaration("struct", structType, false, "(a:=17+4,b:=4)")));
+	}
+
+	@Test
+	void testIsSimpleInitialValueArray() {
+		final VarDeclaration arrayVariable = newVarDeclaration("array", ElementaryTypes.STRING, false, "['abc','def']");
+		ArraySizeHelper.setArraySize(arrayVariable, "2");
+		assertTrue(VariableOperations.isSimpleInitialValue(arrayVariable));
+		ArraySizeHelper.setArraySize(arrayVariable, "0..2");
+		assertTrue(VariableOperations.isSimpleInitialValue(arrayVariable));
+		arrayVariable.getValue().setValue("[2('abc')]");
+		assertTrue(VariableOperations.isSimpleInitialValue(arrayVariable));
+		arrayVariable.getValue().setValue("['abc',variable]");
+		assertFalse(VariableOperations.isSimpleInitialValue(arrayVariable));
+		arrayVariable.getValue().setValue("['abc'");
+		assertFalse(VariableOperations.isSimpleInitialValue(arrayVariable));
+	}
+
+	@Test
+	void testIsSimpleAttributeValue() {
+		assertTrue(VariableOperations.isSimpleAttributeValue(attribute1));
+		assertTrue(VariableOperations.isSimpleAttributeValue(attribute2));
+		assertTrue(VariableOperations.isSimpleAttributeValue(attribute4));
+		attribute2.setValue("(a:=17+4,b:=4)");
+		assertFalse(VariableOperations.isSimpleAttributeValue(attribute2));
+		attribute4.setValue("17+4");
+		assertFalse(VariableOperations.isSimpleAttributeValue(attribute4));
+	}
+
 	private static void assertVariableEquals(final String expectedName, final Value expectedValue,
 			final Variable<?> variable) {
 		assertEquals(expectedName, variable.getName(), "name differs");
