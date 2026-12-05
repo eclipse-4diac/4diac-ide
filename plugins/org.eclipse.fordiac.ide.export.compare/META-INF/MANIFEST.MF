@@ -5,7 +5,7 @@ Require-Bundle: org.eclipse.ui,
  org.eclipse.compare
 Bundle-Vendor: Eclipse 4diac
 Bundle-ActivationPolicy: lazy
-Bundle-Version: 3.1.300.qualifier
+Bundle-Version: 3.1.400.qualifier
 Bundle-Name: Compare exported FBs
 Bundle-Localization: plugin
 Bundle-ManifestVersion: 2

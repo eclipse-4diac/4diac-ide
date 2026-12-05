@@ -3,7 +3,7 @@ Automatic-Module-Name: org.eclipse.fordiac.ide.structuredtextcore.tests
 Bundle-ManifestVersion: 2
 Bundle-Name: org.eclipse.fordiac.ide.structuredtextcore.tests
 Bundle-Vendor: Eclipse 4diac
-Bundle-Version: 3.4.0.qualifier
+Bundle-Version: 3.4.100.qualifier
 Bundle-SymbolicName: org.eclipse.fordiac.ide.structuredtextcore.tests; singleton:=true
 Bundle-ActivationPolicy: lazy
 Import-Package: org.junit.jupiter.api;version="[6.0.0,7.0.0)",
