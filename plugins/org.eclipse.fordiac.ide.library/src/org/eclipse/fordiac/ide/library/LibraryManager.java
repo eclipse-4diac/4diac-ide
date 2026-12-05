@@ -14,25 +14,21 @@
  *   Kaavya Manimathavan - remove stale library cache entries on polling file watchers
  *   Michael Oberlehner - look up the library sources once per dependency resolution
  *   Tim Grocki - import the newest version of a standard library
+ *   Andrii Kozhushko - move the library archive handling into LibraryArchiveInstaller
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library;
 
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.DirectoryStream.Filter;
 import java.nio.file.FileSystems;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -47,8 +43,6 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IFolder;
@@ -105,6 +99,8 @@ public enum LibraryManager {
 	private final Path workspacePath = ResourcesPlugin.getWorkspace().getRoot().getRawLocation().toPath();
 	private final Path libraryPath = workspacePath.resolve(EXTRACTED_LIB_DIRECTORY);
 	private final Path archivePath = workspacePath.resolve(PACKAGE_DOWNLOAD_DIRECTORY);
+	private final LibraryArchiveInstaller archiveInstaller = new LibraryArchiveInstaller(libraryPath,
+			(source, target) -> Files.move(source, target));
 
 	private final java.net.URI standardLibraryUri = java.net.URI.create("ECLIPSE_HOME/" + TypeLibraryTags.TYPE_LIBRARY); //$NON-NLS-1$
 	private final Path standardLibraryPath = getStandardLibPath();
@@ -263,21 +259,55 @@ public enum LibraryManager {
 	 */
 	private static void addLibrary(final Map<String, List<LibraryRecord>> map, final Path path,
 			final java.net.URI baseUri) throws IOException {
-		try (var folderStream = Files.newDirectoryStream(path, MANIFEST)) {
+		final Manifest manifest = readLibraryManifest(path);
+		if (manifest != null) {
+			final LibraryRecord record = newRecord(manifest, path, baseUri);
+			map.computeIfAbsent(record.symbolicName(), _ -> new ArrayList<>()).add(record);
+		}
+	}
+
+	private static LibraryRecord newRecord(final Manifest manifest, final Path path, final java.net.URI baseUri) {
+		return new LibraryRecord(manifest.getProduct().getSymbolicName(), manifest.getProduct().getName(),
+				manifest.getProduct().getVersionInfo().getVersion(), manifest.getProduct().getComment(), path,
+				URIUtil.append(baseUri, path.getFileName().toString()));
+	}
+
+	/**
+	 * Read the manifest of a library folder. The library map and the extraction of
+	 * an archive use this rule.
+	 *
+	 * @param folder the library folder
+	 * @return the manifest, or {@code null} if the folder has no manifest or it
+	 *         does not describe a library with a symbolic name
+	 * @throws IOException if the folder cannot be read
+	 */
+	static Manifest readLibraryManifest(final Path folder) throws IOException {
+		try (var folderStream = Files.newDirectoryStream(folder, MANIFEST)) {
 			final Iterator<Path> it = folderStream.iterator();
 			if (it.hasNext()) {
 				final Manifest manifest = ManifestHelper.getManifest(it.next());
 				if (manifest != null && ManifestHelper.isLibrary(manifest) && manifest.getProduct() != null
 						&& manifest.getProduct().getSymbolicName() != null) {
-					map.computeIfAbsent(manifest.getProduct().getSymbolicName(), _ -> new ArrayList<>())
-							.add(new LibraryRecord(manifest.getProduct().getSymbolicName(),
-									manifest.getProduct().getName(),
-									manifest.getProduct().getVersionInfo().getVersion(),
-									manifest.getProduct().getComment(), path,
-									URIUtil.append(baseUri, path.getFileName().toString())));
+					return manifest;
 				}
 			}
 		}
+		return null;
+	}
+
+	/**
+	 * Read the manifest of a library folder that can be imported into a project:
+	 * the folder has a {@link #LIB_TYPELIB_FOLDER_NAME} folder and a
+	 * {@link #MANIFEST}. The import and the extraction of an archive use this rule.
+	 *
+	 * @param folder the library folder
+	 * @return the manifest, or {@code null} if the folder cannot be imported
+	 */
+	static Manifest readImportableManifest(final Path folder) {
+		if (!Files.isDirectory(folder) || Files.notExists(folder.resolve(LIB_TYPELIB_FOLDER_NAME))) {
+			return null;
+		}
+		return ManifestHelper.getFolderManifest(folder);
 	}
 
 	/**
@@ -288,8 +318,7 @@ public enum LibraryManager {
 	 */
 	private void refreshLibrary(final Path path) throws IOException {
 		synchronized (libraries) {
-			libraries.values().forEach(records -> records.removeIf(record -> record.path().equals(path)));
-			libraries.values().removeIf(List::isEmpty);
+			removeLibrary(path);
 			if (Files.isDirectory(path)) {
 				addLibrary(libraries, path, workspaceLibraryURI);
 			}
@@ -297,7 +326,22 @@ public enum LibraryManager {
 	}
 
 	/**
+	 * Remove the cached library at the given path. The caller holds the lock of the
+	 * library map.
+	 */
+	private void removeLibrary(final Path path) {
+		libraries.values().forEach(records -> records.removeIf(record -> record.path().equals(path)));
+		libraries.values().removeIf(List::isEmpty);
+	}
+
+	/**
 	 * Extract library archive into the {@link #EXTRACTED_LIB_DIRECTORY} folder
+	 *
+	 * <p>
+	 * The archive has to contain one library folder with a
+	 * {@link #LIB_TYPELIB_FOLDER_NAME} folder and a valid {@link #MANIFEST}. An
+	 * installed library in the same folder is only replaced by a complete library,
+	 * it stays as it was if the extraction or the replacement of the folder fails.
 	 *
 	 * <p>
 	 * See {@link #importLibrary} for automatic import into the given
@@ -325,50 +369,28 @@ public enum LibraryManager {
 		}
 
 		ILog.get().info("Extracting library at " + archive); //$NON-NLS-1$
-		final byte[] buffer = new byte[1024];
-		String folderName;
-		Path extractedFolder = null;
-		try (InputStream inputStream = Files.newInputStream(archive);
-				ZipInputStream zipInputStream = new ZipInputStream(inputStream)) {
-			ZipEntry entry = zipInputStream.getNextEntry();
-			folderName = ""; //$NON-NLS-1$
-			if (entry != null) {
-				folderName = entry.getName();
-				extractedFolder = newPath(libraryPath, entry);
-				deleteLibFolder(extractedFolder);
+		final String folderName;
+		// the archive is extracted and checked without holding the lock
+		try (LibraryArchiveInstaller.StagedLibrary staged = archiveInstaller.extract(archive)) {
+			folderName = staged.folderName();
+			final Path installedFolder = libraryPath.resolve(folderName);
+			// The record is made from the checked manifest before the swap, so the update
+			// of the map
+			// after the swap reads no file and cannot fail. File system notifications may
+			// arrive after
+			// the dependency is resolved.
+			final LibraryRecord record = newRecord(staged.manifest(), installedFolder, workspaceLibraryURI);
+			final Path backup;
+			synchronized (libraries) {
+				backup = archiveInstaller.replaceFolder(staged.folder(), installedFolder);
+				removeLibrary(installedFolder);
+				libraries.computeIfAbsent(record.symbolicName(), _ -> new ArrayList<>()).add(record);
 			}
-			while (entry != null) {
-				final Path newFile = newPath(libraryPath, entry);
-				if (entry.isDirectory()) {
-					if (!Files.isDirectory(newFile)) {
-						Files.createDirectories(newFile);
-					}
-				} else {
-					final Path parent = newFile.getParent();
-					if (!Files.isDirectory(parent)) {
-						Files.createDirectories(parent);
-					}
-					try (OutputStream fileOutputStream = Files.newOutputStream(newFile)) {
-						int len;
-						while ((len = zipInputStream.read(buffer)) > 0) {
-							fileOutputStream.write(buffer, 0, len);
-						}
-					}
-					LibraryPermission.setPathReadOnly(newFile);
-				}
-				entry = zipInputStream.getNextEntry();
+			if (backup != null) { // deleted without holding the lock
+				LibraryArchiveInstaller.deleteQuietly(backup);
 			}
 		}
 		checkLibChanges(SubMonitor.convert(null));
-		if (extractedFolder != null) {
-			// File system notifications may arrive after the dependency is resolved.
-			refreshLibrary(extractedFolder);
-		}
-
-		// strip potential trailing slash
-		if (folderName.endsWith("/")) { //$NON-NLS-1$
-			folderName = folderName.substring(0, folderName.length() - 1);
-		}
 
 		final java.net.URI importURI = URIUtil.append(workspaceLibraryURI, folderName);
 
@@ -377,47 +399,6 @@ public enum LibraryManager {
 			importLibrary(project, importURI, true, resolve);
 		}
 		return importURI;
-	}
-
-	private static void deleteLibFolder(final Path folder) throws IOException {
-		if (Files.exists(folder)) {
-			Files.walkFileTree(folder, new SimpleFileVisitor<Path>() {
-				@Override
-				public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs) throws IOException {
-					LibraryPermission.setPathEditable(file);
-					Files.delete(file);
-					return FileVisitResult.CONTINUE;
-				}
-
-				@Override
-				public FileVisitResult postVisitDirectory(final Path dir, final IOException exc) throws IOException {
-					LibraryPermission.setPathEditable(dir);
-					Files.delete(dir);
-					return FileVisitResult.CONTINUE;
-				}
-
-			});
-		}
-	}
-
-	/**
-	 * Create new {@link Path} for {@link ZipEntry} and ensure it stays in
-	 * {@code destinationDir}
-	 *
-	 * @param destinationDir base directory to put the entry into
-	 * @param zipEntry       zip entry to base the path on
-	 * @return appropriate path
-	 * @throws IOException if an I/O error occurs
-	 */
-	private static Path newPath(final Path destinationDir, final ZipEntry zipEntry) throws IOException {
-		final Path normalizedDestinationDir = destinationDir.toAbsolutePath().normalize();
-		final String entryName = zipEntry.getName().replace('\\', '/');
-		final Path destPath = normalizedDestinationDir.resolve(entryName).normalize();
-
-		if (!destPath.startsWith(normalizedDestinationDir)) {
-			throw new IOException("Entry is outside of the target dir: " + zipEntry.getName()); //$NON-NLS-1$
-		}
-		return destPath;
 	}
 
 	/**
@@ -441,11 +422,7 @@ public enum LibraryManager {
 		checkLibChanges(SubMonitor.convert(null));
 		final IPathVariableManager varMan = project.getPathVariableManager();
 		final java.net.URI resolvedUri = varMan.resolveURI(uri);
-		final Path path = Paths.get(resolvedUri);
-		if (!Files.isDirectory(path) || Files.notExists(path.resolve(LIB_TYPELIB_FOLDER_NAME))) {
-			return false;
-		}
-		final Manifest libManifest = ManifestHelper.getFolderManifest(path);
+		final Manifest libManifest = readImportableManifest(Paths.get(resolvedUri));
 		if (libManifest == null) {
 			return false;
 		}
