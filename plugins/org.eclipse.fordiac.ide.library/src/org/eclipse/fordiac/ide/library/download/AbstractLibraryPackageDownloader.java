@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Osoft e.U.
+ * Copyright (c) 2026 Osoft e.U., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Michael Oberlehner - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - make the metadata size limit available
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.download;
 
@@ -693,7 +694,14 @@ public abstract class AbstractLibraryPackageDownloader implements ILibraryPackag
 		return HTTPS.equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
 	}
 
-	private static long maxMetadataBytes() {
+	/**
+	 * The maximum size of a JSON response or a manifest in bytes, see
+	 * {@link #MAX_METADATA_BYTES_PROPERTY}.
+	 *
+	 * @return the configured limit, or the default if the property is not a
+	 *         positive number
+	 */
+	public static long maxMetadataBytes() {
 		return limit(MAX_METADATA_BYTES_PROPERTY, DEFAULT_MAX_METADATA_BYTES);
 	}
 
