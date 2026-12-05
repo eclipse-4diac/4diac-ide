@@ -63,6 +63,7 @@ import org.eclipse.fordiac.ide.model.typelibrary.TypeLibrary;
 public class DeploymentDebugDevice extends DeploymentDebugElement implements IDeploymentDebugTarget {
 
 	private final Device device;
+	private final String profile;
 	private final boolean allowTerminate;
 	private final Duration pollingInterval;
 	private final List<DeploymentLaunchWatchpoint> launchWatches;
@@ -78,6 +79,7 @@ public class DeploymentDebugDevice extends DeploymentDebugElement implements IDe
 			final List<DeploymentLaunchWatchpoint> launchWatches, final String profile) {
 		super(debugTarget);
 		this.device = Objects.requireNonNull(device);
+		this.profile = profile != null ? profile : device.getProfile();
 		this.allowTerminate = allowTerminate;
 		this.pollingInterval = pollingInterval;
 		this.launchWatches = launchWatches;
@@ -393,6 +395,10 @@ public class DeploymentDebugDevice extends DeploymentDebugElement implements IDe
 
 	public Device getDevice() {
 		return device;
+	}
+
+	public String getProfile() {
+		return profile;
 	}
 
 	@Override

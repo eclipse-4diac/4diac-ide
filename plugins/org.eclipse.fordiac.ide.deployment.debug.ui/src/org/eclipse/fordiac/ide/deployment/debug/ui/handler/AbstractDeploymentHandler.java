@@ -175,16 +175,22 @@ public abstract class AbstractDeploymentHandler<T extends INamedElement> extends
 	}
 
 	protected static Optional<DeploymentDebugDevice> findActiveDevice(final Device device) {
+		return findActiveDevices(device).findAny();
+	}
+
+	protected static Stream<DeploymentDebugDevice> findActiveDevices(final Device device) {
 		return getResource(device.getAutomationSystem()).map(DeploymentLaunchConfigurationDelegate::getActiveLaunches)
-				.stream().flatMap(List::stream).map(launch -> findActiveDevice(launch, device))
-				.flatMap(Optional::stream).findAny();
+				.stream().flatMap(List::stream).flatMap(launch -> findActiveDevices(launch, device));
 	}
 
 	protected static Optional<DeploymentDebugDevice> findActiveDevice(final ILaunch launch, final Device device) {
+		return findActiveDevices(launch, device).findAny();
+	}
+
+	private static Stream<DeploymentDebugDevice> findActiveDevices(final ILaunch launch, final Device device) {
 		return Stream.of(launch.getDebugTargets()).filter(DeploymentDebugDevice.class::isInstance)
 				.map(DeploymentDebugDevice.class::cast)
-				.filter(activeDevice -> activeDevice.getName().equals(device.getName()) && activeDevice.isAlive())
-				.findAny();
+				.filter(activeDevice -> activeDevice.getName().equals(device.getName()) && activeDevice.isAlive());
 	}
 
 	protected static Optional<IResource> getResource(final AutomationSystem system) {
