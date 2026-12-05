@@ -8,6 +8,7 @@ Automatic-Module-Name: org.eclipse.fordiac.ide.test.ui
 Bundle-RequiredExecutionEnvironment: JavaSE-25
 Import-Package: org.eclipse.core.runtime,
  org.eclipse.draw2d.geometry,
+ org.eclipse.fordiac.ide.bulkeditor.search,
  org.eclipse.fordiac.ide.model.eval.variable,
  org.eclipse.ui.internal.views.properties.tabbed.view,
  org.eclipse.ui.views.properties.tabbed,
