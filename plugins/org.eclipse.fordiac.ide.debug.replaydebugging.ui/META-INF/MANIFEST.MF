@@ -27,3 +27,4 @@ Import-Package: org.eclipse.core.expressions,
  org.eclipse.ui.commands,
  org.eclipse.ui.contexts,
  org.eclipse.ui.handlers
+Export-Package: org.eclipse.fordiac.ide.debug.replaydebugging.ui.command;x-friends:="org.eclipse.fordiac.ide.test.ui"
