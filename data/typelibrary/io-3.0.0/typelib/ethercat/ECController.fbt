@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<FBType Name="ECController" Comment="EtherCAT master configuration function block">
+<FBType Name="ECController" Comment="EtherCAT controller configuration function block">
 	<Identification Standard="61499-2" Description="Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.&#10; &#10;This program and the accompanying materials are made&#10;available under the terms of the Eclipse Public License 2.0&#10;which is available at https://www.eclipse.org/legal/epl-2.0/&#10;&#10;SPDX-License-Identifier: EPL-2.0">
 	</Identification>
+	<VersionInfo Organization="MSR Software GmbH" Version="1.3" Author="Tim Grocki" Date="2026-12-09" Remarks="added BUSSTATE and BUSSTATUS outputs">
+	</VersionInfo>
 	<VersionInfo Organization="MSR Software GmbH" Version="1.2" Author="Tim Grocki" Date="2026-11-28" Remarks="INIT/INITO Type EInit; INIT With QI first; REQ With QI, Enable">
 	</VersionInfo>
 	<VersionInfo Organization="Cybernetic Solutions GbR" Version="1.1" Author="Tim Grocki" Date="2026-10-29" Remarks="renamed ControllerIndex to ControllerId to match 4diac FORTE">
@@ -12,7 +14,7 @@
 	</CompilerInfo>
 	<InterfaceList>
 		<EventInputs>
-			<Event Name="INIT" Type="EInit" Comment="Initialize the EtherCAT master">
+			<Event Name="INIT" Type="EInit" Comment="Initialize the EtherCAT controller">
 				<With Var="QI"/>
 				<With Var="ControllerId"/>
 				<With Var="UpdateInterval"/>
@@ -26,14 +28,20 @@
 			<Event Name="INITO" Type="EInit" Comment="Initialization confirm">
 				<With Var="QO"/>
 				<With Var="STATUS"/>
+				<With Var="BUSSTATE"/>
+				<With Var="BUSSTATUS"/>
 			</Event>
 			<Event Name="CNF" Type="Event" Comment="Confirmation of the requested enable/disable">
 				<With Var="QO"/>
 				<With Var="STATUS"/>
+				<With Var="BUSSTATE"/>
+				<With Var="BUSSTATUS"/>
 			</Event>
-			<Event Name="IND" Type="Event" Comment="Indication of a master or bus state change">
+			<Event Name="IND" Type="Event" Comment="Indication of a bus state change">
 				<With Var="QO"/>
 				<With Var="STATUS"/>
+				<With Var="BUSSTATE"/>
+				<With Var="BUSSTATUS"/>
 			</Event>
 		</EventOutputs>
 		<InputVars>
@@ -44,7 +52,9 @@
 		</InputVars>
 		<OutputVars>
 			<VarDeclaration Name="QO" Type="BOOL" Comment="Event output qualifier"/>
-			<VarDeclaration Name="STATUS" Type="WSTRING" Comment="Master status"/>
+			<VarDeclaration Name="STATUS" Type="WSTRING" Comment="Status of the controller function block"/>
+			<VarDeclaration Name="BUSSTATE" Type="UINT" InitialValue="7" Comment="Bus state: 0 OK, 1 link lost, 2 no device responds, 3 device not in OP, 4 working counter incomplete, 5 not all configured devices respond, 6 bus setup failed, 7 bus cycle disabled, 8 bus starting"/>
+			<VarDeclaration Name="BUSSTATUS" Type="STRING" InitialValue="'Bus cycle disabled.'" Comment="Bus status text: OK, Error &lt;BUSSTATE&gt;: &lt;text&gt; for codes 1 to 6, or the text alone for 7 and 8"/>
 		</OutputVars>
 		<Plugs>
 			<AdapterDeclaration Name="BusAdapterOut" Type="eclipse4diac::io::ethercat::ECBusAdapter" Comment="Downstream EtherCAT bus adapter"/>
