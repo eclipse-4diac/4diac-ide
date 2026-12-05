@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Sebastian Hollersbacher - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - add content assist to query nodes
  *******************************************************************************/
 package org.eclipse.fordiac.ide.bulkeditor.query.figures;
 
@@ -21,6 +22,7 @@ import org.eclipse.draw2d.GridLayout;
 import org.eclipse.draw2d.Label;
 import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.fordiac.ide.bulkeditor.Messages;
+import org.eclipse.fordiac.ide.bulkeditor.QueryUIPreferenceConstants;
 import org.eclipse.fordiac.ide.bulkeditor.query.figures.QueryNodeFigure.EditableValue;
 import org.eclipse.fordiac.ide.bulkeditor.query.figures.QueryNodeFigure.FeatureChangeHandler;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.FieldConstraint;
@@ -76,7 +78,11 @@ public class FieldConstraintFigure extends Figure {
 	}
 
 	/** Updates the figure to the current state of its field constraint. */
-	public void refresh() {
+	public void refresh(final boolean editable) {
+		setEnabled(editable);
+		valueLabel.setEnabled(editable);
+		valueLabel.setBackgroundColor(editable ? QueryUIPreferenceConstants.getDefaultQueryBackground()
+				: QueryUIPreferenceConstants.getToggleButtonDisabledBackground());
 		valueLabel.setText(fieldConstraint.getValue());
 		caseSensitive.setSelected(fieldConstraint.isCaseSensitive());
 		wholeWord.setSelected(fieldConstraint.isWholeWord());
@@ -97,9 +103,10 @@ public class FieldConstraintFigure extends Figure {
 	}
 
 	private void updateEnablement() {
-		wholeWord.setEnabled(!exactMatch.isSelected() && !regularExpression.isSelected());
-		exactMatch.setEnabled(!wholeWord.isSelected());
-		regularExpression.setEnabled(!wholeWord.isSelected());
+		caseSensitive.setEnabled(isEnabled());
+		wholeWord.setEnabled(isEnabled() && !exactMatch.isSelected() && !regularExpression.isSelected());
+		exactMatch.setEnabled(isEnabled() && !wholeWord.isSelected());
+		regularExpression.setEnabled(isEnabled() && !wholeWord.isSelected());
 	}
 
 	private static ImageDescriptor getTextEditorImage(final String path) {

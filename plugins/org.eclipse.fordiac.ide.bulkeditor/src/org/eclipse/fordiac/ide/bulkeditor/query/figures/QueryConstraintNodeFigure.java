@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,11 +9,13 @@
  *
  * Contributors:
  *   Sebastian Hollersbacher - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - add content assist to query nodes
  *******************************************************************************/
 package org.eclipse.fordiac.ide.bulkeditor.query.figures;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 import org.eclipse.draw2d.Figure;
 import org.eclipse.fordiac.ide.bulkeditor.QueryUIPreferenceConstants;
@@ -29,9 +31,11 @@ public class QueryConstraintNodeFigure extends QueryNodeFigure {
 
 	private final Figure body = createBody();
 	private final List<FieldConstraintFigure> fieldConstraintFigures = new ArrayList<>();
+	private final Predicate<FieldConstraint> isFieldEditable;
 
-	public QueryConstraintNodeFigure(final Constraint constraint) {
+	public QueryConstraintNodeFigure(final Constraint constraint, final Predicate<FieldConstraint> isFieldEditable) {
 		super(constraint);
+		this.isFieldEditable = isFieldEditable;
 		add(body);
 	}
 
@@ -47,7 +51,7 @@ public class QueryConstraintNodeFigure extends QueryNodeFigure {
 		if (!fieldConstraints.equals(getShownFieldConstraints())) {
 			createFieldConstraintFigures(fieldConstraints);
 		}
-		fieldConstraintFigures.forEach(FieldConstraintFigure::refresh);
+		fieldConstraintFigures.forEach(figure -> figure.refresh(isFieldEditable.test(figure.getFieldConstraint())));
 	}
 
 	@Override
@@ -57,7 +61,8 @@ public class QueryConstraintNodeFigure extends QueryNodeFigure {
 
 	@Override
 	protected List<EditableValue> getEditableValues() {
-		return fieldConstraintFigures.stream().map(FieldConstraintFigure::getEditableValue).toList();
+		return fieldConstraintFigures.stream().filter(FieldConstraintFigure::isEnabled)
+				.map(FieldConstraintFigure::getEditableValue).toList();
 	}
 
 	private List<FieldConstraint> getShownFieldConstraints() {
