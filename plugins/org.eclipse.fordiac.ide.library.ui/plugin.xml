@@ -59,6 +59,14 @@
       name="%wizard.unifiedLibraryImport.name">
     <description>%wizard.unifiedLibraryImport.description</description>
   </wizard>
+  <wizard
+      category="org.eclipse.fordiac.ide.library.ui.wizards.importCategory"
+      class="org.eclipse.fordiac.ide.library.ui.wizards.UAOLibraryImportWizard"
+      icon="fordiacimage://ICON_LINKED_LIBRARY"
+      id="org.eclipse.fordiac.ide.library.ui.wizards.UAOLibraryImportWizard"
+      name="%UAOLibraryImportWizard_Title">
+    <description>%UAOLibraryImportWizard_Description</description>
+  </wizard>
    </extension>
    
    <extension
@@ -110,8 +118,11 @@
     		</and>
    		</enabledWhen>
   	</activity>
+	<activityPatternBinding
+      activityId="org.eclipse.fordiac.ide.ui.wizardDisabling"
+      pattern=".*/org.eclipse.fordiac.ide.library.ui.wizards.UAOLibraryImportWizard"/>
    </extension>
-   
+
 	<extension point="org.eclipse.ui.commands">
   		<command
       		id="org.eclipse.fordiac.ide.library.ui.openManageLibraryWizard"
@@ -181,4 +192,6 @@
          </enabledWhen>
       </page>
    </extension>
+
+
 </plugin>

@@ -26,6 +26,10 @@ public class Messages extends NLS {
 
 	public static String ImportExtractedFiles;
 
+	public static String UAOLibraryImportWizard_Title;
+	public static String UAOLibraryImportWizard_Description;
+	public static String UAOLibraryImportWizard_ImportFailed;
+
 	public static String LibraryPage_Comment;
 	public static String LibraryPage_Name;
 	public static String LibraryPage_SymbolicName;
