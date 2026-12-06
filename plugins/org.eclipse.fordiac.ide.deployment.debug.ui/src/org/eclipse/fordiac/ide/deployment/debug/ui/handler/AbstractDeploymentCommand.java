@@ -179,13 +179,26 @@ public abstract class AbstractDeploymentCommand extends AbstractHandler {
 	}
 
 	private Optional<DeploymentDebugDevice> findCompatibleActiveDevice() {
+		final String currentProfile = device.getProfile();
+		final String currentMgrID = getCurrentMgrID(device);
+		if (currentProfile == null || currentProfile.isEmpty() || currentMgrID == null || currentMgrID.isEmpty()) {
+			return Optional.empty();
+		}
 		return AbstractDeploymentHandler.findActiveDevices(device)
-				.filter(activeDevice -> isCompatibleActiveDevice(activeDevice, device)).findAny();
+				.filter(activeDevice -> isCompatibleActiveDevice(activeDevice, currentProfile, currentMgrID)).findAny();
 	}
 
-	private static boolean isCompatibleActiveDevice(final DeploymentDebugDevice activeDevice, final Device device) {
-		final String activeProfile = activeDevice.getProfile();
-		return activeProfile != null && !activeProfile.isEmpty() && activeProfile.equals(device.getProfile());
+	private static boolean isCompatibleActiveDevice(final DeploymentDebugDevice activeDevice,
+			final String currentProfile, final String currentMgrID) {
+		return currentProfile.equals(activeDevice.getProfile()) && currentMgrID.equals(activeDevice.getMgrID());
+	}
+
+	private static String getCurrentMgrID(final Device device) {
+		try {
+			return DeploymentHelper.getMgrID(device);
+		} catch (final DeploymentException e) {
+			return null;
+		}
 	}
 
 	private void executeOnMonitoredDevice(final DeploymentDebugDevice activeDevice) {

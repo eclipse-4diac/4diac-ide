@@ -50,6 +50,7 @@ import org.eclipse.fordiac.ide.deployment.exceptions.DeploymentException;
 import org.eclipse.fordiac.ide.deployment.interactors.DeviceManagementInteractorFactory;
 import org.eclipse.fordiac.ide.deployment.interactors.IDeviceManagementExecutorService;
 import org.eclipse.fordiac.ide.deployment.interactors.SharedWatchDeviceManagementInteractor;
+import org.eclipse.fordiac.ide.deployment.util.DeploymentHelper;
 import org.eclipse.fordiac.ide.model.eval.EvaluatorCache;
 import org.eclipse.fordiac.ide.model.eval.EvaluatorException;
 import org.eclipse.fordiac.ide.model.eval.variable.Variable;
@@ -64,6 +65,7 @@ public class DeploymentDebugDevice extends DeploymentDebugElement implements IDe
 
 	private final Device device;
 	private final String profile;
+	private volatile String mgrID;
 	private final boolean allowTerminate;
 	private final Duration pollingInterval;
 	private final List<DeploymentLaunchWatchpoint> launchWatches;
@@ -80,6 +82,7 @@ public class DeploymentDebugDevice extends DeploymentDebugElement implements IDe
 		super(debugTarget);
 		this.device = Objects.requireNonNull(device);
 		this.profile = profile != null ? profile : device.getProfile();
+		this.mgrID = DeploymentHelper.getMgrIDSafe(device);
 		this.allowTerminate = allowTerminate;
 		this.pollingInterval = pollingInterval;
 		this.launchWatches = launchWatches;
@@ -146,6 +149,7 @@ public class DeploymentDebugDevice extends DeploymentDebugElement implements IDe
 
 	public void connect() throws DebugException {
 		try {
+			mgrID = DeploymentHelper.getMgrID(device);
 			deviceManagementExecutor.connect();
 			deviceManagementExecutor.queryResourcesPeriodically(this::updateResources, this::handleDeviceError,
 					pollingInterval.toMillis(), TimeUnit.MILLISECONDS);
@@ -400,6 +404,10 @@ public class DeploymentDebugDevice extends DeploymentDebugElement implements IDe
 
 	public String getProfile() {
 		return profile;
+	}
+
+	public String getMgrID() {
+		return mgrID;
 	}
 
 	@Override
