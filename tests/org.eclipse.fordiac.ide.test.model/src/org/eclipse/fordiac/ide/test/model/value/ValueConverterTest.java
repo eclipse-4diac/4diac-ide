@@ -17,6 +17,7 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.model.value;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
@@ -242,12 +243,41 @@ class ValueConverterTest {
 		}
 	}
 
+	@ParameterizedTest
+	@MethodSource("toValueTest")
+	void validateTest(final ValueConverter<?> converter, final Object expected, final String string) {
+		if (expected instanceof final Class<?> expectedClass && Throwable.class.isAssignableFrom(expectedClass)) {
+			assertThrowsExactly(expectedClass.asSubclass(Throwable.class), () -> converter.validate(string));
+			assertThrowsExactly(expectedClass.asSubclass(Throwable.class), () -> {
+				final Scanner scanner = new Scanner(string);
+				converter.validate(scanner);
+				if (scanner.hasNext()) { // ensure we parsed entire input
+					throw new IllegalArgumentException();
+				}
+			});
+		} else {
+			assertDoesNotThrow(() -> converter.validate(string));
+			assertDoesNotThrow(() -> converter.validate(new Scanner(string)));
+		}
+	}
+
+	@Test
+	void validateLargeArray() {
+		final ArrayValueConverter<?> converter = new ArrayValueConverter<>(NumericValueConverter.INSTANCE);
+		converter.validate("[1000000000(1)]");
+		converter.validate(new Scanner("[1000000000(1)]"));
+	}
+
+
 	@Test
 	void repeatProbeLeavesFollowingInputForCaller() {
 		final ArrayValueConverter<?> converter = new ArrayValueConverter<>(NumericValueConverter.INSTANCE);
 		final Scanner parsing = new Scanner("[1,2(3)],tail");
 		assertEquals(List.of(BigInteger.ONE, BigInteger.valueOf(3), BigInteger.valueOf(3)), converter.toValue(parsing));
 		assertEquals(",tail", parsing.findWithinHorizon(",tail", 0));
+		final Scanner validation = new Scanner("[1,2(3)],tail");
+		converter.validate(validation);
+		assertEquals(",tail", validation.findWithinHorizon(",tail", 0));
 	}
 
 	static Stream<Arguments> toStringTest() {

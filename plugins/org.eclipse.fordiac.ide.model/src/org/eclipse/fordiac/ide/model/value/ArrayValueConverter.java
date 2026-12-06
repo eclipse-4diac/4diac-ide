@@ -99,6 +99,64 @@ public class ArrayValueConverter<T> implements ValueConverter<List<T>> {
 	}
 
 	@Override
+	public void validate(final String string) throws IllegalArgumentException {
+		final Scanner scanner = new Scanner(string);
+		validate(scanner);
+		if (scanner.hasNext()) { // ensure we parsed entire input
+			throw new IllegalArgumentException(Messages.ArrayValueConverter_InvalidArrayLiteral);
+		}
+	}
+
+	@Override
+	public void validate(final Scanner scanner) throws IllegalArgumentException {
+		if (scanner.findWithinHorizon(ARRAY_BEGIN_PATTERN, 0) == null) {
+			throw new IllegalArgumentException(Messages.VALIDATOR_ARRAY_MISSES_BRACKETS);
+		}
+		int index = 0;
+		do {
+			if (ValueConverter.skipOptional(scanner, ARRAY_REPEAT_BEGIN_PATTERN)) {
+				index += validateRepeatSyntax(scanner, index);
+			} else {
+				validateValue(scanner, index);
+				index++;
+			}
+		} while (ValueConverter.skipOptional(scanner, ARRAY_SEPARATOR_PATTERN));
+		if (scanner.findWithinHorizon(ARRAY_END_PATTERN, 0) == null) {
+			throw new IllegalArgumentException(Messages.VALIDATOR_ARRAY_MISSES_BRACKETS);
+		}
+	}
+
+	private int validateRepeatSyntax(final Scanner scanner, final int index)
+			throws NumberFormatException, IllegalArgumentException {
+		final int count = Integer.parseInt(scanner.match().group(1));
+		if (count == 0) {
+			throw new IllegalArgumentException(Messages.ArrayValueConverter_InvalidRepeatSyntax);
+		}
+		int repeatIndex = 0;
+		do {
+			if (ValueConverter.skipOptional(scanner, ARRAY_REPEAT_BEGIN_PATTERN)) {
+				repeatIndex += validateRepeatSyntax(scanner, index + repeatIndex);
+			} else {
+				validateValue(scanner, index + repeatIndex);
+				repeatIndex++;
+			}
+		} while (ValueConverter.skipOptional(scanner, ARRAY_SEPARATOR_PATTERN));
+		if (scanner.findWithinHorizon(ARRAY_REPEAT_END_PATTERN, 0) == null) {
+			throw new IllegalArgumentException(Messages.ArrayValueConverter_InvalidRepeatSyntax);
+		}
+		return repeatIndex * count;
+	}
+
+	private void validateValue(final Scanner scanner, final int index) {
+		try {
+			elementValueConverter.validate(scanner);
+		} catch (final IllegalArgumentException e) {
+			throw new IllegalArgumentException(
+					MessageFormat.format(Messages.ArrayValueConverter_IllegalElementValue, Integer.valueOf(index)), e);
+		}
+	}
+
+	@Override
 	public String toString() {
 		return String.format("%s [%s]", getClass().getSimpleName(), elementValueConverter); //$NON-NLS-1$
 	}
