@@ -231,8 +231,8 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 		return switch (type) {
 		case final AnyNumType _,final AnyBitType _ when !isNumericValueValid(type, value, strict) ->
 			throw new IllegalArgumentException(MessageFormat.format(Messages.VALIDATOR_INVALID_NUMBER_LITERAL, string));
-		case final AnyCharType _ when !isCharValueValid(value) ->
-			throw new IllegalArgumentException(MessageFormat.format(Messages.TypedValueConverter_InvalidCharacterLiteral, string));
+		case final AnyCharType _ when !isCharValueValid(value) -> throw new IllegalArgumentException(
+				MessageFormat.format(Messages.TypedValueConverter_InvalidCharacterLiteral, string));
 		case final DirectlyDerivedType derivedType -> checkValue(derivedType.getBaseType(), string, value, strict);
 		case null, default -> value;
 		};
@@ -248,9 +248,19 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 	private static boolean isNumericValueValid(final DataType type, final Object value, final boolean strict) {
 		return switch (value) {
 		case final Boolean _ -> type instanceof BoolType;
-		case final Double _ -> type instanceof RealType || type instanceof LrealType;
+		case final Double doubleValue -> isDoubleValueValid(type, doubleValue, strict);
 		case final BigDecimal bigDecimal -> isBigDecimalValueValid(type, bigDecimal);
 		case final BigInteger bigInteger -> isBigIntegerValueValid(type, bigInteger, strict);
+		case null, default -> false;
+		};
+	}
+
+	private static boolean isDoubleValueValid(final DataType type, final Double value, final boolean strict) {
+		return switch (type) {
+		case final RealType _ when !strict -> Float.isFinite(value.floatValue()) || value.isInfinite() || value.isNaN();
+		case final LrealType _ when !strict -> true;
+		case final RealType _ -> Float.isFinite(value.floatValue());
+		case final LrealType _ -> Double.isFinite(value.doubleValue());
 		case null, default -> false;
 		};
 	}
