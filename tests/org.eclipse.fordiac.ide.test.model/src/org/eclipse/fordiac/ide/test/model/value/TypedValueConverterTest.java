@@ -74,7 +74,10 @@ class TypedValueConverterTest {
 				arguments("INT", IllegalArgumentException.class, "INT#"), //
 				arguments("INT", IllegalArgumentException.class, "INT##17"), //
 				arguments("INT", IllegalArgumentException.class, "INT  #17"), //
+				arguments("REAL", BigDecimal.valueOf(3.1415), "3.1415"), //
+				arguments("REAL", IllegalArgumentException.class, "3.1415E100"), //
 				arguments("LREAL", BigDecimal.valueOf(3.1415), "3.1415"), //
+				arguments("LREAL", BigDecimal.valueOf(3.1415e100), "3.1415E100"), //
 				arguments("CHAR", "I", "'I'"), //
 				arguments("WCHAR", "I", "\"I\""), //
 				arguments("CHAR", IllegalArgumentException.class, "'ID'"), //
@@ -85,7 +88,10 @@ class TypedValueConverterTest {
 				arguments("BOOL", Boolean.FALSE, "BOOL#FALSE"), //
 				arguments("INT", BigInteger.valueOf(17), TEST_INT), //
 				arguments("INT", BigInteger.valueOf(17), "INT#16#11"), //
+				arguments("REAL", BigDecimal.valueOf(3.1415), "REAL#3.1415"), //
+				arguments("REAL", IllegalArgumentException.class, "REAL#3.1415E100"), //
 				arguments("LREAL", BigDecimal.valueOf(3.1415), "LREAL#3.1415"), //
+				arguments("LREAL", BigDecimal.valueOf(3.1415e100), "LREAL#3.1415E100"), //
 				arguments("CHAR", "I", "CHAR#'I'"), //
 				arguments("WCHAR", "I", "WCHAR#\"I\""), //
 				arguments("CHAR", IllegalArgumentException.class, "CHAR#'ID'"), //
@@ -169,7 +175,11 @@ class TypedValueConverterTest {
 				arguments("ANY_DURATION", Duration.ofSeconds(17), "TIME#17s"), //
 				arguments("ANY_STRING", "abc", "STRING#'abc'"), //
 				arguments("ANY_INT", IllegalArgumentException.class, "REAL#3.1415"), //
-				arguments("ANY_INT", IllegalArgumentException.class, "17") //
+				arguments("ANY_INT", IllegalArgumentException.class, "17"), //
+				arguments("ANY_NUM", BigDecimal.valueOf(3.1415), "REAL#3.1415"), //
+				arguments("ANY_NUM", IllegalArgumentException.class, "REAL#3.1415E100"), //
+				arguments("ANY_NUM", BigDecimal.valueOf(3.1415), "LREAL#3.1415"), //
+				arguments("ANY_NUM", BigDecimal.valueOf(3.1415e100), "LREAL#3.1415E100") //
 		);
 	}
 
@@ -180,7 +190,23 @@ class TypedValueConverterTest {
 				arguments("REAL", IllegalArgumentException.class, "REAL#17"), //
 				arguments("LREAL", IllegalArgumentException.class, "LREAL#17"), //
 				arguments("ANY", IllegalArgumentException.class, "REAL#17"), //
-				arguments("ANY", IllegalArgumentException.class, "LREAL#17") //
+				arguments("ANY", IllegalArgumentException.class, "LREAL#17"), //
+				arguments("REAL", IllegalArgumentException.class, "nan"), //
+				arguments("REAL", IllegalArgumentException.class, "-nan"), //
+				arguments("REAL", IllegalArgumentException.class, "inf"), //
+				arguments("REAL", IllegalArgumentException.class, "+inf"), //
+				arguments("REAL", IllegalArgumentException.class, "-inf"), //
+				arguments("REAL", IllegalArgumentException.class, "Infinity"), //
+				arguments("REAL", IllegalArgumentException.class, "+Infinity"), //
+				arguments("REAL", IllegalArgumentException.class, "-Infinity"), //
+				arguments("LREAL", IllegalArgumentException.class, "nan"), //
+				arguments("LREAL", IllegalArgumentException.class, "-nan"), //
+				arguments("LREAL", IllegalArgumentException.class, "inf"), //
+				arguments("LREAL", IllegalArgumentException.class, "+inf"), //
+				arguments("LREAL", IllegalArgumentException.class, "-inf"), //
+				arguments("LREAL", IllegalArgumentException.class, "Infinity"), //
+				arguments("LREAL", IllegalArgumentException.class, "+Infinity"), //
+				arguments("LREAL", IllegalArgumentException.class, "-Infinity") //
 		);
 	}
 
