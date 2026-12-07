@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2021, 2022 Johannes Kepler University Linz and others
+ * Copyright (c) 2021 Johannes Kepler University Linz and others, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -11,6 +11,7 @@
  *   Antonio Garmend�a, Bianca Wiesmayr
  *       - initial implementation and/or documentation
  *   Paul Pavlicek - cleanup
+ *   Michael Oberlehner - keep the evaluator caches for further transactions
  *******************************************************************************/
 package org.eclipse.fordiac.ide.fb.interpreter.mm;
 
@@ -40,18 +41,53 @@ public final class EventManagerUtils {
 	}
 
 	public static void process(final EventManager eventManager) {
-		processInternal(eventManager, false);
+		process(eventManager, false);
+	}
+
+	/**
+	 * Processes the transactions of the event manager.
+	 *
+	 * @param eventManager the event manager
+	 * @param keepCaches   if true, the cached evaluators are kept after processing, so that further transactions
+	 *                     processed with {@link #processFbTransaction(FBTransaction, long)} continue with the state of
+	 *                     the internal FBs. The caches are shared, so any other processing drops the kept evaluators,
+	 *                     which changes {@link #getCacheModificationStamp()}. A caller whose evaluators are still
+	 *                     there has to call {@link #clearCaches()} when it is done. If processing fails,
+	 *                     the evaluators are not kept
+	 */
+	public static void process(final EventManager eventManager, final boolean keepCaches) {
+		processInternal(eventManager, false, keepCaches);
 	}
 
 	public static void processNetwork(final EventManager eventManager) {
-		processInternal(eventManager, true);
+		processInternal(eventManager, true, false);
 	}
 
-	private static void processInternal(final EventManager eventManager, final boolean network) {
+	/**
+	 * Drops the cached evaluators and closes their executor, e.g. after a type has changed or when a caller that kept
+	 * the caches with {@link #process(EventManager, boolean)} is done.
+	 */
+	public static void clearCaches() {
+		DefaultRunFBType.clearCaches();
+	}
+
+	/**
+	 * A caller that kept the caches with {@link #process(EventManager, boolean)} still has its evaluators as long as
+	 * this is the number it has read after processing.
+	 *
+	 * @return a number that changes whenever the caches are cleared
+	 */
+	public static long getCacheModificationStamp() {
+		return DefaultRunFBType.getCacheModificationStamp();
+	}
+
+	private static void processInternal(final EventManager eventManager, final boolean network,
+			final boolean keepCaches) {
 		DefaultRunFBType.clearCaches();
 		ServiceInterfaceFBTypeDefaultInterpreter.setOutputInitO(true);
 		final var transactions = eventManager.getTransactions();
 		long time = eventManager.getStartTime();
+		boolean completed = false;
 
 		try {
 			for (var i = 0; i < transactions.size(); i++) {
@@ -76,8 +112,11 @@ public final class EventManagerUtils {
 				}
 				time += transaction.getDuration();
 			}
+			completed = transactions.stream().allMatch(transaction -> transaction.getExceptions().isEmpty());
 		} finally {
-			DefaultRunFBType.clearCaches();
+			if (!keepCaches || !completed) {
+				DefaultRunFBType.clearCaches();
+			}
 		}
 	}
 
