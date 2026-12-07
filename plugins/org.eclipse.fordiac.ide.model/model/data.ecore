@@ -30,7 +30,8 @@
         <details key="name" value="InitialValues"/>
       </eAnnotations>
     </eStructuralFeatures>
-    <eStructuralFeatures xsi:type="ecore:EReference" name="baseType" eType="#//DataType"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="baseType" eType="#//DataType"
+        resolveProxies="false"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EEnum" name="BaseType1">
     <eLiterals name="DATEANDTIME" literal="DATE_AND_TIME"/>
@@ -72,7 +73,7 @@
       <eParameters name="other" eType="#//DataType"/>
     </eOperations>
     <eStructuralFeatures xsi:type="ecore:EReference" name="baseType" lowerBound="1"
-        eType="#//DataType"/>
+        eType="#//DataType" resolveProxies="false"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="initialValue" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"
         defaultValueLiteral=""/>
   </eClassifiers>
@@ -95,7 +96,7 @@
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="EnumeratedValue" eSuperTypes="lib.ecore#//INamedElement">
     <eStructuralFeatures xsi:type="ecore:EReference" name="type" eType="#//EnumeratedType"
-        eOpposite="#//EnumeratedType/enumeratedValues"/>
+        resolveProxies="false" eOpposite="#//EnumeratedType/enumeratedValues"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="ErrorDataType" eSuperTypes="#//AnyDerivedType lib.ecore#//ErrorLibraryElement"/>
   <eClassifiers xsi:type="ecore:EClass" name="StructuredType" eSuperTypes="#//AnyDerivedType">
@@ -110,6 +111,21 @@
         <details key="body" value="return getMemberVariables().stream().filter(mv -> mv.getName().equalsIgnoreCase(name)).findAny().orElse(null);"/>
       </eAnnotations>
       <eParameters name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    </eOperations>
+    <eOperations name="validateNoCircularReferences" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/Ecore">
+        <details key="invariant" value="true"/>
+      </eAnnotations>
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel">
+        <details key="body" value="return org.eclipse.fordiac.ide.model.data.impl.StructuredTypeAnnotations.validateNoCircularReferences(this, diagnostics, context);"/>
+      </eAnnotations>
+      <eParameters name="diagnostics" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDiagnosticChain"/>
+      <eParameters name="context">
+        <eGenericType eClassifier="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EMap">
+          <eTypeArguments eClassifier="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EJavaObject"/>
+          <eTypeArguments eClassifier="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EJavaObject"/>
+        </eGenericType>
+      </eParameters>
     </eOperations>
     <eStructuralFeatures xsi:type="ecore:EReference" name="memberVariables" upperBound="-1"
         eType="ecore:EClass lib.ecore#//VarDeclaration" containment="true" resolveProxies="false">
@@ -171,7 +187,7 @@
       <eParameters name="other" eType="#//DataType"/>
     </eOperations>
     <eStructuralFeatures xsi:type="ecore:EReference" name="baseType" lowerBound="1"
-        eType="#//DataType"/>
+        eType="#//DataType" resolveProxies="false"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="EventType" eSuperTypes="#//DataType">
     <eOperations name="isAssignableFrom" eType="ecore:EDataType http://www.eclipse.org/emf/2003/XMLType#//Boolean">

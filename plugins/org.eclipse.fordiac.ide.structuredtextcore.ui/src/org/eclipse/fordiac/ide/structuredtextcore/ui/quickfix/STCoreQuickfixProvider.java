@@ -295,6 +295,7 @@ public class STCoreQuickfixProvider extends DefaultQuickfixProvider {
 	}
 
 	@Fix(STCoreValidator.PACKAGE_NAME_MISMATCH)
+	@Fix(STCoreValidator.PACKAGE_NAME_TYPE_MISMATCH)
 	public static void fixPackageNameMismatch(final Issue issue, final IssueResolutionAcceptor acceptor) {
 		// multi resolutions need to have identical label, description, and image
 		acceptor.acceptMulti(issue, Messages.STCoreQuickfixProvider_ChangePackage,
@@ -535,7 +536,7 @@ public class STCoreQuickfixProvider extends DefaultQuickfixProvider {
 	@SuppressWarnings("static-method") // subclasses may override
 	protected void createImportProposal(final Issue issue, final String label, final String importedNamespace,
 			final IssueResolutionAcceptor acceptor) {
-		acceptor.accept(issue, label, label, null, (element, context) -> {
+		acceptor.accept(issue, label, label, null, (element, _) -> {
 			final EList<STImport> imports = getImports(EcoreUtil2.getContainerOfType(element, STSource.class));
 			if (imports != null) {
 				imports.add(createImport(importedNamespace));
@@ -546,16 +547,16 @@ public class STCoreQuickfixProvider extends DefaultQuickfixProvider {
 	public void createMissingVariable(final Issue issue, final IssueResolutionAcceptor acceptor) {
 		acceptor.accept(issue, Messages.STCoreQuickfixProvider_CreateMissingInputVariable,
 				Messages.STCoreQuickfixProvider_CreateMissingInputVariable, null,
-				(element, context) -> createMissingVariable(element, VarDeclarationKind.INPUT));
+				(element, _) -> createMissingVariable(element, VarDeclarationKind.INPUT));
 		acceptor.accept(issue, Messages.STCoreQuickfixProvider_CreateMissingInOutVariable,
 				Messages.STCoreQuickfixProvider_CreateMissingInOutVariable, null,
-				(element, context) -> createMissingVariable(element, VarDeclarationKind.INOUT));
+				(element, _) -> createMissingVariable(element, VarDeclarationKind.INOUT));
 		acceptor.accept(issue, Messages.STCoreQuickfixProvider_CreateMissingOutputVariable,
 				Messages.STCoreQuickfixProvider_CreateMissingOutputVariable, null,
-				(element, context) -> createMissingVariable(element, VarDeclarationKind.OUTPUT));
+				(element, _) -> createMissingVariable(element, VarDeclarationKind.OUTPUT));
 		acceptor.accept(issue, Messages.STCoreQuickfixProvider_CreateMissingTempVariable,
 				Messages.STCoreQuickfixProvider_CreateMissingTempVariable, null,
-				(element, context) -> createMissingVariable(element, VarDeclarationKind.TEMP));
+				(element, _) -> createMissingVariable(element, VarDeclarationKind.TEMP));
 	}
 
 	protected void createMissingVariable(final EObject element, final VarDeclarationKind kind) {
@@ -564,7 +565,7 @@ public class STCoreQuickfixProvider extends DefaultQuickfixProvider {
 			final String name = getFeatureText(expression);
 			final LibraryElement type = findNonGenericType(getExpectedFeatureType(expression));
 			if (callable != null && IdentifierVerifier.verifyIdentifier(name).isEmpty()
-					&& type instanceof final DataType dataType) {
+					&& type instanceof final DataType dataType && !dataType.eIsProxy()) {
 				createMissingVariable(callable, name, dataType, kind);
 			}
 		}

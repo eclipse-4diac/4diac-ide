@@ -20,11 +20,13 @@ import org.eclipse.draw2d.IFigure;
 import org.eclipse.draw2d.PositionConstants;
 import org.eclipse.draw2d.geometry.Rectangle;
 import org.eclipse.draw2d.zoom.MouseLocationZoomScrollPolicy;
+import org.eclipse.fordiac.ide.gef.actions.ConnectionIgnoringAlignmentAction;
 import org.eclipse.fordiac.ide.gef.annotation.FordiacAnnotationModelEventDispatcher;
 import org.eclipse.fordiac.ide.gef.annotation.GraphicalViewerAnnotationModelEventDispatcher;
 import org.eclipse.fordiac.ide.gef.dnd.ParameterDropTargetListener;
 import org.eclipse.fordiac.ide.gef.editparts.ZoomScalableFreeformRootEditPart;
 import org.eclipse.fordiac.ide.gef.handlers.AdvancedGraphicalViewerKeyHandler;
+import org.eclipse.fordiac.ide.gef.listeners.DiagramFontChangeListener;
 import org.eclipse.fordiac.ide.gef.preferences.GefPreferenceConstantsCache;
 import org.eclipse.fordiac.ide.gef.print.PrintPreviewAction;
 import org.eclipse.fordiac.ide.gef.ruler.FordiacRulerComposite;
@@ -50,7 +52,6 @@ import org.eclipse.gef.dnd.TemplateTransferDropTargetListener;
 import org.eclipse.gef.editparts.ScalableFreeformRootEditPart;
 import org.eclipse.gef.editparts.ZoomManager;
 import org.eclipse.gef.ui.actions.ActionRegistry;
-import org.eclipse.gef.ui.actions.AlignmentAction;
 import org.eclipse.gef.ui.actions.DirectEditAction;
 import org.eclipse.gef.ui.actions.GEFActionConstants;
 import org.eclipse.gef.ui.parts.GraphicalEditor;
@@ -192,6 +193,9 @@ public abstract class DiagramEditor extends GraphicalEditor
 		configureGraphicalViewer();
 		hookGraphicalViewer();
 		initializeGraphicalViewer();
+
+		DiagramFontChangeListener.createForFigure(((GraphicalEditPart) viewer.getRootEditPart()).getFigure())
+				.setupListeners(viewer.getControl());
 
 		rulerComp.setGraphicalViewer(getGraphicalViewer());
 	}
@@ -457,27 +461,27 @@ public abstract class DiagramEditor extends GraphicalEditor
 		getActionRegistry().registerAction(action);
 		getSelectionActions().add(action.getId());
 
-		action = new AlignmentAction((IWorkbenchPart) this, PositionConstants.LEFT);
+		action = createAlignmentAction(this, PositionConstants.LEFT);
 		registry.registerAction(action);
 		getSelectionActions().add(action.getId());
 
-		action = new AlignmentAction((IWorkbenchPart) this, PositionConstants.RIGHT);
+		action = createAlignmentAction(this, PositionConstants.RIGHT);
 		registry.registerAction(action);
 		getSelectionActions().add(action.getId());
 
-		action = new AlignmentAction((IWorkbenchPart) this, PositionConstants.TOP);
+		action = createAlignmentAction(this, PositionConstants.TOP);
 		registry.registerAction(action);
 		getSelectionActions().add(action.getId());
 
-		action = new AlignmentAction((IWorkbenchPart) this, PositionConstants.BOTTOM);
+		action = createAlignmentAction(this, PositionConstants.BOTTOM);
 		registry.registerAction(action);
 		getSelectionActions().add(action.getId());
 
-		action = new AlignmentAction((IWorkbenchPart) this, PositionConstants.CENTER);
+		action = createAlignmentAction(this, PositionConstants.CENTER);
 		registry.registerAction(action);
 		getSelectionActions().add(action.getId());
 
-		action = new AlignmentAction((IWorkbenchPart) this, PositionConstants.MIDDLE);
+		action = createAlignmentAction(this, PositionConstants.MIDDLE);
 		registry.registerAction(action);
 		getSelectionActions().add(action.getId());
 
@@ -489,6 +493,11 @@ public abstract class DiagramEditor extends GraphicalEditor
 		registry.registerAction(action);
 		getEditorSite().getActionBars().setGlobalActionHandler(ActionFactory.PRINT.getId(), action);
 
+	}
+
+	@SuppressWarnings("static-method") // Allow sub-classes to override
+	protected IAction createAlignmentAction(final IWorkbenchPart part, final int left) {
+		return new ConnectionIgnoringAlignmentAction(part, left);
 	}
 
 	@Override

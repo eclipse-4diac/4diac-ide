@@ -24,7 +24,7 @@ import org.eclipse.fordiac.ide.model.Messages;
 public final class StringValueConverter implements ValueConverter<String> {
 	public static final StringValueConverter INSTANCE = new StringValueConverter();
 
-	private static final Pattern SCANNER_PATTERN = Pattern.compile("\'(?:\\$\'|[^\'])*\'"); //$NON-NLS-1$
+	private static final Pattern SCANNER_PATTERN = Pattern.compile("\\G\'(?:\\$[\\s\\S]|[^\'$])*+\'"); //$NON-NLS-1$
 
 	private StringValueConverter() {
 	}

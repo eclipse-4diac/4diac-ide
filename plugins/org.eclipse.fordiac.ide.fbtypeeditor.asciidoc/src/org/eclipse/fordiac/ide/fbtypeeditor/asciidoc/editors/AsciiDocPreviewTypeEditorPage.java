@@ -23,7 +23,9 @@ import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IMarker;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.Path;
+import org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.Messages;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElement;
+import org.eclipse.fordiac.ide.model.typelibrary.DocumentationAssetHelper;
 import org.eclipse.fordiac.ide.model.ui.editors.LibraryElementProvider;
 import org.eclipse.fordiac.ide.typeeditor.ITypeEditorPage;
 import org.eclipse.fordiac.ide.ui.imageprovider.FordiacImage;
@@ -57,7 +59,7 @@ public class AsciiDocPreviewTypeEditorPage extends EditorPart implements ITypeEd
 		originEditorInput = input;
 		setSite(site);
 		setInput(getDocumentationEditorInput(input));
-		setPartName("AsciiDoc Description");
+		setPartName(Messages.AsciiDoc_Description);
 		setTitleImage(FordiacImage.ICON_DOCUMENTATION_EDITOR.getImage());
 	}
 
@@ -96,6 +98,7 @@ public class AsciiDocPreviewTypeEditorPage extends EditorPart implements ITypeEd
 
 	@Override
 	public void reloadType() {
+		// nothing
 	}
 
 	@Override
@@ -146,7 +149,7 @@ public class AsciiDocPreviewTypeEditorPage extends EditorPart implements ITypeEd
 
 	private static IFolder getAssetsFolder(final IFile file) {
 		final IContainer parent = file.getParent();
-		final String assetFolderName = "." + file.getName() + ".assets"; //$NON-NLS-1$ //$NON-NLS-2$
+		final String assetFolderName = DocumentationAssetHelper.getDocumentationAssetFolderName(file.getName());
 		return parent.getFolder(new Path(assetFolderName));
 	}
 
@@ -157,7 +160,7 @@ public class AsciiDocPreviewTypeEditorPage extends EditorPart implements ITypeEd
 
 		if (!(getEditorInput() instanceof final IFileEditorInput fileEI) || !fileEI.getFile().exists()) {
 			browser.setText(
-					"<html><body><p>Error rendering preview: no documentation file available!</p></body></html>");
+					"<html><body><p>Error rendering preview: no documentation file available!</p></body></html>"); //$NON-NLS-1$
 			return;
 		}
 
@@ -171,7 +174,7 @@ public class AsciiDocPreviewTypeEditorPage extends EditorPart implements ITypeEd
 
 			browser.setText(writer.toString());
 		} catch (final Exception e) {
-			browser.setText("<html><body><p>Error rendering preview: " + e.getMessage() + "</p></body></html>");
+			browser.setText("<html><body><p>Error rendering preview: " + e.getMessage() + "</p></body></html>"); //$NON-NLS-1$ //$NON-NLS-2$
 		}
 	}
 
