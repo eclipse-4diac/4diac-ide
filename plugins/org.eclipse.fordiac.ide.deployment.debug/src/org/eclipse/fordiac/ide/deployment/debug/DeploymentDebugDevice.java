@@ -149,7 +149,7 @@ public class DeploymentDebugDevice extends DeploymentDebugElement implements IDe
 
 	public void connect() throws DebugException {
 		try {
-			mgrID = DeploymentHelper.getMgrID(device);
+			mgrID = DeploymentHelper.getMgrIDSafe(device);
 			deviceManagementExecutor.connect();
 			deviceManagementExecutor.queryResourcesPeriodically(this::updateResources, this::handleDeviceError,
 					pollingInterval.toMillis(), TimeUnit.MILLISECONDS);
