@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.fordiac.ide.model.data.StructuredType;
+import org.eclipse.fordiac.ide.model.datatype.helper.TypeDeclarationParser;
 import org.eclipse.fordiac.ide.model.eval.variable.VariableOperations;
 import org.eclipse.fordiac.ide.model.libraryElement.Algorithm;
 import org.eclipse.fordiac.ide.model.libraryElement.Application;
@@ -59,12 +60,11 @@ public class GlobalConstantsTypeInstanceSearch extends IEC61499ElementSearch {
 	}
 
 	public static boolean isGlobalConstantValue(final VarDeclaration varDecl, final GlobalConstantsMatcher matcher) {
-		if (varDecl.getValue() == null) {
-			return false;
-		}
-		final String value = varDecl.getValue().getValue();
-		if (value == null || value.isBlank() || value.chars().noneMatch(Character::isLetter)
-				|| VariableOperations.isSimpleInitialValue(varDecl)) {
+		final String value = varDecl.getValueString();
+		if ((value == null || value.isBlank() || value.chars().noneMatch(Character::isLetter)
+				|| VariableOperations.isSimpleInitialValue(varDecl))
+				&& (!varDecl.isArray()
+						|| TypeDeclarationParser.isValidSimpleTypeDeclaration(varDecl.getArraySizeString()))) {
 			return false;
 		}
 
