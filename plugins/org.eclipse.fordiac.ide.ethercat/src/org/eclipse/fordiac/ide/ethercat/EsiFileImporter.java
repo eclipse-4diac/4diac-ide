@@ -11,6 +11,7 @@
  *   Zijun Tang - initial API and implementation
  *   Tim Grocki - add the io library dependency on ESI import
  *   Moritz Pflaum - write RevisionNo into ECDeviceConfig InitialValue
+ *   Andrii Kozhushko - extract the Config initial value for its regression test
  *******************************************************************************/
 package org.eclipse.fordiac.ide.ethercat;
 
@@ -385,13 +386,10 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 		final Element interfaceListElement = getElementByXPath(doc, "//InterfaceList"); //$NON-NLS-1$
 		final Element inputVarsElement = getElementByXPath(doc, "//InputVars"); //$NON-NLS-1$
 
-		final String configInit = String.format(
-				"(Alias := 0, Position := 0, VendorId := %s, ProductCode := %s, RevisionNo := %s)", //$NON-NLS-1$
-				device.vendorId, device.productCode, device.revisionNo);
 		addElement(doc, inputVarsElement, "VarDeclaration", Map.of( //$NON-NLS-1$
 				"Name", "Config", //$NON-NLS-1$ //$NON-NLS-2$
 				"Type", DEVICE_CONFIG_TYPE, //$NON-NLS-1$
-				"InitialValue", configInit)); //$NON-NLS-1$
+				"InitialValue", createDeviceConfigInitialValue(device))); //$NON-NLS-1$
 		createFBDI(doc, inputVarsElement, device.txPdoes, "IN_"); //$NON-NLS-1$
 		createFBDI(doc, inputVarsElement, device.rxPdoes, "OUT_"); //$NON-NLS-1$
 
@@ -405,6 +403,15 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 		}
 
 		return doc;
+	}
+
+	/**
+	 * The initial value of the {@code Config} input of a generated device type. It
+	 * may only name members of the io library struct {@code ECDeviceConfig}.
+	 */
+	static String createDeviceConfigInitialValue(final Device device) {
+		return String.format("(Alias := 0, Position := 0, VendorId := %s, ProductCode := %s, RevisionNo := %s)", //$NON-NLS-1$
+				device.vendorId, device.productCode, device.revisionNo);
 	}
 
 	private Document createFB(final Module module) throws ParserConfigurationException, XPathExpressionException {
