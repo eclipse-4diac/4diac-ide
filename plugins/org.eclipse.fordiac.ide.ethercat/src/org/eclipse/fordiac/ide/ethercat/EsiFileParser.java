@@ -10,6 +10,7 @@
  * Contributors:
  *   Zijun Tang - initial API and implementation
  *   Tim Grocki - keep PDOs assigned to any sync manager
+ *   Moritz Pflaum - names and comments from <Name>, report unreadable entries
  *******************************************************************************/
 package org.eclipse.fordiac.ide.ethercat;
 
@@ -18,7 +19,10 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigInteger;
+import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -38,6 +42,7 @@ import org.eclipse.fordiac.ide.model.IdentifierVerifier;
 import org.eclipse.fordiac.ide.model.util.XMLResourceOptions;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
@@ -57,6 +62,7 @@ public class EsiFileParser {
 	private static final int MAX_SYNC_MANAGERS = 16;
 
 	private Document document;
+	private final List<String> warnings = new ArrayList<>();
 	private XPath xpath;
 
 	private static final Pattern NON_ALPHANUMERIC_PATTERN = Pattern.compile("[^a-zA-Z0-9_]"); //$NON-NLS-1$
@@ -184,18 +190,21 @@ public class EsiFileParser {
 				return null;
 			}
 
-			final String originalDeviceType = typeElement.getTextContent();
+			final String deviceName = getName(deviceElement);
+			String originalDeviceType = typeElement.getTextContent();
+			if (originalDeviceType == null || originalDeviceType.isBlank()) {
+				originalDeviceType = deviceName;
+			}
 			final String deviceType = toTypeName(originalDeviceType, null);
 			final Device device = new Device(deviceType);
 			device.setOriDeviceType(originalDeviceType);
 
-			if(!"GL20_RTU_ECT".equals(deviceType)) { //$NON-NLS-1$
-				parseDevicePdos(deviceElement, device);
-			}
+			parseDevicePdos(deviceElement, device);
 
-			final Element commentElement = (Element) deviceElement.getElementsByTagName("Comment").item(0); //$NON-NLS-1$
-			if(commentElement != null) {
-				device.setComment(commentElement.getTextContent());
+			final Element commentElement = getChild(deviceElement, "Comment"); //$NON-NLS-1$
+			final String comment = commentElement != null ? commentElement.getTextContent() : deviceName;
+			if (comment != null) {
+				device.setComment(comment);
 			}
 			device.productCode = typeElement.getAttribute("ProductCode"); //$NON-NLS-1$
 			device.revisionNo = typeElement.getAttribute("RevisionNo"); //$NON-NLS-1$
@@ -228,7 +237,7 @@ public class EsiFileParser {
 			final String tagName = childElement.getTagName();
 			if ((RX_PDO_TAG.equals(tagName) || TX_PDO_TAG.equals(tagName)) && isAssignedToSyncManager(childElement)) {
 				final Pdo.PdoType pdoType = RX_PDO_TAG.equals(tagName) ? Pdo.PdoType.RxPdo : Pdo.PdoType.TxPdo;
-				final Pdo pdo = parsePdo(childElement, pdoType);
+				final Pdo pdo = parsePdo(childElement, pdoType, device.deviceType);
 				if (pdo != null) {
 					device.addPdo(pdo);
 				}
@@ -240,12 +249,15 @@ public class EsiFileParser {
 		try {
 			final Element typeElement = (Element) moduleElement.getElementsByTagName("Type").item(0); //$NON-NLS-1$
 			final String moduleIdent = typeElement.getAttribute("ModuleIdent"); //$NON-NLS-1$
-			final String moduleType = toTypeName(typeElement.getTextContent(), "M"); //$NON-NLS-1$
+			final String moduleName = getName(moduleElement);
+			final String typeText = typeElement.getTextContent();
+			final String moduleType = toTypeName(typeText == null || typeText.isBlank() ? moduleName : typeText, "M"); //$NON-NLS-1$
 			final Module module = new Module(moduleType);
 
-			final Element nameElement = (Element) moduleElement.getElementsByTagName("Name").item(0); //$NON-NLS-1$
-			if(nameElement != null) {
-				module.setComment(nameElement.getTextContent());
+			final Element commentElement = getChild(moduleElement, "Comment"); //$NON-NLS-1$
+			final String comment = commentElement != null ? commentElement.getTextContent() : moduleName;
+			if (comment != null) {
+				module.setComment(comment);
 			}
 			module.setModuleIdent(moduleIdent);
 			parseModulePdos(moduleElement, module);
@@ -267,12 +279,12 @@ public class EsiFileParser {
 				continue;
 			}
 			if (RX_PDO_TAG.equals(tagName)) {
-				final Pdo pdo = parsePdo(childElement, Pdo.PdoType.RxPdo);
+				final Pdo pdo = parsePdo(childElement, Pdo.PdoType.RxPdo, module.moduleType);
 				if(pdo != null) {
 					module.addPdo(pdo);
 				}
 			} else if (TX_PDO_TAG.equals(tagName)) {
-				final Pdo pdo = parsePdo(childElement, Pdo.PdoType.TxPdo);
+				final Pdo pdo = parsePdo(childElement, Pdo.PdoType.TxPdo, module.moduleType);
 				if(pdo != null) {
 					module.addPdo(pdo);
 				}
@@ -297,7 +309,7 @@ public class EsiFileParser {
 		}
 	}
 
-	private Pdo parsePdo(final Element pdoElement, final Pdo.PdoType pdoType) {
+	private Pdo parsePdo(final Element pdoElement, final Pdo.PdoType pdoType, final String ownerName) {
 		try {
 			final Element nameElement = (Element) pdoElement.getElementsByTagName("Name").item(0); //$NON-NLS-1$
 			final String pdoName = (nameElement != null) ? nameElement.getTextContent() : "Unknown Pdo"; //$NON-NLS-1$
@@ -308,7 +320,7 @@ public class EsiFileParser {
 					continue;
 				}
 				final Element childElement = (Element) childNodes.item(i);
-				if("Entry".equals(childElement.getTagName()) && isPdoEntryValidate(childElement)) { //$NON-NLS-1$
+				if ("Entry".equals(childElement.getTagName()) && isPdoEntryValidate(childElement, ownerName, pdoName)) { //$NON-NLS-1$
 					final PdoEntry entry = parsePdoEntry(childElement, pdoName, pdoType);
 					if(entry != null) {
 						pdo.addEntry(entry);
@@ -321,7 +333,7 @@ public class EsiFileParser {
 		}
 	}
 
-	private boolean isPdoEntryValidate(final Element entryElement) {
+	private boolean isPdoEntryValidate(final Element entryElement, final String ownerName, final String pdoName) {
 		if(entryElement == null) {
 			return false;
 		}
@@ -329,7 +341,49 @@ public class EsiFileParser {
 		if(indexElement == null) {
 			return false;
 		}
-		return !"0".equals(toUnsignedDecimal(indexElement.getTextContent())); //$NON-NLS-1$
+		final BigInteger index = parseNumber(indexElement.getTextContent());
+		if (index == null) {
+			warnings.add(MessageFormat.format(Messages.EsiFileParser_InvalidEntryIndex, ownerName, pdoName,
+					indexElement.getTextContent()));
+			return false;
+		}
+		return index.signum() != 0;
+	}
+
+	/**
+	 * Warnings about ESI content that could not be imported (one line per skipped
+	 * element).
+	 */
+	public List<String> getWarnings() {
+		return Collections.unmodifiableList(warnings);
+	}
+
+	private static Element getChild(final Element parent, final String tagName) {
+		for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
+			if (node instanceof final Element element && tagName.equals(element.getTagName())) {
+				return element;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * English {@code <Name>} child (LcId 1033) if present, otherwise the first
+	 * {@code <Name>} child.
+	 */
+	private static String getName(final Element parent) {
+		Element first = null;
+		for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
+			if (node instanceof final Element element && "Name".equals(element.getTagName())) { //$NON-NLS-1$
+				if ("1033".equals(element.getAttribute("LcId"))) { //$NON-NLS-1$ //$NON-NLS-2$
+					return element.getTextContent();
+				}
+				if (first == null) {
+					first = element;
+				}
+			}
+		}
+		return first != null ? first.getTextContent() : null;
 	}
 
 	private PdoEntry parsePdoEntry(final Element entryElement, final String pdoName, final Pdo.PdoType pdoType) {
@@ -369,51 +423,42 @@ public class EsiFileParser {
 		}
 	}
 
-	public static String toUnsignedDecimal(final String value) {
+	/**
+	 * Parses an ESI number ({@code #x1A00}, {@code 0x1A00} or decimal);
+	 * {@code null} if it is not a number. Some vendor ESIs write {@code #x0x6041};
+	 * FORTE reads that as 0x6041 (strtoul with base 16 accepts the second prefix),
+	 * so it is accepted here as well to keep the pins of IDE and runtime aligned.
+	 */
+	public static BigInteger parseNumber(final String value) {
 		if(value == null) {
-			return "0"; //$NON-NLS-1$
+			return null;
 		}
 		String raw = value.trim();
-		if(raw.isEmpty()) {
-			return "0"; //$NON-NLS-1$
-		}
 		int radix = 10;
 		if(raw.startsWith("#x") || raw.startsWith("#X")) { //$NON-NLS-1$ //$NON-NLS-2$
 			raw = raw.substring(2);
 			radix = 16;
-		} else if(raw.startsWith("0x") || raw.startsWith("0X")) { //$NON-NLS-1$ //$NON-NLS-2$
+		}
+		if (raw.startsWith("0x") || raw.startsWith("0X")) { //$NON-NLS-1$ //$NON-NLS-2$
 			raw = raw.substring(2);
 			radix = 16;
 		}
 		try {
-			return new BigInteger(raw, radix).toString(10);
+			return new BigInteger(raw, radix);
 		} catch(final NumberFormatException e) {
-			return "0"; //$NON-NLS-1$
+			return null;
 		}
+	}
+
+	public static String toUnsignedDecimal(final String value) {
+		final BigInteger number = parseNumber(value);
+		return number != null ? number.toString(10) : "0"; //$NON-NLS-1$
 	}
 
 	/** Hex suffix without leading zeros, e.g. {@code #x001022cf} → {@code 1022CF}. */
 	public static String toUnsignedHexSuffix(final String value) {
-		if(value == null) {
-			return "0"; //$NON-NLS-1$
-		}
-		String raw = value.trim();
-		if(raw.isEmpty()) {
-			return "0"; //$NON-NLS-1$
-		}
-		int radix = 10;
-		if(raw.startsWith("#x") || raw.startsWith("#X")) { //$NON-NLS-1$ //$NON-NLS-2$
-			raw = raw.substring(2);
-			radix = 16;
-		} else if(raw.startsWith("0x") || raw.startsWith("0X")) { //$NON-NLS-1$ //$NON-NLS-2$
-			raw = raw.substring(2);
-			radix = 16;
-		}
-		try {
-			return new BigInteger(raw, radix).toString(16).toUpperCase();
-		} catch(final NumberFormatException e) {
-			return "0"; //$NON-NLS-1$
-		}
+		final BigInteger number = parseNumber(value);
+		return number != null ? number.toString(16).toUpperCase() : "0"; //$NON-NLS-1$
 	}
 
 	public static class EsiParseException extends Exception {
