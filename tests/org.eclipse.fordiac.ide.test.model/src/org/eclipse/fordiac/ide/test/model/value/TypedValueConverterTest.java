@@ -428,7 +428,10 @@ class TypedValueConverterTest {
 		ECollections.setEList(enumType.getEnumeratedValues(), List.of(red, blue, green));
 		typeLibrary.addTypeEntry(new DataTypeEntryMock(enumType, typeLibrary, null));
 		assertEquals(red, new TypedValueConverter(enumType).toValue("red"));
+		assertThrowsExactly(IllegalArgumentException.class,
+				() -> new TypedValueConverter(enumType, true).toValue("red"));
 		assertEquals(blue, new TypedValueConverter(enumType).toValue("TestEnum#blue"));
+		assertEquals(blue, new TypedValueConverter(enumType, true).toValue("TestEnum#blue"));
 		assertEquals(green,
 				new TypedValueConverter(GenericTypes.ANY, typeLibrary.getDataTypeLibrary()).toValue("TestEnum#green"));
 	}

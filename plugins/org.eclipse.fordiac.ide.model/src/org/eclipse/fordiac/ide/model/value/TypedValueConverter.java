@@ -35,6 +35,7 @@ import org.eclipse.fordiac.ide.model.data.DateType;
 import org.eclipse.fordiac.ide.model.data.DintType;
 import org.eclipse.fordiac.ide.model.data.DirectlyDerivedType;
 import org.eclipse.fordiac.ide.model.data.DwordType;
+import org.eclipse.fordiac.ide.model.data.EnumeratedType;
 import org.eclipse.fordiac.ide.model.data.IntType;
 import org.eclipse.fordiac.ide.model.data.LdateType;
 import org.eclipse.fordiac.ide.model.data.LdtType;
@@ -153,7 +154,7 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 								valueType.getName(), type.getName()));
 			}
 			value = string.substring(matcher.end());
-		} else if (isTypePrefixRequired(type)) {
+		} else if (isTypePrefixRequired(type, strict)) {
 			throw new IllegalArgumentException(
 					MessageFormat.format(Messages.VALIDATOR_DatatypeRequiresTypeSpecifier, type.getName()));
 		}
@@ -194,7 +195,7 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 						MessageFormat.format(Messages.VALIDATOR_LITERAL_TYPE_INCOMPATIBLE_WITH_INPUT_TYPE,
 								valueType.getName(), type.getName()));
 			}
-		} else if (isTypePrefixRequired(type)) {
+		} else if (isTypePrefixRequired(type, strict)) {
 			throw new IllegalArgumentException(
 					MessageFormat.format(Messages.VALIDATOR_DatatypeRequiresTypeSpecifier, type.getName()));
 		}
@@ -241,6 +242,7 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 		case final DateAndTimeType _ -> DATE_AND_TIME_SHORT_FORM;
 		case final LdtType _ -> LDATE_AND_TIME_SHORT_FORM;
 		case final DirectlyDerivedType derived -> getPrefixFromType(derived.getBaseType());
+		case final EnumeratedType _ -> PackageNameHelper.getFullTypeName(type);
 		case null, default -> ""; //$NON-NLS-1$
 		};
 	}
@@ -254,11 +256,12 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 		return valueConverter;
 	}
 
-	private static boolean isTypePrefixRequired(final DataType type) {
+	private static boolean isTypePrefixRequired(final DataType type, final boolean strict) {
 		return switch (type) {
 		case null -> false;
 		case final AnyDurationType _,final AnyDateType _ -> true;
-		case final DirectlyDerivedType derivedType -> isTypePrefixRequired(derivedType.getBaseType());
+		case final DirectlyDerivedType derivedType -> isTypePrefixRequired(derivedType.getBaseType(), strict);
+		case final EnumeratedType _ -> strict;
 		default -> IecTypes.GenericTypes.isAnyType(type);
 		};
 	}
