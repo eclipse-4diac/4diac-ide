@@ -147,6 +147,16 @@ public class RequiredImpl extends EObjectImpl implements Required {
 	 * @generated
 	 */
 	@Override
+	public boolean validateSymbolicName(final DiagnosticChain diagnostics, final Map<Object, Object> context) {
+		return org.eclipse.fordiac.ide.library.model.impl.RequiredAnnotations.validateSymbolicName(this, diagnostics, context);
+	}
+
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
+	@Override
 	public Object eGet(int featureID, boolean resolve, boolean coreType) {
 		switch (featureID) {
 			case LibraryPackage.REQUIRED__SYMBOLIC_NAME:

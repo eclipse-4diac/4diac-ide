@@ -18,6 +18,7 @@ import java.util.Map;
 import org.eclipse.emf.common.util.DiagnosticChain;
 import org.eclipse.fordiac.ide.library.model.LibraryDiagnostic;
 import org.eclipse.fordiac.ide.library.model.Messages;
+import org.eclipse.fordiac.ide.library.model.SymbolicNameValidator;
 import org.eclipse.fordiac.ide.library.model.library.LibraryPackage;
 import org.eclipse.fordiac.ide.library.model.library.Required;
 import org.eclipse.fordiac.ide.library.model.library.util.LibraryValidator;
@@ -40,6 +41,13 @@ public final class RequiredAnnotations {
 		}
 
 		return false;
+	}
+
+	public static boolean validateSymbolicName(final Required required, final DiagnosticChain diagnostics,
+			final Map<Object, Object> context) {
+		return SymbolicNameValidator.validateSymbolicName(required.getSymbolicName(),
+				LibraryValidator.REQUIRED__VALIDATE_SYMBOLIC_NAME, required,
+				LibraryPackage.Literals.REQUIRED__SYMBOLIC_NAME, diagnostics);
 	}
 
 	private RequiredAnnotations() {
