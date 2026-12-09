@@ -49,6 +49,11 @@
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute library.ecore#//Library/comment"/>
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute library.ecore#//Library/name"/>
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute library.ecore#//Library/symbolicName"/>
+      <genOperations ecoreOperation="library.ecore#//Library/validateSymbolicName"
+          body="return org.eclipse.fordiac.ide.library.model.impl.LibraryAnnotations.validateSymbolicName(this, diagnostics, context);">
+        <genParameters ecoreParameter="library.ecore#//Library/validateSymbolicName/diagnostics"/>
+        <genParameters ecoreParameter="library.ecore#//Library/validateSymbolicName/context"/>
+      </genOperations>
     </genClasses>
     <genClasses ecoreClass="library.ecore#//LibraryElement">
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute library.ecore#//LibraryElement/value"/>
@@ -70,6 +75,11 @@
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute library.ecore#//Product/comment"/>
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute library.ecore#//Product/name"/>
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute library.ecore#//Product/symbolicName"/>
+      <genOperations ecoreOperation="library.ecore#//Product/validateSymbolicName"
+          body="return org.eclipse.fordiac.ide.library.model.impl.ProductAnnotations.validateSymbolicName(this, diagnostics, context);">
+        <genParameters ecoreParameter="library.ecore#//Product/validateSymbolicName/diagnostics"/>
+        <genParameters ecoreParameter="library.ecore#//Product/validateSymbolicName/context"/>
+      </genOperations>
     </genClasses>
     <genClasses ecoreClass="library.ecore#//Required">
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute library.ecore#//Required/symbolicName"/>
@@ -78,6 +88,11 @@
           body="return org.eclipse.fordiac.ide.library.model.impl.RequiredAnnotations.validateVersionRange(this, diagnostics, context);">
         <genParameters ecoreParameter="library.ecore#//Required/validateVersionRange/diagnostics"/>
         <genParameters ecoreParameter="library.ecore#//Required/validateVersionRange/context"/>
+      </genOperations>
+      <genOperations ecoreOperation="library.ecore#//Required/validateSymbolicName"
+          body="return org.eclipse.fordiac.ide.library.model.impl.RequiredAnnotations.validateSymbolicName(this, diagnostics, context);">
+        <genParameters ecoreParameter="library.ecore#//Required/validateSymbolicName/diagnostics"/>
+        <genParameters ecoreParameter="library.ecore#//Required/validateSymbolicName/context"/>
       </genOperations>
     </genClasses>
     <genClasses ecoreClass="library.ecore#//VersionInfo">
