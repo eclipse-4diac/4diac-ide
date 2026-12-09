@@ -324,7 +324,11 @@ public final class ManifestHelper {
 	}
 
 	private static String toSymbolicName(final String name) {
-		return name.trim().replaceAll("[^A-Za-z0-9_]", "_"); //$NON-NLS-1$ //$NON-NLS-2$
+		final String symbolicName = name.trim().replaceAll("[^A-Za-z0-9_]", "_"); //$NON-NLS-1$ //$NON-NLS-2$
+		if (symbolicName.isEmpty() || !Character.isLetter(symbolicName.charAt(0))) {
+			return "Project_" + symbolicName; //$NON-NLS-1$
+		}
+		return symbolicName;
 	}
 
 	/**
