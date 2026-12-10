@@ -20,7 +20,9 @@ package org.eclipse.fordiac.ide.gef.properties;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.core.runtime.ILog;
 import org.eclipse.emf.ecore.util.EcoreUtil;
@@ -32,7 +34,8 @@ import org.eclipse.fordiac.ide.gef.nat.AttributeEditableRule;
 import org.eclipse.fordiac.ide.gef.nat.AttributeNameEditorConfiguration;
 import org.eclipse.fordiac.ide.gef.nat.AttributeTableColumn;
 import org.eclipse.fordiac.ide.gef.nat.DefaultImportCopyPasteLayerConfiguration;
-import org.eclipse.fordiac.ide.gef.nat.InitialValueEditorConfiguration;
+import org.eclipse.fordiac.ide.gef.nat.InitialValueTypedElementAccessor;
+import org.eclipse.fordiac.ide.gef.nat.InitialValueVariableEditorConfiguration;
 import org.eclipse.fordiac.ide.model.AttributeInheritMode;
 import org.eclipse.fordiac.ide.model.commands.change.ChangeAttributeOrderCommand;
 import org.eclipse.fordiac.ide.model.commands.create.CreateAttributeCommand;
@@ -46,6 +49,7 @@ import org.eclipse.fordiac.ide.model.libraryElement.Connection;
 import org.eclipse.fordiac.ide.model.libraryElement.FBNetworkElement;
 import org.eclipse.fordiac.ide.model.libraryElement.FBType;
 import org.eclipse.fordiac.ide.model.libraryElement.IInterfaceElement;
+import org.eclipse.fordiac.ide.model.libraryElement.LibraryElement;
 import org.eclipse.fordiac.ide.model.libraryElement.TypedConfigureableObject;
 import org.eclipse.fordiac.ide.model.ui.nat.DataTypeSelectionTreeContentProvider;
 import org.eclipse.fordiac.ide.model.ui.widgets.DataTypeSelectionContentProvider;
@@ -71,6 +75,7 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.ui.views.properties.tabbed.TabbedPropertySheetPage;
 
 public class AttributeSection extends AbstractSection implements I4diacNatTableUtil {
+	private final Map<Attribute, Attribute> inheritedAttributeOriginals = new IdentityHashMap<>();
 	protected IChangeableRowDataProvider<Attribute> provider;
 	protected NatTable table;
 	protected AddDeleteReorderListWidget buttons;
@@ -107,7 +112,21 @@ public class AttributeSection extends AbstractSection implements I4diacNatTableU
 				}, AttributeTableColumn.DEFAULT_COLUMNS, provider), new TypeSelectionButton(this::getTypeLibrary,
 						DataTypeSelectionContentProvider.INSTANCE, DataTypeSelectionTreeContentProvider.INSTANCE),
 				this, false);
-		table.addConfiguration(new InitialValueEditorConfiguration(provider));
+		table.addConfiguration(new InitialValueVariableEditorConfiguration<>(provider,
+				new InitialValueTypedElementAccessor<Attribute>() {
+					@Override
+					public Attribute getReferenceElement(final Attribute element) {
+						return inheritedAttributeOriginals.getOrDefault(element, element);
+					}
+
+					@Override
+					public LibraryElement getContext(final Attribute element) {
+						return EcoreUtil.getRootContainer(
+								AttributeSection.this.getType()) instanceof final LibraryElement libraryElement
+										? libraryElement
+										: null;
+					}
+				}));
 		table.addConfiguration(new AttributeNameEditorConfiguration(this::getType, this));
 		table.addConfiguration(new DefaultImportCopyPasteLayerConfiguration(columnProvider, this));
 		table.configure();
@@ -162,13 +181,17 @@ public class AttributeSection extends AbstractSection implements I4diacNatTableU
 						.toList()
 				: Collections.emptyList();
 
+		inheritedAttributeOriginals.clear();
 		final ConfigurableObject original = getTypeElement(confObject);
 		if (original != null) {
-			final var copiedInheritAttributes = EcoreUtil
-					.copyAll(AttributeInheritMode.getInheritAttributes(confObject, original.getAttributes()));
-			if (!copiedInheritAttributes.isEmpty()) {
+			final var inheritAttributes = AttributeInheritMode.getInheritAttributes(confObject, original.getAttributes());
+			if (!inheritAttributes.isEmpty()) {
 				filteredList = new ArrayList<>(filteredList);
-				filteredList.addAll(copiedInheritAttributes);
+				for (final Attribute inheritAttribute : inheritAttributes) {
+					final Attribute inheritAttributesCopy = EcoreUtil.copy(inheritAttribute);
+					filteredList.add(inheritAttributesCopy);
+					inheritedAttributeOriginals.put(inheritAttributesCopy, inheritAttribute);
+				}
 			}
 		}
 		return filteredList;
