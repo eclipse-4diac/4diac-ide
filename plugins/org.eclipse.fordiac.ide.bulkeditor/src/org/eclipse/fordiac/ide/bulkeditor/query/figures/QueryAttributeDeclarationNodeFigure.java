@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Sebastian Hollersbacher - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - add tooltips to the query viewer
  *******************************************************************************/
 package org.eclipse.fordiac.ide.bulkeditor.query.figures;
 
@@ -16,6 +17,7 @@ import java.util.List;
 
 import org.eclipse.draw2d.Figure;
 import org.eclipse.draw2d.Label;
+import org.eclipse.fordiac.ide.bulkeditor.Messages;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.AttributeDeclaration;
 import org.eclipse.fordiac.ide.bulkeditor.query.model.QueryPackage;
 
@@ -28,6 +30,7 @@ public class QueryAttributeDeclarationNodeFigure extends QueryNodeFigure {
 
 	public QueryAttributeDeclarationNodeFigure(final AttributeDeclaration attributeDeclaration) {
 		super(attributeDeclaration);
+		nameLabel.setToolTip(new Label(Messages.QueryToolTip_AttributeNameField));
 		final Figure body = createBody();
 		body.add(createValueRow(QueryPackage.Literals.ATTRIBUTE_DECLARATION__NAME.getName(), nameLabel));
 		add(body);
