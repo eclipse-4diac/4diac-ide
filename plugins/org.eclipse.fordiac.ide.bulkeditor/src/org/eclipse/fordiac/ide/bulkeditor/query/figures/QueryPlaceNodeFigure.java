@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Sebastian Hollersbacher - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - add tooltips to the query viewer
  *******************************************************************************/
 package org.eclipse.fordiac.ide.bulkeditor.query.figures;
 
@@ -48,6 +49,10 @@ public class QueryPlaceNodeFigure extends QueryNodeFigure {
 		projectToggle.addActionListener(_ -> changeScope(false));
 		subappHierarchyToggle.addActionListener(_ -> changeScope(true));
 		selectSubappHierarchyButton.addActionListener(_ -> subappHierarchyButtonAction.run());
+		projectToggle.setToolTip(new Label(Messages.QueryToolTip_ScopeProject));
+		subappHierarchyToggle.setToolTip(new Label(Messages.QueryToolTip_ScopeSubappHierarchy));
+		ignoreLinkedLibrariesToggle.setToolTip(new Label(Messages.QueryToolTip_IgnoreLinkedLibraries));
+		selectSubappHierarchyButton.setToolTip(new Label(Messages.QueryToolTip_SelectSubappHierarchy));
 
 		final Figure scopeToggles = createHorizontalFigure(2);
 		scopeToggles.add(projectToggle);

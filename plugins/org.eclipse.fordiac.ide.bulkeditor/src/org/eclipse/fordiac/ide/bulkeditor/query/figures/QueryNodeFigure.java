@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Sebastian Hollersbacher - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - add tooltips to the query viewer
  *******************************************************************************/
 package org.eclipse.fordiac.ide.bulkeditor.query.figures;
 
@@ -90,6 +91,7 @@ public class QueryNodeFigure extends Figure {
 		final Color color = getBackgroundColor();
 		header.setBackgroundColor(color);
 		((LineBorder) getBorder()).setColor(color);
+		QueryToolTips.setToolTip(header, QueryToolTips.getNodeToolTip(element));
 		repaint();
 	}
 

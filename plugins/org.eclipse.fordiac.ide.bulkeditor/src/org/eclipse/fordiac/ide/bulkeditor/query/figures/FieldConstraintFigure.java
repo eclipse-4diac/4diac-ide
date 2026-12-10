@@ -84,6 +84,7 @@ public class FieldConstraintFigure extends Figure {
 		valueLabel.setBackgroundColor(editable ? QueryUIPreferenceConstants.getDefaultQueryBackground()
 				: QueryUIPreferenceConstants.getToggleButtonDisabledBackground());
 		valueLabel.setText(fieldConstraint.getValue());
+		QueryToolTips.setToolTip(valueLabel, QueryToolTips.getFieldToolTip(fieldConstraint, editable));
 		caseSensitive.setSelected(fieldConstraint.isCaseSensitive());
 		wholeWord.setSelected(fieldConstraint.isWholeWord());
 		exactMatch.setSelected(fieldConstraint.isEntire());

@@ -109,6 +109,53 @@ public final class Messages extends NLS {
 	public static String QueryScope_NoSubappHierarchy;
 	public static String QueryScope_MissingElement;
 
+	public static String QueryToolTip_Query;
+	public static String QueryToolTip_Placeholder;
+	public static String QueryToolTip_PlaceholderKey;
+	public static String QueryToolTip_PlaceholderValue;
+	public static String QueryToolTip_Target;
+	public static String QueryToolTip_PinTarget;
+	public static String QueryToolTip_Attribute;
+	public static String QueryToolTip_AttributeDeclaration;
+	public static String QueryToolTip_PropertyConstraint;
+	public static String QueryToolTip_AttributeConstraint;
+	public static String QueryToolTip_NegatedConstraint;
+	public static String QueryToolTip_NameField;
+	public static String QueryToolTip_AttributeNameField;
+	public static String QueryToolTip_TypeField;
+	public static String QueryToolTip_LockedTypeField;
+	public static String QueryToolTip_CommentField;
+	public static String QueryToolTip_ValueField;
+	public static String QueryToolTip_Place;
+	public static String QueryToolTip_ScopeProject;
+	public static String QueryToolTip_ScopeSubappHierarchy;
+	public static String QueryToolTip_SelectSubappHierarchy;
+	public static String QueryToolTip_IgnoreLinkedLibraries;
+	public static String QueryToolTip_Instance;
+	public static String QueryToolTip_AllInstances;
+	public static String QueryToolTip_SimpleFB;
+	public static String QueryToolTip_BasicFB;
+	public static String QueryToolTip_CompositeFB;
+	public static String QueryToolTip_ServiceInterfaceFB;
+	public static String QueryToolTip_FunctionFB;
+	public static String QueryToolTip_TypedSubapp;
+	public static String QueryToolTip_UntypedSubapp;
+	public static String QueryToolTip_Connection;
+	public static String QueryToolTip_Type;
+	public static String QueryToolTip_AllTypes;
+	public static String QueryToolTip_SimpleType;
+	public static String QueryToolTip_BasicType;
+	public static String QueryToolTip_CompositeType;
+	public static String QueryToolTip_ServiceInterfaceType;
+	public static String QueryToolTip_FunctionType;
+	public static String QueryToolTip_SubappType;
+	public static String QueryToolTip_StructType;
+	public static String QueryToolTip_AttributeType;
+	public static String QueryToolTip_Pin;
+	public static String QueryToolTip_ApplicationOccurrence;
+	public static String QueryToolTip_CompositeFBOccurrence;
+	public static String QueryToolTip_TypedSubappOccurrence;
+
 	static {
 		// initialize resource bundle
 		NLS.initializeMessages(BUNDLE_NAME, Messages.class);
