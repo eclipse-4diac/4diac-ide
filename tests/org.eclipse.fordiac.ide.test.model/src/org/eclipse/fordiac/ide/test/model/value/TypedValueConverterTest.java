@@ -12,6 +12,7 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.model.value;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -251,6 +252,30 @@ class TypedValueConverterTest {
 		return result;
 	}
 
+	@ParameterizedTest
+	@MethodSource("toValueTest")
+	void validateTest(final String typeName, final Object expected, final String string) {
+		final DataType type = typeLibrary.getDataTypeLibrary().getTypeIfExists(typeName);
+		assertNotNull(type, "type not found");
+		final TypedValueConverter converter = new TypedValueConverter(type);
+		if (expected instanceof final Class<?> expectedClass && Throwable.class.isAssignableFrom(expectedClass)) {
+			assertThrowsExactly(expectedClass.asSubclass(Throwable.class), () -> converter.validate(string));
+			assertThrowsExactly(expectedClass.asSubclass(Throwable.class),
+					() -> validateExact(converter, new Scanner(string)));
+		} else {
+			assertDoesNotThrow(() -> converter.validate(string));
+			assertDoesNotThrow(() -> validateExact(converter, new Scanner(string)));
+		}
+	}
+
+	void validateExact(final TypedValueConverter converter, final Scanner scanner) {
+		converter.validate(scanner);
+		// check if there is any remaining scanner input
+		if (scanner.findWithinHorizon("(?s).", 0) != null) {
+			throw new IllegalArgumentException();
+		}
+	}
+
 	@Test
 	void prefixProbeLeavesFollowingInputForCaller() {
 		final TypedValueConverter converter = new TypedValueConverter(ElementaryTypes.BOOL);
@@ -258,6 +283,9 @@ class TypedValueConverterTest {
 			final Scanner parsing = new Scanner(literal + ",tail");
 			assertEquals(Boolean.TRUE, converter.toValue(parsing));
 			assertEquals(",tail", parsing.findWithinHorizon(",tail", 0));
+			final Scanner validation = new Scanner(literal + ",tail");
+			converter.validate(validation);
+			assertEquals(",tail", validation.findWithinHorizon(",tail", 0));
 		}
 	}
 
@@ -400,7 +428,10 @@ class TypedValueConverterTest {
 		ECollections.setEList(enumType.getEnumeratedValues(), List.of(red, blue, green));
 		typeLibrary.addTypeEntry(new DataTypeEntryMock(enumType, typeLibrary, null));
 		assertEquals(red, new TypedValueConverter(enumType).toValue("red"));
+		assertThrowsExactly(IllegalArgumentException.class,
+				() -> new TypedValueConverter(enumType, true).toValue("red"));
 		assertEquals(blue, new TypedValueConverter(enumType).toValue("TestEnum#blue"));
+		assertEquals(blue, new TypedValueConverter(enumType, true).toValue("TestEnum#blue"));
 		assertEquals(green,
 				new TypedValueConverter(GenericTypes.ANY, typeLibrary.getDataTypeLibrary()).toValue("TestEnum#green"));
 	}

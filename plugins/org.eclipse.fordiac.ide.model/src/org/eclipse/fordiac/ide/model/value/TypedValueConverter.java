@@ -35,6 +35,7 @@ import org.eclipse.fordiac.ide.model.data.DateType;
 import org.eclipse.fordiac.ide.model.data.DintType;
 import org.eclipse.fordiac.ide.model.data.DirectlyDerivedType;
 import org.eclipse.fordiac.ide.model.data.DwordType;
+import org.eclipse.fordiac.ide.model.data.EnumeratedType;
 import org.eclipse.fordiac.ide.model.data.IntType;
 import org.eclipse.fordiac.ide.model.data.LdateType;
 import org.eclipse.fordiac.ide.model.data.LdtType;
@@ -121,6 +122,27 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 	}
 
 	public TypedValue toTypedValue(final String string) throws IllegalArgumentException {
+		final ParsedPrefix parsed = parsePrefix(string);
+		final ValueConverter<?> delegate = getValueConverter(parsed.type());
+		return new TypedValue(parsed.type(),
+				checkValue(parsed.type(), string, delegate.toValue(parsed.value()), strict));
+	}
+
+	@Override
+	public void validate(final String string) throws IllegalArgumentException {
+		final ParsedPrefix parsed = parsePrefix(string);
+		final ValueConverter<?> delegate = getValueConverter(parsed.type());
+		if (needsValue(parsed.type())) {
+			checkValue(parsed.type(), string, delegate.toValue(parsed.value()), strict);
+		} else {
+			delegate.validate(parsed.value());
+		}
+	}
+
+	private record ParsedPrefix(DataType type, String value) {
+	}
+
+	private ParsedPrefix parsePrefix(final String string) {
 		String value = string;
 		DataType valueType = type;
 		final Matcher matcher = TYPE_PREFIX_PATTERN.matcher(string);
@@ -132,12 +154,11 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 								valueType.getName(), type.getName()));
 			}
 			value = string.substring(matcher.end());
-		} else if (isTypePrefixRequired(type)) {
+		} else if (isTypePrefixRequired(type, strict)) {
 			throw new IllegalArgumentException(
 					MessageFormat.format(Messages.VALIDATOR_DatatypeRequiresTypeSpecifier, type.getName()));
 		}
-		final ValueConverter<?> delegate = getValueConverter(valueType);
-		return new TypedValue(valueType, checkValue(valueType, string, delegate.toValue(value), strict));
+		return new ParsedPrefix(valueType, value);
 	}
 
 	@Override
@@ -148,6 +169,24 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 
 	public TypedValue toTypedValue(final Scanner scanner)
 			throws IllegalArgumentException, NoSuchElementException, IllegalStateException {
+		final DataType valueType = parsePrefix(scanner);
+		final ValueConverter<?> delegate = getValueConverter(valueType);
+		return new TypedValue(valueType, checkValue(valueType, "<scanner>", delegate.toValue(scanner), strict)); //$NON-NLS-1$
+	}
+
+	@Override
+	public void validate(final Scanner scanner)
+			throws IllegalArgumentException, NoSuchElementException, IllegalStateException {
+		final DataType valueType = parsePrefix(scanner);
+		final ValueConverter<?> delegate = getValueConverter(valueType);
+		if (needsValue(valueType)) {
+			checkValue(valueType, "<scanner>", delegate.toValue(scanner), strict); //$NON-NLS-1$
+		} else {
+			delegate.validate(scanner);
+		}
+	}
+
+	protected DataType parsePrefix(final Scanner scanner) {
 		DataType valueType = type;
 		if (ValueConverter.skipOptional(scanner, TYPE_PREFIX_PATTERN)) {
 			valueType = getTypeFromPrefix(scanner.match().group(1));
@@ -156,12 +195,11 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 						MessageFormat.format(Messages.VALIDATOR_LITERAL_TYPE_INCOMPATIBLE_WITH_INPUT_TYPE,
 								valueType.getName(), type.getName()));
 			}
-		} else if (isTypePrefixRequired(type)) {
+		} else if (isTypePrefixRequired(type, strict)) {
 			throw new IllegalArgumentException(
 					MessageFormat.format(Messages.VALIDATOR_DatatypeRequiresTypeSpecifier, type.getName()));
 		}
-		final ValueConverter<?> delegate = getValueConverter(valueType);
-		return new TypedValue(valueType, checkValue(valueType, "<scanner>", delegate.toValue(scanner), strict)); //$NON-NLS-1$
+		return valueType;
 	}
 
 	@SuppressWarnings("unchecked")
@@ -204,6 +242,7 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 		case final DateAndTimeType _ -> DATE_AND_TIME_SHORT_FORM;
 		case final LdtType _ -> LDATE_AND_TIME_SHORT_FORM;
 		case final DirectlyDerivedType derived -> getPrefixFromType(derived.getBaseType());
+		case final EnumeratedType _ -> PackageNameHelper.getFullTypeName(type);
 		case null, default -> ""; //$NON-NLS-1$
 		};
 	}
@@ -217,12 +256,21 @@ public final class TypedValueConverter implements ValueConverter<Object> {
 		return valueConverter;
 	}
 
-	private static boolean isTypePrefixRequired(final DataType type) {
+	private static boolean isTypePrefixRequired(final DataType type, final boolean strict) {
 		return switch (type) {
 		case null -> false;
 		case final AnyDurationType _,final AnyDateType _ -> true;
-		case final DirectlyDerivedType derivedType -> isTypePrefixRequired(derivedType.getBaseType());
+		case final DirectlyDerivedType derivedType -> isTypePrefixRequired(derivedType.getBaseType(), strict);
+		case final EnumeratedType _ -> strict;
 		default -> IecTypes.GenericTypes.isAnyType(type);
+		};
+	}
+
+	private static boolean needsValue(final DataType type) {
+		return switch (type) {
+		case final AnyNumType _,final AnyBitType _,final AnyCharType _ -> true;
+		case final DirectlyDerivedType derivedType -> needsValue(derivedType.getBaseType());
+		case null, default -> false;
 		};
 	}
 

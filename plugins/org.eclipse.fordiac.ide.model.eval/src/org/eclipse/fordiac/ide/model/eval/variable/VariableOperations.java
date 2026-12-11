@@ -147,7 +147,7 @@ public final class VariableOperations {
 					return newVariable(varDeclaration.getName(), evaluateResultType(varDeclaration),
 							cache.computeInitialValueIfAbsent(typeVariable, VariableOperations::doEvaluateValue));
 				}
-			} catch (final InterruptedException e) {
+			} catch (final InterruptedException _) {
 				Thread.currentThread().interrupt();
 			}
 		}
@@ -161,7 +161,7 @@ public final class VariableOperations {
 				final VarDeclaration typeVariable = varDeclaration.findInTypeInterface();
 				return newVariable(varDeclaration.getName(), evaluateResultType(varDeclaration),
 						cache.computeInitialValueIfAbsent(typeVariable, VariableOperations::doEvaluateValue));
-			} catch (final InterruptedException e) {
+			} catch (final InterruptedException _) {
 				Thread.currentThread().interrupt();
 			}
 		}
@@ -199,7 +199,7 @@ public final class VariableOperations {
 		final VarDeclaration declaration = withValue(varDeclaration, initialValue);
 		try {
 			return doEvaluateVariable(declaration, explicitlyInitialized);
-		} catch (final InterruptedException e) {
+		} catch (final InterruptedException _) {
 			Thread.currentThread().interrupt();
 		}
 		return newVariable(declaration.getName(), evaluateResultType(declaration));
@@ -223,7 +223,7 @@ public final class VariableOperations {
 					return variableEvaluator.evaluateVariable();
 				}
 				throw new UnsupportedOperationException(Messages.VariableOperations_NoEvaluatorForAttribute);
-			} catch (final InterruptedException e) {
+			} catch (final InterruptedException _) {
 				Thread.currentThread().interrupt();
 			}
 		}
@@ -248,7 +248,7 @@ public final class VariableOperations {
 				return evaluateVariable(variableEvaluator, explicitlyInitialized);
 			}
 			throw new UnsupportedOperationException(Messages.VariableOperations_NoEvaluatorForAttribute);
-		} catch (final InterruptedException e) {
+		} catch (final InterruptedException _) {
 			Thread.currentThread().interrupt();
 		}
 		return newVariable(declaration.getName(), declaration.getType());
@@ -263,7 +263,7 @@ public final class VariableOperations {
 					return variableEvaluator.evaluateVariable();
 				}
 				throw new UnsupportedOperationException(Messages.VariableOperations_NoEvaluatorForDirectlyDerivedType);
-			} catch (final InterruptedException e) {
+			} catch (final InterruptedException _) {
 				Thread.currentThread().interrupt();
 			}
 		}
@@ -288,7 +288,7 @@ public final class VariableOperations {
 				return evaluateVariable(variableEvaluator, explicitlyInitialized);
 			}
 			throw new UnsupportedOperationException(Messages.VariableOperations_NoEvaluatorForDirectlyDerivedType);
-		} catch (final InterruptedException e) {
+		} catch (final InterruptedException _) {
 			Thread.currentThread().interrupt();
 		}
 		return newVariable(declaration.getName(), declaration.getBaseType());
@@ -298,7 +298,7 @@ public final class VariableOperations {
 		if (decl.isArray()) {
 			try (EvaluatorCache cache = EvaluatorCache.open()) {
 				return cache.computeResultTypeIfAbsent(decl, VariableOperations::doEvaluateResultType);
-			} catch (final InterruptedException e) {
+			} catch (final InterruptedException _) {
 				Thread.currentThread().interrupt();
 			}
 		}
@@ -366,7 +366,7 @@ public final class VariableOperations {
 			} catch (final EvaluatorException e) {
 				errors.add(e.getMessage());
 				return false;
-			} catch (final InterruptedException e) {
+			} catch (final InterruptedException _) {
 				Thread.currentThread().interrupt();
 			}
 		}
@@ -388,7 +388,7 @@ public final class VariableOperations {
 			} catch (final EvaluatorException e) {
 				errors.add(e.getMessage());
 				return false;
-			} catch (final InterruptedException e) {
+			} catch (final InterruptedException _) {
 				Thread.currentThread().interrupt();
 			}
 		}
@@ -409,7 +409,7 @@ public final class VariableOperations {
 			} catch (final EvaluatorException e) {
 				errors.add(e.getMessage());
 				return false;
-			} catch (final InterruptedException e) {
+			} catch (final InterruptedException _) {
 				Thread.currentThread().interrupt();
 			}
 		}
@@ -430,7 +430,7 @@ public final class VariableOperations {
 			} catch (final EvaluatorException e) {
 				errors.add(e.getMessage());
 				return false;
-			} catch (final InterruptedException e) {
+			} catch (final InterruptedException _) {
 				Thread.currentThread().interrupt();
 			}
 		}
@@ -551,14 +551,17 @@ public final class VariableOperations {
 	}
 
 	public static boolean isSimpleInitialValue(final VarDeclaration varDeclaration) {
-		if (varDeclaration.isArray()) {
-			return false;
-		}
 		if (hasDeclaredInitialValue(varDeclaration)) {
 			try {
-				new TypedValueConverter(varDeclaration.getType(), true)
-						.toValue(getDeclaredInitialValue(varDeclaration));
-			} catch (final Exception e) {
+				if (varDeclaration.isArray()) {
+					new TypedValueConverter(TypeDeclarationParser.parseTypeDeclaration(varDeclaration.getType(),
+							varDeclaration.getArraySizeString()), true)
+							.validate(getDeclaredInitialValue(varDeclaration));
+				} else {
+					new TypedValueConverter(varDeclaration.getType(), true)
+							.validate(getDeclaredInitialValue(varDeclaration));
+				}
+			} catch (final Exception _) {
 				return false;
 			}
 		}
@@ -568,8 +571,8 @@ public final class VariableOperations {
 	public static boolean isSimpleAttributeValue(final Attribute attribute) {
 		if (hasValue(attribute) && attribute.getType() instanceof final AnyType type) {
 			try {
-				new TypedValueConverter(type, true).toValue(attribute.getValue());
-			} catch (final Exception e) {
+				new TypedValueConverter(type, true).validate(attribute.getValue());
+			} catch (final Exception _) {
 				return false;
 			}
 		}
