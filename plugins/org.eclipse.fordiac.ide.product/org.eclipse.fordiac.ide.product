@@ -59,6 +59,7 @@
       <feature id="org.eclipse.fordiac.ide.deployment.feature"/>
       <feature id="org.eclipse.fordiac.ide.export.feature"/>
       <feature id="org.eclipse.fordiac.ide.interpreter.feature"/>
+      <feature id="org.eclipse.fordiac.ide.library.uao.feature"/>
       <feature id="org.eclipse.fordiac.ide.runtime.feature"/>
       <feature id="org.eclipse.fordiac.ide.structuredtext.feature"/>
       <feature id="org.eclipse.fordiac.ide.typeeditor.feature"/>

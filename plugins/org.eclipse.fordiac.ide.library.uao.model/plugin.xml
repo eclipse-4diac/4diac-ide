@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.0"?>
+
+<!--
+ /*******************************************************************************
+  * Copyright (c) 2026 Osoft e.U.
+  *
+  * This program and the accompanying materials are made available under the
+  * terms of the Eclipse Public License 2.0 which is available at
+  * http://www.eclipse.org/legal/epl-2.0.
+  *
+  * SPDX-License-Identifier: EPL-2.0
+  *
+  * Contributors:
+  *  Michael Oberlehner - initial API and implementation and/or initial documentation
+  *******************************************************************************/
+-->
+
+<plugin>
+
+   <extension point="org.eclipse.emf.ecore.generated_package">
+      <!-- @generated manifest -->
+      <package
+            uri="http://tempuri.org/library-mgmt"
+            class="org.eclipse.fordiac.ide.library.uao.model.mgmt.MgmtPackage"
+            genModel="model/manifest.genmodel"/>
+   </extension>
+
+   <extension point="org.eclipse.emf.ecore.extension_parser">
+      <!-- @generated manifest -->
+      <parser
+            type="mgmt"
+            class="org.eclipse.fordiac.ide.library.uao.model.mgmt.util.MgmtResourceFactoryImpl"/>
+   </extension>
+
+</plugin>
