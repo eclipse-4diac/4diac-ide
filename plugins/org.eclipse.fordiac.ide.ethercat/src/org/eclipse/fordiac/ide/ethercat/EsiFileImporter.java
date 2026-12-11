@@ -379,7 +379,7 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 		transformer.transform(new DOMSource(doc), new StreamResult(file));
 	}
 
-	private Document createFB(final Device device) throws ParserConfigurationException, XPathExpressionException {
+	Document createFB(final Device device) throws ParserConfigurationException, XPathExpressionException {
 		final Document doc = createBasicFB(device.deviceType, device.getFBType(), device.comment, device.revisionNo);
 		final Element interfaceListElement = getElementByXPath(doc, "//InterfaceList"); //$NON-NLS-1$
 		final Element inputVarsElement = getElementByXPath(doc, "//InputVars"); //$NON-NLS-1$
@@ -405,7 +405,7 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 		return doc;
 	}
 
-	private Document createFB(final Module module) throws ParserConfigurationException, XPathExpressionException {
+	Document createFB(final Module module) throws ParserConfigurationException, XPathExpressionException {
 		final Document doc = createBasicFB(module.moduleType, module.getFbType(), module.comment, null);
 		final Element interfaceListElement = getElementByXPath(doc, "//InterfaceList"); //$NON-NLS-1$
 		final Element inputVarsElement = getElementByXPath(doc, "//InputVars"); //$NON-NLS-1$
@@ -473,7 +473,7 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 			for (final PdoEntry entry : pdo.pdoEntries) {
 				final String diName = prefix + (pdoEntryIndex + 1);
 				addElement(doc, inputVarsElement, "VarDeclaration", //$NON-NLS-1$
-						Map.of("Name", diName, "Type", "WSTRING", "Comment", //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+						Map.of("Name", diName, "Type", "STRING", "Comment", //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
 								entry.comment == null ? "" : entry.comment)); //$NON-NLS-1$
 				addElement(doc, mapElement, "With", "Var", diName); //$NON-NLS-1$ //$NON-NLS-2$
 				pdoEntryIndex++;
