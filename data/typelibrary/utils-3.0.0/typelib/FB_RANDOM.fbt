@@ -3,6 +3,8 @@
 <FBType Name="FB_RANDOM" Comment="Generate a REAL Randomly">
 	<Identification Standard="61499-1" Classification="Mathematic" Function="RANDOM" Type="Mathematical function" Description="Copyright (c) 2012 Profactor GmbH&#10; &#10;This program and the accompanying materials are made&#10;available under the terms of the Eclipse Public License 2.0&#10;which is available at https://www.eclipse.org/legal/epl-2.0/&#10;&#10;SPDX-License-Identifier: EPL-2.0 ">
 	</Identification>
+	<VersionInfo Version="3.0.1" Author="Franz Höpfinger" Date="2026-12-10" Remarks="align algorithms with 4diac FORTE">
+	</VersionInfo>
 	<VersionInfo Version="3.0" Author="Patrick Aigner" Date="2025-04-14" Remarks="changed package">
 	</VersionInfo>
 	<VersionInfo Organization="Profactor GmbH" Version="1.0" Author="Gerhard Ebenhofer" Date="2012-05-31">
@@ -47,16 +49,17 @@
 			<ECTransition Source="State" Destination="START" Condition="1" Comment="" x="1585" y="680"/>
 		</ECC>
 		<Algorithm Name="INIT" Comment="ALG">
-			<Other Language="AnyText"><![CDATA[// WARNING - Don't forget to add #include <time.h>
-
-if (SEED() == 0) {
-  srand( (unsigned int) time(NULL) );
+			<Other Language="AnyText"><![CDATA[// needs #include <random> and the members
+// std::random_device mRandomDevice; std::mt19937 mRandomGenerator;
+// std::uniform_real_distribution<float> mDistribution;
+if (static_cast<CIEC_UINT::TValueType>(var_SEED) == 0) {
+  mRandomGenerator.seed(mRandomDevice());
 } else {
-  srand( SEED() );
+  mRandomGenerator.seed(static_cast<CIEC_UINT::TValueType>(var_SEED));
 }]]></Other>
 		</Algorithm>
 		<Algorithm Name="REQ" Comment="Normally executed algorithm">
-			<Other Language="AnyText"><![CDATA[VAL() = (TForteFloat) ((rand() % 32767) / 100000.0); // RAND_MAX is a constant defined in <cstdlib>. Its default value may vary between implementations but it is granted to be at least 32767.
+			<Other Language="AnyText"><![CDATA[var_VAL = CIEC_REAL(mDistribution(mRandomGenerator)); // uniform in [0, 1)
 ]]></Other>
 		</Algorithm>
 	</BasicFB>
