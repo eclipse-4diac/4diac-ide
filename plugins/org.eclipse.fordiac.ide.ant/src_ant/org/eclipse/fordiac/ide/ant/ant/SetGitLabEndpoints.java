@@ -59,10 +59,14 @@ public class SetGitLabEndpoints extends Task {
 			throw new BuildException("No GitLab endpoints configured"); //$NON-NLS-1$
 		}
 
-		final List<GitLabEndpoint> endpointsToSave = append ? mergeWithStoredEndpoints(configuredEndpoints)
-				: configuredEndpoints;
-		GitLabEndpointsStore.saveEndpoints(endpointsToSave);
-		verifyStoredEndpoints(configuredEndpoints);
+		try {
+			final List<GitLabEndpoint> endpointsToSave = append ? mergeWithStoredEndpoints(configuredEndpoints)
+					: configuredEndpoints;
+			GitLabEndpointsStore.saveEndpoints(endpointsToSave);
+			verifyStoredEndpoints(configuredEndpoints);
+		} catch (final IllegalStateException e) {
+			throw new BuildException(e.getMessage(), e, getLocation());
+		}
 		log(MessageFormat.format("Configured {0} GitLab endpoint(s)", //$NON-NLS-1$
 				Integer.valueOf(configuredEndpoints.size())));
 	}

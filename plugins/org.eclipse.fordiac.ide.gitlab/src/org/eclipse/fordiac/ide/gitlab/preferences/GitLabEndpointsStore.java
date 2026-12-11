@@ -15,31 +15,26 @@ package org.eclipse.fordiac.ide.gitlab.preferences;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
+import java.util.function.Supplier;
 
-import org.eclipse.core.runtime.ILog;
+import org.eclipse.core.runtime.Platform;
 import org.eclipse.core.runtime.preferences.DefaultScope;
 import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.equinox.security.storage.ISecurePreferences;
 import org.eclipse.equinox.security.storage.SecurePreferencesFactory;
 import org.eclipse.equinox.security.storage.StorageException;
+import org.eclipse.fordiac.ide.gitlab.Messages;
+import org.osgi.framework.FrameworkUtil;
 import org.osgi.service.prefs.BackingStoreException;
 import org.osgi.service.prefs.Preferences;
 
 /**
- * Loads and saves configured GitLab endpoints.
- *
- * Plain preferences store one node per endpoint under:
- *
- * <pre>
- * /org.eclipse.fordiac.ide.gitlab/endpoints/&lt;endpoint-name&gt;/url
- * </pre>
- *
- * Tokens are stored encrypted in Eclipse Secure Storage (Equinox Secure
- * Preferences) using the same endpoint node names.
+ * Loads and saves workspace-local GitLab endpoints. Tokens remain encrypted in
+ * Equinox Secure Storage. The shared keyring is read only when migrating older
+ * endpoint configurations.
  */
 public final class GitLabEndpointsStore {
 
@@ -48,62 +43,72 @@ public final class GitLabEndpointsStore {
 	private static final String TOKEN_KEY = "token"; //$NON-NLS-1$
 	private static final String LEGACY_ENDPOINT_NAME = "Legacy"; //$NON-NLS-1$
 
+	private static WorkspaceGitLabEndpoints workspaceStorage;
+
 	private GitLabEndpointsStore() {
 	}
 
-	public static List<GitLabEndpoint> loadEndpoints() {
-		final IEclipsePreferences prefs = InstanceScope.INSTANCE.getNode(PreferenceConstants.P_GITLAB_PREFERENCE_ID);
-		final List<GitLabEndpoint> storedEndpoints = loadStoredEndpoints(prefs);
-		return migrateOldEndpoints(prefs, storedEndpoints);
+	private static WorkspaceGitLabEndpoints getWorkspaceStorage() throws IOException {
+		if (workspaceStorage == null) {
+			final var location = Platform.getStateLocation(FrameworkUtil.getBundle(GitLabEndpointsStore.class));
+			workspaceStorage = WorkspaceGitLabEndpoints.open(location.append("gitlab-endpoints").toFile().toPath(), //$NON-NLS-1$
+					Map.of());
+		}
+		return workspaceStorage;
 	}
 
-	private static List<GitLabEndpoint> loadStoredEndpoints(final IEclipsePreferences prefs) {
+	public static synchronized List<GitLabEndpoint> loadEndpoints() {
+		try {
+			return loadEndpoints(InstanceScope.INSTANCE.getNode(PreferenceConstants.P_GITLAB_PREFERENCE_ID),
+					getWorkspaceStorage(), GitLabEndpointsStore::getSecureEndpointsRoot);
+		} catch (final IOException | StorageException | BackingStoreException e) {
+			throw new IllegalStateException(Messages.GitLabEndpointsStore_load_failed, e);
+		}
+	}
+
+	static List<GitLabEndpoint> loadEndpoints(final IEclipsePreferences prefs, final WorkspaceGitLabEndpoints storage,
+			final Supplier<ISecurePreferences> legacyStorage)
+			throws IOException, StorageException, BackingStoreException {
+		if (!storage.isInitialized()) {
+			final List<GitLabEndpoint> endpoints = migrateOldEndpoints(prefs,
+					loadStoredEndpoints(prefs, legacyStorage));
+			storage.save(endpoints);
+		}
+		removeLegacyPreferences(prefs);
+		return storage.load();
+	}
+
+	private static List<GitLabEndpoint> loadStoredEndpoints(final IEclipsePreferences prefs,
+			final Supplier<ISecurePreferences> legacyStorage) throws BackingStoreException, StorageException {
 		final Preferences endpointsRoot = prefs.node(ENDPOINTS_NODE);
 		final List<GitLabEndpoint> result = new ArrayList<>();
 
-		try {
-			final String[] children = endpointsRoot.childrenNames();
-			Arrays.sort(children, String.CASE_INSENSITIVE_ORDER);
-			for (final String endpointName : children) {
-				if (!GitLabEndpoint.isValidName(endpointName)) {
-					continue;
-				}
-				final Preferences endpointNode = endpointsRoot.node(endpointName);
-				final String url = endpointNode.get(URL_KEY, ""); //$NON-NLS-1$
-				final String token = getTokenSecure(endpointName);
-				final GitLabEndpoint endpoint = new GitLabEndpoint(endpointName, url, token);
-				if (!endpoint.name().isBlank() && !endpoint.url().isBlank()) {
-					result.add(endpoint);
-				}
+		final String[] children = endpointsRoot.childrenNames();
+		Arrays.sort(children, String.CASE_INSENSITIVE_ORDER);
+		for (final String endpointName : children) {
+			if (!GitLabEndpoint.isValidName(endpointName)) {
+				continue;
 			}
-		} catch (final BackingStoreException e) {
-			ILog.get().warn("Loading GitLab endpoints failed", e); //$NON-NLS-1$
+			final Preferences endpointNode = endpointsRoot.node(endpointName);
+			final String url = endpointNode.get(URL_KEY, ""); //$NON-NLS-1$
+			final ISecurePreferences secure = legacyStorage.get();
+			final String token = secure != null && secure.nodeExists(endpointName)
+					? secure.node(endpointName).get(TOKEN_KEY, "") //$NON-NLS-1$
+					: ""; //$NON-NLS-1$
+			final GitLabEndpoint endpoint = new GitLabEndpoint(endpointName, url, token);
+			if (!endpoint.name().isBlank() && !endpoint.url().isBlank()) {
+				result.add(endpoint);
+			}
 		}
 
 		return result;
 	}
 
-	public static void saveEndpoints(final List<GitLabEndpoint> endpoints) {
-		final IEclipsePreferences prefs = InstanceScope.INSTANCE.getNode(PreferenceConstants.P_GITLAB_PREFERENCE_ID);
-		final Preferences endpointsRoot = prefs.node(ENDPOINTS_NODE);
-		final ISecurePreferences secureEndpointsRoot = getSecureEndpointsRoot();
-		final List<GitLabEndpoint> normalized = normalizeEndpoints(endpoints);
-		final List<String> names = normalized.stream().map(GitLabEndpoint::name).toList();
-
+	public static synchronized void saveEndpoints(final List<GitLabEndpoint> endpoints) {
 		try {
-			removeMissingPlainNodes(endpointsRoot, names);
-			removeMissingSecureNodes(secureEndpointsRoot, names);
-
-			for (final GitLabEndpoint endpoint : normalized) {
-				final Preferences endpointNode = endpointsRoot.node(endpoint.name());
-				endpointNode.put(URL_KEY, endpoint.url());
-				putTokenSecure(endpoint.name(), endpoint.token());
-			}
-
-			prefs.flush();
-			SecurePreferencesFactory.getDefault().flush();
-		} catch (final BackingStoreException | IOException e) {
-			ILog.get().warn("Saving GitLab endpoints failed", e); //$NON-NLS-1$
+			getWorkspaceStorage().save(normalizeEndpoints(endpoints));
+		} catch (final IOException | StorageException e) {
+			throw new IllegalStateException(Messages.GitLabEndpointsStore_save_failed, e);
 		}
 	}
 
@@ -120,42 +125,28 @@ public final class GitLabEndpointsStore {
 		return normalized;
 	}
 
-	private static void removeMissingPlainNodes(final Preferences endpointsRoot, final Collection<String> names)
-			throws BackingStoreException {
-		for (final String existingChild : endpointsRoot.childrenNames()) {
-			if (!names.contains(existingChild)) {
-				endpointsRoot.node(existingChild).removeNode();
-			}
-		}
-	}
-
-	private static void removeMissingSecureNodes(final ISecurePreferences secureEndpointsRoot,
-			final Collection<String> names) {
-		for (final String existingChild : secureEndpointsRoot.childrenNames()) {
-			if (!names.contains(existingChild)) {
-				secureEndpointsRoot.node(existingChild).removeNode();
-			}
-		}
-	}
-
-	public static void removeToken(final String endpointName) {
+	public static synchronized void removeToken(final String endpointName) {
 		if (!GitLabEndpoint.isValidName(endpointName)) {
 			return;
 		}
+		final List<GitLabEndpoint> endpoints = loadEndpoints().stream()
+				.map(endpoint -> endpoint.name().equals(endpointName)
+						? new GitLabEndpoint(endpoint.name(), endpoint.url(), "") //$NON-NLS-1$
+						: endpoint)
+				.toList();
 		try {
-			getSecureEndpointsRoot().node(endpointName).removeNode();
-			SecurePreferencesFactory.getDefault().flush();
-		} catch (final IOException e) {
-			ILog.get().warn("Removing secure token failed", e); //$NON-NLS-1$
+			getWorkspaceStorage().save(endpoints);
+		} catch (final IOException | StorageException e) {
+			throw new IllegalStateException(Messages.GitLabEndpointsStore_save_failed, e);
 		}
 	}
 
-	/**
-	 * LEGACY migration: migrate the old URL and optional token preferences into an
-	 * endpoint entry named "Legacy".
-	 */
-	protected static List<GitLabEndpoint> migrateOldEndpoints(final IEclipsePreferences prefs) {
-		return migrateOldEndpoints(prefs, loadStoredEndpoints(prefs));
+	protected static synchronized List<GitLabEndpoint> migrateOldEndpoints(final IEclipsePreferences prefs) {
+		try {
+			return loadEndpoints(prefs, getWorkspaceStorage(), GitLabEndpointsStore::getSecureEndpointsRoot);
+		} catch (final IOException | StorageException | BackingStoreException e) {
+			throw new IllegalStateException(Messages.GitLabEndpointsStore_load_failed, e);
+		}
 	}
 
 	private static List<GitLabEndpoint> migrateOldEndpoints(final IEclipsePreferences prefs,
@@ -171,25 +162,15 @@ public final class GitLabEndpointsStore {
 		final GitLabEndpoint matchingEndpoint = findMatchingEndpoint(result, legacyUrl, legacyToken);
 		if (matchingEndpoint != null) {
 			if (legacyToken.isBlank() || !matchingEndpoint.token().isBlank()) {
-				removeLegacyPreferences(prefs);
 				return result;
 			}
 			endpointName = matchingEndpoint.name();
 		} else {
-			try {
-				endpointName = findLegacyEndpointName(result, legacyUrl, legacyToken);
-			} catch (final StorageException | RuntimeException e) {
-				ILog.get().warn("Finding a name for the migrated GitLab endpoint failed", e); //$NON-NLS-1$
-				return result;
-			}
+			endpointName = findLegacyEndpointName(result);
 		}
 
 		final GitLabEndpoint migrated = new GitLabEndpoint(endpointName, legacyUrl, legacyToken);
 		addOrReplaceEndpoint(result, migrated);
-		if (!saveMigratedEndpoint(prefs, migrated)) {
-			return result;
-		}
-		removeLegacyPreferences(prefs);
 		return result;
 	}
 
@@ -206,53 +187,39 @@ public final class GitLabEndpointsStore {
 				.findFirst().orElse(null);
 	}
 
-	private static void removeLegacyPreferences(final IEclipsePreferences prefs) {
+	private static void removeLegacyPreferences(final IEclipsePreferences prefs) throws BackingStoreException {
+		if (getLegacyUrl(prefs).isBlank()) {
+			return;
+		}
 		if (prefs.get(PreferenceConstants.P_GITLAB_URL, null) == null
 				&& prefs.get(PreferenceConstants.P_GITLAB_TOKEN, null) == null) {
 			return;
 		}
+		final String url = prefs.get(PreferenceConstants.P_GITLAB_URL, null);
+		final String token = prefs.get(PreferenceConstants.P_GITLAB_TOKEN, null);
 		prefs.remove(PreferenceConstants.P_GITLAB_URL);
 		prefs.remove(PreferenceConstants.P_GITLAB_TOKEN);
 		try {
 			prefs.flush();
 		} catch (final BackingStoreException e) {
-			ILog.get().warn("Saving migrated GitLab endpoint failed", e); //$NON-NLS-1$
+			if (url != null) {
+				prefs.put(PreferenceConstants.P_GITLAB_URL, url);
+			}
+			if (token != null) {
+				prefs.put(PreferenceConstants.P_GITLAB_TOKEN, token);
+			}
+			throw e;
 		}
 	}
 
-	private static String findLegacyEndpointName(final List<GitLabEndpoint> endpoints, final String legacyUrl,
-			final String legacyToken) throws StorageException {
-		final ISecurePreferences secureEndpointsRoot = getSecureEndpointsRoot();
-		final List<String> existingSecureNames = Arrays.asList(secureEndpointsRoot.childrenNames());
+	private static String findLegacyEndpointName(final List<GitLabEndpoint> endpoints) {
 		for (int suffix = 0; suffix < Integer.MAX_VALUE; suffix++) {
-			final String candidateName = createLegacyEndpointName(suffix);
-			final GitLabEndpoint existingEndpoint = findEndpoint(endpoints, candidateName);
-			final String existingToken = readExistingSecureToken(secureEndpointsRoot, existingSecureNames,
-					candidateName);
-			if (canUseLegacyEndpointName(existingEndpoint, existingToken, legacyUrl, legacyToken)) {
-				return candidateName;
+			final String candidate = suffix == 0 ? LEGACY_ENDPOINT_NAME : LEGACY_ENDPOINT_NAME + suffix;
+			if (findEndpoint(endpoints, candidate) == null) {
+				return candidate;
 			}
 		}
 		throw new IllegalStateException("No name available for the migrated GitLab endpoint"); //$NON-NLS-1$
-	}
-
-	private static String createLegacyEndpointName(final int suffix) {
-		return suffix == 0 ? LEGACY_ENDPOINT_NAME : LEGACY_ENDPOINT_NAME + suffix;
-	}
-
-	private static String readExistingSecureToken(final ISecurePreferences secureEndpointsRoot,
-			final Collection<String> existingSecureNames, final String endpointName) throws StorageException {
-		if (!existingSecureNames.contains(endpointName)) {
-			return ""; //$NON-NLS-1$
-		}
-		return secureEndpointsRoot.node(endpointName).get(TOKEN_KEY, ""); //$NON-NLS-1$
-	}
-
-	private static boolean canUseLegacyEndpointName(final GitLabEndpoint existingEndpoint, final String existingToken,
-			final String legacyUrl, final String legacyToken) {
-		final boolean urlIsCompatible = existingEndpoint == null || existingEndpoint.url().equals(legacyUrl);
-		final boolean tokenIsCompatible = existingToken.isBlank() || existingToken.equals(legacyToken);
-		return urlIsCompatible && tokenIsCompatible;
 	}
 
 	private static GitLabEndpoint findEndpoint(final List<GitLabEndpoint> endpoints, final String name) {
@@ -268,47 +235,15 @@ public final class GitLabEndpointsStore {
 		}
 	}
 
-	private static boolean saveMigratedEndpoint(final IEclipsePreferences prefs, final GitLabEndpoint endpoint) {
-		if (!endpoint.token().isBlank() && !putTokenSecure(endpoint.name(), endpoint.token())) {
-			return false;
-		}
-		try {
-			prefs.node(ENDPOINTS_NODE).node(endpoint.name()).put(URL_KEY, endpoint.url());
-			prefs.flush();
-			return true;
-		} catch (final BackingStoreException | RuntimeException e) {
-			ILog.get().warn("Saving migrated GitLab endpoint failed", e); //$NON-NLS-1$
-			return false;
-		}
-	}
-
-	private static boolean putTokenSecure(final String endpointName, final String token) {
-		if (!GitLabEndpoint.isValidName(endpointName) || Objects.toString(token, "").isBlank()) { //$NON-NLS-1$
-			return false;
-		}
-		try {
-			getSecureEndpointsRoot().node(endpointName).put(TOKEN_KEY, token, true);
-			SecurePreferencesFactory.getDefault().flush();
-			return true;
-		} catch (final StorageException | IOException | RuntimeException e) {
-			ILog.get().warn("Saving secure token failed", e); //$NON-NLS-1$
-			return false;
-		}
-	}
-
-	private static String getTokenSecure(final String endpointName) {
-		if (!GitLabEndpoint.isValidName(endpointName)) {
-			return ""; //$NON-NLS-1$
-		}
-		try {
-			return getSecureEndpointsRoot().node(endpointName).get(TOKEN_KEY, ""); //$NON-NLS-1$
-		} catch (final StorageException e) {
-			return ""; //$NON-NLS-1$
-		}
-	}
-
 	private static ISecurePreferences getSecureEndpointsRoot() {
-		return SecurePreferencesFactory.getDefault().node(PreferenceConstants.P_GITLAB_PREFERENCE_ID)
-				.node(ENDPOINTS_NODE);
+		return getSecureEndpointsRoot(SecurePreferencesFactory.getDefault());
+	}
+
+	static ISecurePreferences getSecureEndpointsRoot(final ISecurePreferences root) {
+		if (root == null) {
+			throw new IllegalStateException(Messages.GitLabEndpointsStore_load_failed);
+		}
+		final String path = PreferenceConstants.P_GITLAB_PREFERENCE_ID + "/" + ENDPOINTS_NODE; //$NON-NLS-1$
+		return root.nodeExists(path) ? root.node(path) : null;
 	}
 }
