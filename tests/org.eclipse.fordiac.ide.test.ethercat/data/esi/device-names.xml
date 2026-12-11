@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<EtherCATInfo>
+  <Vendor>
+    <Id>#x00000002</Id>
+    <Name LcId="1033">Test Vendor</Name>
+  </Vendor>
+  <Descriptions>
+    <Devices>
+      <!-- empty type text: name and comment come from the English <Name>; the nested entry comment is not used -->
+      <Device Physics="Y">
+        <Type ProductCode="#x00002001" RevisionNo="#x00000001"></Type>
+        <Name LcId="1031">Koppler ohne Typtext</Name>
+        <Name LcId="1033">Coupler without type text</Name>
+        <TxPdo Sm="3" Fixed="1" Mandatory="1">
+          <Index>#x1a00</Index>
+          <Name>Status</Name>
+          <Entry>
+            <Index>#x6000</Index>
+            <SubIndex>1</SubIndex>
+            <BitLen>8</BitLen>
+            <Name>Status</Name>
+            <Comment>Nested entry comment</Comment>
+            <DataType>USINT</DataType>
+          </Entry>
+        </TxPdo>
+      </Device>
+      <!-- direct <Comment> child wins over <Name> -->
+      <Device Physics="Y">
+        <Type ProductCode="#x00002002" RevisionNo="#x00000001">WithComment</Type>
+        <Name LcId="1033">Device name</Name>
+        <Comment>Device comment</Comment>
+      </Device>
+      <!-- '#x0x6041' is read as 0x6041 (as FORTE does); a non-numeric index is skipped and reported -->
+      <Device Physics="Y">
+        <Type ProductCode="#x00002003" RevisionNo="#x00000001">OddIndices</Type>
+        <Name LcId="1033">Odd entry indices</Name>
+        <TxPdo Sm="3" Fixed="1" Mandatory="1">
+          <Index>#x1a00</Index>
+          <Name>Inputs</Name>
+          <Entry>
+            <Index>#x0x6041</Index>
+            <SubIndex>0</SubIndex>
+            <BitLen>16</BitLen>
+            <Name>statusword</Name>
+            <DataType>UINT</DataType>
+          </Entry>
+          <Entry>
+            <Index>#xZZ</Index>
+            <SubIndex>0</SubIndex>
+            <BitLen>16</BitLen>
+            <Name>broken</Name>
+            <DataType>UINT</DataType>
+          </Entry>
+        </TxPdo>
+      </Device>
+    </Devices>
+  </Descriptions>
+</EtherCATInfo>

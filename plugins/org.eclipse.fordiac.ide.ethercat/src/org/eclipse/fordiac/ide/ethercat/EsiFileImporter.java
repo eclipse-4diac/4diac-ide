@@ -10,6 +10,7 @@
  * Contributors:
  *   Zijun Tang - initial API and implementation
  *   Tim Grocki - add the io library dependency on ESI import
+ *   Moritz Pflaum - author of generated types, report import warnings
  *******************************************************************************/
 package org.eclipse.fordiac.ide.ethercat;
 
@@ -58,6 +59,7 @@ import org.eclipse.fordiac.ide.ethercat.model.PdoEntry;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.model.libraryElement.AutomationSystem;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryTags;
+import org.eclipse.fordiac.ide.ui.FordiacMessages;
 import org.eclipse.fordiac.ide.typemanagement.navigator.TypeLibRootElement;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.viewers.IStructuredSelection;
@@ -135,8 +137,9 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 					Messages.EsiFileImporter_NoProjectSelected);
 			return false;
 		}
+		EsiFileParser esiFileParser = null;
 		try {
-			final EsiFileParser esiFileParser = new EsiFileParser(page.getEsiFilePath());
+			esiFileParser = new EsiFileParser(page.getEsiFilePath());
 			vendorName = EsiFileParser.replaceSpecialChars(esiFileParser.getVendorName());
 			if (vendorName == null || vendorName.isBlank()) {
 				vendorName = "UnknownVendor"; //$NON-NLS-1$
@@ -184,7 +187,11 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 				warnMissingIoLibrary();
 			}
 			project.refreshLocal(IResource.DEPTH_INFINITE, null);
+			reportWarnings(esiFileParser.getWarnings());
 		} catch (final Exception e) {
+			if (esiFileParser != null) {
+				logImportWarnings(esiFileParser.getWarnings());
+			}
 			Platform.getLog(EsiFileImporter.class).error(Messages.EsiFileImporter_WindowTitle, e);
 			MessageDialog.openError(getShell(), Messages.EsiFileImporter_WindowTitle,
 					MessageFormat.format(Messages.EsiFileImporter_ImportFailed, e.getMessage()));
@@ -207,6 +214,25 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 		ILog.get().warn(Messages.EsiFileImporter_IoLibraryDependencyFailed);
 		MessageDialog.openWarning(getShell(), Messages.EsiFileImporter_WindowTitle,
 				Messages.EsiFileImporter_IoLibraryDependencyFailed);
+	}
+
+	/** Logs skipped ESI entries; used alone when import fails after parse. */
+	private static void logImportWarnings(final List<String> warnings) {
+		if (warnings.isEmpty()) {
+			return;
+		}
+		final ILog log = ILog.get();
+		warnings.forEach(log::warn);
+	}
+
+	private void reportWarnings(final List<String> warnings) {
+		if (warnings.isEmpty()) {
+			return;
+		}
+		logImportWarnings(warnings);
+		MessageDialog.openWarning(getShell(), Messages.EsiFileImporter_WindowTitle,
+				MessageFormat.format(Messages.EsiFileImporter_ImportWarnings, Integer.valueOf(warnings.size()),
+						String.join("\n", warnings.subList(0, Math.min(warnings.size(), 10))))); //$NON-NLS-1$
 	}
 
 	private static boolean hasFordiacNature(final IProject candidate) {
@@ -432,7 +458,8 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 		final Element fbTypeElement = addElement(doc, doc, "FBType", //$NON-NLS-1$
 				Map.of("Name", fbName, "Comment", fbComment == null ? "" : fbComment)); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
 		addElement(doc, fbTypeElement, "Identification", Map.of("Standard", "61499-2")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
-		addElement(doc, fbTypeElement, "VersionInfo", Map.of("Version", "1.0", "Author", "Zijun Tang", "Date", //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$ //$NON-NLS-6$
+		final String author = System.getProperty("user.name", FordiacMessages.Unknown); //$NON-NLS-1$
+		addElement(doc, fbTypeElement, "VersionInfo", Map.of("Version", "1.0", "Author", author, "Date", //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$
 				LocalDate.now().toString()));
 		addElement(doc, fbTypeElement, "CompilerInfo", Map.of("packageName", "eclipse4diac::io::ethercat")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
 		addElement(doc, fbTypeElement, "Attribute", Map.of("Name", "eclipse4diac::core::TypeHash", "Value", "''")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$
