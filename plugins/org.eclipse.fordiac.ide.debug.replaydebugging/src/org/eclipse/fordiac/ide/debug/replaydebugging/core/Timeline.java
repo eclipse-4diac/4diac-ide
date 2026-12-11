@@ -108,14 +108,10 @@ public class Timeline {
 			}
 		}
 
-		// remove timelines which spawn from removed events
-		for (final var entry : spawnedTimelines.entrySet()) {
-			final var spawnedTimeline = entry.getKey();
-			final var spawnedAtEventNumber = entry.getValue().intValue();
-			if (spawnedAtEventNumber >= eventNumber) {
-				removeSpawnedTimeline(spawnedTimeline);
-			}
-		}
+		// Detaching a branch removes it from spawnedTimelines.
+		final var timelinesToRemove = spawnedTimelines.entrySet().stream()
+				.filter(entry -> entry.getValue().intValue() >= eventNumber).map(Map.Entry::getKey).toList();
+		timelinesToRemove.forEach(this::removeSpawnedTimeline);
 
 		// create a deep copy of toRemove
 		final var toRemoveCopy = new ArrayList<>(toRemove);
@@ -139,7 +135,7 @@ public class Timeline {
 
 	public void removeSpawnedTimeline(final Timeline spawnedTimeline) {
 		// remove child timelines first
-		for (final var childTimeline : spawnedTimeline.getSpawnedTimelines()) {
+		for (final var childTimeline : List.copyOf(spawnedTimeline.getSpawnedTimelines())) {
 			spawnedTimeline.removeSpawnedTimeline(childTimeline);
 		}
 		final var spawnedAtEventNumber = spawnedTimelines.get(spawnedTimeline);
