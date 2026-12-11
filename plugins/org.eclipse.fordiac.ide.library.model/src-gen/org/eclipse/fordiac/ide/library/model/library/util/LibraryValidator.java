@@ -59,12 +59,28 @@ public class LibraryValidator extends EObjectValidator {
 	public static final int EXPORTS__VALIDATE_UNIQUE_SYMBOLIC_NAMES = 2;
 
 	/**
+	 * The {@link org.eclipse.emf.common.util.Diagnostic#getCode() code} for constraint 'Validate Symbolic Name' of 'Library'.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
+	public static final int LIBRARY__VALIDATE_SYMBOLIC_NAME = 3;
+
+	/**
 	 * The {@link org.eclipse.emf.common.util.Diagnostic#getCode() code} for constraint 'Validate Pattern' of 'Element'.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
 	 * @generated
 	 */
-	public static final int LIBRARY_ELEMENT__VALIDATE_PATTERN = 3;
+	public static final int LIBRARY_ELEMENT__VALIDATE_PATTERN = 4;
+
+	/**
+	 * The {@link org.eclipse.emf.common.util.Diagnostic#getCode() code} for constraint 'Validate Symbolic Name' of 'Product'.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
+	public static final int PRODUCT__VALIDATE_SYMBOLIC_NAME = 5;
 
 	/**
 	 * The {@link org.eclipse.emf.common.util.Diagnostic#getCode() code} for constraint 'Validate Version Range' of 'Required'.
@@ -72,7 +88,15 @@ public class LibraryValidator extends EObjectValidator {
 	 * <!-- end-user-doc -->
 	 * @generated
 	 */
-	public static final int REQUIRED__VALIDATE_VERSION_RANGE = 4;
+	public static final int REQUIRED__VALIDATE_VERSION_RANGE = 6;
+
+	/**
+	 * The {@link org.eclipse.emf.common.util.Diagnostic#getCode() code} for constraint 'Validate Symbolic Name' of 'Required'.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
+	public static final int REQUIRED__VALIDATE_SYMBOLIC_NAME = 7;
 
 	/**
 	 * The {@link org.eclipse.emf.common.util.Diagnostic#getCode() code} for constraint 'Validate Version Info' of 'Version Info'.
@@ -80,7 +104,7 @@ public class LibraryValidator extends EObjectValidator {
 	 * <!-- end-user-doc -->
 	 * @generated
 	 */
-	public static final int VERSION_INFO__VALIDATE_VERSION_INFO = 5;
+	public static final int VERSION_INFO__VALIDATE_VERSION_INFO = 8;
 
 	/**
 	 * A constant with a fixed name that can be used as the base value for additional hand written constants.
@@ -88,7 +112,7 @@ public class LibraryValidator extends EObjectValidator {
 	 * <!-- end-user-doc -->
 	 * @generated
 	 */
-	private static final int GENERATED_DIAGNOSTIC_CODE_COUNT = 5;
+	private static final int GENERATED_DIAGNOSTIC_CODE_COUNT = 8;
 
 	/**
 	 * A constant with a fixed name that can be used as the base value for additional hand written constants in a derived class.
@@ -263,7 +287,27 @@ public class LibraryValidator extends EObjectValidator {
 	 * @generated
 	 */
 	public boolean validateLibrary(Library library, DiagnosticChain diagnostics, Map<Object, Object> context) {
-		return validate_EveryDefaultConstraint(library, diagnostics, context);
+		if (!validate_NoCircularContainment(library, diagnostics, context)) return false;
+		boolean result = validate_EveryMultiplicityConforms(library, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_EveryDataValueConforms(library, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_EveryReferenceIsContained(library, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_EveryBidirectionalReferenceIsPaired(library, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_EveryProxyResolves(library, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_UniqueID(library, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_EveryKeyUnique(library, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_EveryMapEntryUnique(library, diagnostics, context);
+		if (result || diagnostics != null) result &= validateLibrary_validateSymbolicName(library, diagnostics, context);
+		return result;
+	}
+
+	/**
+	 * Validates the validateSymbolicName constraint of '<em>Library</em>'.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
+	public boolean validateLibrary_validateSymbolicName(Library library, DiagnosticChain diagnostics, Map<Object, Object> context) {
+		return library.validateSymbolicName(diagnostics, context);
 	}
 
 	/**
@@ -310,7 +354,27 @@ public class LibraryValidator extends EObjectValidator {
 	 * @generated
 	 */
 	public boolean validateProduct(Product product, DiagnosticChain diagnostics, Map<Object, Object> context) {
-		return validate_EveryDefaultConstraint(product, diagnostics, context);
+		if (!validate_NoCircularContainment(product, diagnostics, context)) return false;
+		boolean result = validate_EveryMultiplicityConforms(product, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_EveryDataValueConforms(product, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_EveryReferenceIsContained(product, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_EveryBidirectionalReferenceIsPaired(product, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_EveryProxyResolves(product, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_UniqueID(product, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_EveryKeyUnique(product, diagnostics, context);
+		if (result || diagnostics != null) result &= validate_EveryMapEntryUnique(product, diagnostics, context);
+		if (result || diagnostics != null) result &= validateProduct_validateSymbolicName(product, diagnostics, context);
+		return result;
+	}
+
+	/**
+	 * Validates the validateSymbolicName constraint of '<em>Product</em>'.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
+	public boolean validateProduct_validateSymbolicName(Product product, DiagnosticChain diagnostics, Map<Object, Object> context) {
+		return product.validateSymbolicName(diagnostics, context);
 	}
 
 	/**
@@ -329,6 +393,7 @@ public class LibraryValidator extends EObjectValidator {
 		if (result || diagnostics != null) result &= validate_EveryKeyUnique(required, diagnostics, context);
 		if (result || diagnostics != null) result &= validate_EveryMapEntryUnique(required, diagnostics, context);
 		if (result || diagnostics != null) result &= validateRequired_validateVersionRange(required, diagnostics, context);
+		if (result || diagnostics != null) result &= validateRequired_validateSymbolicName(required, diagnostics, context);
 		return result;
 	}
 
@@ -340,6 +405,16 @@ public class LibraryValidator extends EObjectValidator {
 	 */
 	public boolean validateRequired_validateVersionRange(Required required, DiagnosticChain diagnostics, Map<Object, Object> context) {
 		return required.validateVersionRange(diagnostics, context);
+	}
+
+	/**
+	 * Validates the validateSymbolicName constraint of '<em>Required</em>'.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
+	public boolean validateRequired_validateSymbolicName(Required required, DiagnosticChain diagnostics, Map<Object, Object> context) {
+		return required.validateSymbolicName(diagnostics, context);
 	}
 
 	/**
