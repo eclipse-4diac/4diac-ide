@@ -24,6 +24,10 @@ import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.fordiac.ide.bulkeditor.editors.BulkEditor;
 import org.eclipse.fordiac.ide.model.errormarker.FordiacErrorMarker;
 import org.eclipse.fordiac.ide.model.helpers.ModelHelper;
+import org.eclipse.fordiac.ide.model.libraryElement.ConfigurableObject;
+import org.eclipse.fordiac.ide.model.libraryElement.OverrideAttribute;
+import org.eclipse.fordiac.ide.model.libraryElement.TypedSubApp;
+import org.eclipse.fordiac.ide.model.ui.actions.OpenListener;
 import org.eclipse.fordiac.ide.model.ui.actions.OpenListenerManager;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.ui.IEditorPart;
@@ -48,12 +52,15 @@ public class GoToElementHandler extends AbstractHandler {
 	}
 
 	public static void gotoElement(final EObject rowObject, final IEditorPart editor) {
-		final var file = ModelHelper.getFileFromContextChecked(rowObject);
+		final EObject target = rowObject instanceof final OverrideAttribute attribute
+				? getOverrideTarget(attribute, editor)
+				: rowObject;
+		final var file = ModelHelper.getFileFromContextChecked(target);
 		IMarker marker = null;
 		try {
 			marker = file.createMarker(FordiacErrorMarker.IEC61499_MARKER);
-			marker.setAttribute(FordiacErrorMarker.TARGET_TYPE, EcoreUtil.getURI(rowObject.eClass()).toString());
-			marker.setAttribute(FordiacErrorMarker.TARGET_URI, EcoreUtil.getURI(rowObject).toString());
+			marker.setAttribute(FordiacErrorMarker.TARGET_TYPE, EcoreUtil.getURI(target.eClass()).toString());
+			marker.setAttribute(FordiacErrorMarker.TARGET_URI, EcoreUtil.getURI(target).toString());
 			IDE.gotoMarker(editor, marker);
 		} catch (final CoreException es) {
 			ILog.get().warn(es.getMessage(), es);
@@ -66,6 +73,19 @@ public class GoToElementHandler extends AbstractHandler {
 				}
 			}
 		}
+	}
+
+	/**
+	 * The element inside the typed subapp instance that the instance attribute applies to. It is looked up in the
+	 * model of the editor, which loads the network of the instance on demand.
+	 */
+	private static EObject getOverrideTarget(final OverrideAttribute attribute, final IEditorPart editor) {
+		if (editor != null && attribute.eContainer() instanceof final TypedSubApp typedSubApp
+				&& OpenListener.getElementToOpen(editor, typedSubApp) instanceof final TypedSubApp editorSubApp) {
+			return editorSubApp.findByQualifiedName(attribute.getLocation())
+					.filter(ConfigurableObject.class::isInstance).findFirst().orElse(attribute);
+		}
+		return attribute;
 	}
 
 	@Override
