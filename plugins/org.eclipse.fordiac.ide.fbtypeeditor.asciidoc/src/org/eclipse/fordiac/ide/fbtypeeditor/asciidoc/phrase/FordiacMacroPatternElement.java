@@ -16,6 +16,11 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.phrase;
 
+import java.util.Arrays;
+import java.util.stream.Collectors;
+
+import org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.phrase.FordiacMacroProcessor.InformationIdentifier;
+import org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.phrase.FordiacMacroProcessor.MacroType;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElement;
 import org.eclipse.mylyn.wikitext.parser.markup.PatternBasedElement;
 import org.eclipse.mylyn.wikitext.parser.markup.PatternBasedElementProcessor;
@@ -39,7 +44,8 @@ public class FordiacMacroPatternElement extends PatternBasedElement {
 	private static final String QUALIFIED_NAME = "(?:(?:" + PACKAGE + "::" + IDENTIFIER + ")|" + IDENTIFIER + ")"; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
 
 	// Types = ("fbt" | "fct" | "dtp" | "gcf" | "atp" | "adp" | "sub" | "sys"),
-	private static final String TYPES = "(?:fbt|fct|dtp|gcf|atp|adp|sub|sys)"; //$NON-NLS-1$
+	private static final String TYPES = "(?:" + Arrays.stream(MacroType.values()) //$NON-NLS-1$
+			.map(MacroType::getPrefix).collect(Collectors.joining("|")) + ")"; //$NON-NLS-1$ //$NON-NLS-2$
 
 	// SubAccess = ("." Identifier "[]"?)+,
 	private static final String SUB_ACCESS = "(?:\\." + IDENTIFIER + "(?:\\[\\])?)+"; //$NON-NLS-1$ //$NON-NLS-2$
@@ -52,7 +58,8 @@ public class FordiacMacroPatternElement extends PatternBasedElement {
 
 	// InformationIdentifier = ("name" | "type" | "comment" | "url" | "element" |
 	// "interface"),
-	private static final String INFORMATION_IDENTIFIER = "(?:name|type|comment|url|element|interface)"; //$NON-NLS-1$
+	private static final String INFORMATION_IDENTIFIER = "(?:" + Arrays.stream(InformationIdentifier.values()) //$NON-NLS-1$
+			.map(InformationIdentifier::getIdentifier).collect(Collectors.joining("|")) + ")"; //$NON-NLS-1$ //$NON-NLS-2$
 
 	public FordiacMacroPatternElement(final LibraryElement target) {
 		this.target = target;

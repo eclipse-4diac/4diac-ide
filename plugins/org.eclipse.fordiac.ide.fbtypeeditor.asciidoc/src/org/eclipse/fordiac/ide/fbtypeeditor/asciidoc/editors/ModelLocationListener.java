@@ -33,14 +33,8 @@ final class ModelLocationListener extends LocationAdapter {
 
 	@Override
 	public void changing(final LocationEvent event) {
-		if (event.location != null) {
-			if (event.location.startsWith(FordiacMacroProcessor.FBT_TYPE_ENTRY_URI)) {
-				openTypeEntry(event, FordiacMacroProcessor.FBT_TYPE_ENTRY_URI);
-			} else if (event.location.startsWith(FordiacMacroProcessor.ATP_TYPE_ENTRY_URI)) {
-				openTypeEntry(event, FordiacMacroProcessor.ATP_TYPE_ENTRY_URI);
-			} else if (event.location.startsWith(FordiacMacroProcessor.GCF_TYPE_ENTRY_URI)) {
-				openTypeEntry(event, FordiacMacroProcessor.GCF_TYPE_ENTRY_URI);
-			}
+		if (event.location != null && event.location.startsWith(FordiacMacroProcessor.TYPE_ENTRY_URI)) {
+			openTypeEntry(event, FordiacMacroProcessor.TYPE_ENTRY_URI);
 		}
 	}
 
