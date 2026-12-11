@@ -20,6 +20,10 @@ import org.eclipse.osgi.util.NLS;
 public final class Messages extends NLS {
 	private static String BUNDLE_NAME = "org.eclipse.fordiac.ide.gitlab.messages"; //$NON-NLS-1$
 
+	public static String GitLabEndpointsStore_load_failed;
+	public static String GitLabEndpointsStore_save_failed;
+	public static String GitLabEndpointsStore_encryption_required;
+
 	public static String Archive_Not_Found;
 	public static String Configuration_Incomplete;
 	public static String Connect;
