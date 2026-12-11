@@ -17,15 +17,16 @@ import java.util.Set;
 
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.fordiac.ide.model.commands.ScopedCommand;
-import org.eclipse.fordiac.ide.model.commands.change.ChangePinVisibilityCommand;
 import org.eclipse.fordiac.ide.model.commands.create.AbstractConnectionCreateCommand;
+import org.eclipse.fordiac.ide.model.commands.delete.DeleteConnectionCommand;
 import org.eclipse.fordiac.ide.model.data.StructuredType;
-import org.eclipse.fordiac.ide.model.libraryElement.BlockFBNetworkElement;
 import org.eclipse.fordiac.ide.model.libraryElement.ContainerVarDeclaration;
+import org.eclipse.fordiac.ide.model.libraryElement.DataConnection;
 import org.eclipse.fordiac.ide.model.libraryElement.IInterfaceElement;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElement;
 import org.eclipse.fordiac.ide.model.libraryElement.StructManipulator;
 import org.eclipse.fordiac.ide.model.libraryElement.VarDeclaration;
+import org.eclipse.fordiac.ide.model.ui.editors.LibraryElementDependencyUpdater;
 import org.eclipse.fordiac.ide.model.validation.LinkConstraints;
 import org.eclipse.fordiac.ide.typemanagement.Messages;
 import org.eclipse.gef.commands.Command;
@@ -36,9 +37,9 @@ final class CreateStructMemberConnectionCommand extends Command implements Scope
 	private final String memberName;
 
 	private Command connectionCommand;
-	private ChangePinVisibilityCommand visibilityCommand;
-	private ContainerVarDeclaration cachedMemberParent;
-	private VarDeclaration cachedMember;
+	private List<CreatedConnection> createdConnections = List.of();
+	private boolean createdMemberPin;
+	private boolean revealedMemberPin;
 
 	CreateStructMemberConnectionCommand(final LibraryElement targetModel, final AddStructMemberContext context,
 			final String memberName) {
@@ -95,6 +96,18 @@ final class CreateStructMemberConnectionCommand extends Command implements Scope
 	@Override
 	public void execute() {
 		clearExecutionState();
+		try {
+			connect();
+		} catch (final RuntimeException e) {
+			if (connectionCommand != null) {
+				connectionCommand.undo();
+			}
+			undoMemberPinPreparation();
+			throw e;
+		}
+	}
+
+	private void connect() {
 		final VarDeclaration connectionPin = context.resolveConnectionPin(targetModel, true);
 		final StructuredType structType = resolveStructType();
 		if (connectionPin == null || structType == null) {
@@ -106,37 +119,36 @@ final class CreateStructMemberConnectionCommand extends Command implements Scope
 		case MULTIPLEXER, DEMULTIPLEXER -> resolveManipulatorMemberPin(
 				context.resolveStructManipulator(targetModel));
 		};
-		if (memberPin == null) {
-			rollbackPreparation();
+		if (memberPin == null || !hasAvailableDestination(connectionPin, memberPin)) {
 			throw new IllegalStateException(Messages.AddStructMemberRefactoring_CannotConnect);
 		}
 
-		connectionCommand = createConnectionCommand(connectionPin, memberPin);
-		if (connectionCommand == null || !connectionCommand.canExecute()) {
-			rollbackPreparation();
+		final Command command = createConnectionCommand(connectionPin, memberPin);
+		if (command == null || !command.canExecute()) {
 			throw new IllegalStateException(Messages.AddStructMemberRefactoring_CannotConnect);
 		}
-		connectionCommand.execute();
+		command.execute();
+		connectionCommand = command;
+		if (connectionCommand instanceof final ScopedCommand scopedCommand) {
+			createdConnections = scopedCommand.getAffectedObjects().stream().filter(DataConnection.class::isInstance)
+					.map(DataConnection.class::cast).map(CreatedConnection::of).toList();
+		}
 	}
 
 	private VarDeclaration prepareStructMemberPin() {
 		if (!(context.resolveStructPin(targetModel, false) instanceof final ContainerVarDeclaration structPin)) {
 			return null;
 		}
-		cachedMemberParent = structPin;
-		cachedMember = structPin.getCachedMember(List.of(memberName), false);
-		final boolean newCachedMember = cachedMember == null;
-		if (newCachedMember) {
-			cachedMember = structPin.getCachedMember(List.of(memberName), true);
+		VarDeclaration memberPin = structPin.getCachedMember(List.of(memberName), false);
+		if (memberPin == null) {
+			memberPin = structPin.getCachedMember(List.of(memberName), true);
+			createdMemberPin = memberPin != null;
 		}
-		if (cachedMember != null && !cachedMember.isVisible()) {
-			visibilityCommand = new ChangePinVisibilityCommand(cachedMember, true);
-			visibilityCommand.execute();
+		if (memberPin != null && !memberPin.isVisible()) {
+			revealedMemberPin = true;
+			memberPin.setVisible(true);
 		}
-		if (!newCachedMember) {
-			cachedMemberParent = null;
-		}
-		return cachedMember;
+		return memberPin;
 	}
 
 	private VarDeclaration resolveManipulatorMemberPin(final StructManipulator manipulator) {
@@ -166,12 +178,19 @@ final class CreateStructMemberConnectionCommand extends Command implements Scope
 				context.getStructTypeName()) instanceof final StructuredType type ? type : null;
 	}
 
-	private void rollbackPreparation() {
-		if (visibilityCommand != null) {
-			visibilityCommand.undo();
-			visibilityCommand = null;
+	private void undoMemberPinPreparation() {
+		if ((createdMemberPin || revealedMemberPin)
+				&& context.resolveStructPin(targetModel, false) instanceof final ContainerVarDeclaration structPin) {
+			final VarDeclaration memberPin = structPin.getCachedMember(List.of(memberName), false);
+			if (memberPin != null) {
+				if (revealedMemberPin) {
+					memberPin.setVisible(false);
+				}
+				if (createdMemberPin) {
+					structPin.getCachedMembers().remove(memberPin);
+				}
+			}
 		}
-		removeNewCachedMember();
 	}
 
 	@Override
@@ -181,11 +200,20 @@ final class CreateStructMemberConnectionCommand extends Command implements Scope
 
 	@Override
 	public void undo() {
-		connectionCommand.undo();
-		if (visibilityCommand != null) {
-			visibilityCommand.undo();
+		// A dependency update can replace a connection after this command created it.
+		for (final CreatedConnection created : createdConnections) {
+			if (created.connection().eContainer() == null) {
+				final VarDeclaration source = context.resolvePin(targetModel, created.source(), false);
+				final VarDeclaration destination = context.resolvePin(targetModel, created.destination(), false);
+				if (source != null && destination != null) {
+					destination.getInputConnections().stream()
+							.filter(connection -> connection.getSource() == source).findFirst()
+							.ifPresent(connection -> new DeleteConnectionCommand(connection, true).execute());
+				}
+			}
 		}
-		removeNewCachedMember();
+		connectionCommand.undo();
+		undoMemberPinPreparation();
 	}
 
 	@Override
@@ -195,20 +223,24 @@ final class CreateStructMemberConnectionCommand extends Command implements Scope
 
 	@Override
 	public void redo() {
+		LibraryElementDependencyUpdater.flushPendingUpdates(targetModel);
 		execute();
-	}
-
-	private void removeNewCachedMember() {
-		if (cachedMemberParent != null && cachedMember != null) {
-			cachedMemberParent.getCachedMembers().remove(cachedMember);
-		}
 	}
 
 	private void clearExecutionState() {
 		connectionCommand = null;
-		visibilityCommand = null;
-		cachedMemberParent = null;
-		cachedMember = null;
+		createdConnections = List.of();
+		createdMemberPin = false;
+		revealedMemberPin = false;
+	}
+
+	private record CreatedConnection(DataConnection connection, AddStructMemberContext.PinLocator source,
+			AddStructMemberContext.PinLocator destination) {
+		static CreatedConnection of(final DataConnection connection) {
+			return new CreatedConnection(connection,
+					AddStructMemberContext.PinLocator.of((VarDeclaration) connection.getSource()),
+					AddStructMemberContext.PinLocator.of((VarDeclaration) connection.getDestination()));
+		}
 	}
 
 	@Override

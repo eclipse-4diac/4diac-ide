@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -28,14 +28,20 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.InvocationTargetException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.fordiac.ide.application.commands.CreateSubAppCrossingConnectionsCommand;
+import org.eclipse.fordiac.ide.model.commands.change.ConfigureFBCommand;
 import org.eclipse.fordiac.ide.model.data.StructuredType;
 import org.eclipse.fordiac.ide.model.helpers.BlockInstanceFactory;
 import org.eclipse.fordiac.ide.model.helpers.PackageNameHelper;
@@ -43,22 +49,29 @@ import org.eclipse.fordiac.ide.model.libraryElement.AutomationSystem;
 import org.eclipse.fordiac.ide.model.libraryElement.BlockFBNetworkElement;
 import org.eclipse.fordiac.ide.model.libraryElement.Connection;
 import org.eclipse.fordiac.ide.model.libraryElement.ContainerVarDeclaration;
+import org.eclipse.fordiac.ide.model.libraryElement.DataConnection;
 import org.eclipse.fordiac.ide.model.libraryElement.Demultiplexer;
 import org.eclipse.fordiac.ide.model.libraryElement.FB;
 import org.eclipse.fordiac.ide.model.libraryElement.FBNetwork;
 import org.eclipse.fordiac.ide.model.libraryElement.IInterfaceElement;
+import org.eclipse.fordiac.ide.model.libraryElement.LibraryElementFactory;
 import org.eclipse.fordiac.ide.model.libraryElement.Multiplexer;
+import org.eclipse.fordiac.ide.model.libraryElement.StructManipulator;
 import org.eclipse.fordiac.ide.model.libraryElement.SubApp;
 import org.eclipse.fordiac.ide.model.libraryElement.VarDeclaration;
 import org.eclipse.fordiac.ide.model.typelibrary.FBTypeEntry;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibrary;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryManager;
+import org.eclipse.fordiac.ide.model.ui.editors.LibraryElementProvider;
 import org.eclipse.fordiac.ide.systemmanagement.SystemManager;
 import org.eclipse.fordiac.ide.typemanagement.Messages;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.structmember.AddStructMemberConfiguration;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.structmember.AddStructMemberContext;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.structmember.AddStructMemberRefactoring;
+import org.eclipse.jface.operation.ModalContext;
 import org.eclipse.ltk.core.refactoring.RefactoringStatus;
+import org.eclipse.swt.widgets.Display;
+import org.eclipse.ui.part.FileEditorInput;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +83,8 @@ class AddStructMemberRefactoringTest {
 	private static final String CONSUMER = "Consumer"; //$NON-NLS-1$
 	private static final String MUX = "Mux"; //$NON-NLS-1$
 	private static final String DEMUX = "Demux"; //$NON-NLS-1$
+	private static final String OUTER_MUX = "OuterMux"; //$NON-NLS-1$
+	private static final String OUTER_DEMUX = "OuterDemux"; //$NON-NLS-1$
 	private static final String CONTAINER = "Container"; //$NON-NLS-1$
 	private static final String NESTED_CONSUMER = "NestedConsumer"; //$NON-NLS-1$
 	private static final String GENERIC_SELECTOR = "GenericSelector"; //$NON-NLS-1$
@@ -175,6 +190,111 @@ class AddStructMemberRefactoringTest {
 	}
 
 	@Test
+	void addAndConnectMultiplexerWithPendingEditorUpdates_undoRedoRoundTrip() throws Exception {
+		assertPendingEditorUpdates(MUX, false);
+	}
+
+	@Test
+	void addAndConnectDemultiplexerWithPendingEditorUpdatesFromBackground_undoRedoRoundTrip() throws Exception {
+		assertPendingEditorUpdates(DEMUX, true);
+	}
+
+	private void assertPendingEditorUpdates(final String targetName, final boolean runInBackground) throws Exception {
+		addOuterManipulators();
+		Display.getDefault().syncCall(() -> {
+			final FileEditorInput input = new FileEditorInput(file(SYSTEM_FILE));
+			LibraryElementProvider.INSTANCE.connect(input);
+			// Keep the dependency UIJob from running, even when the modal context pumps events.
+			Job.getJobManager().suspend();
+			try {
+				final VarDeclaration connectionPin = MUX.equals(targetName) ? pin(OUTER_DEMUX, "inner", "A") //$NON-NLS-1$ //$NON-NLS-2$
+						: pin(MUX, "B"); //$NON-NLS-1$
+				final AddStructMemberRefactoring refactoring = refactoring(connectionPin, block(targetName));
+				final String memberName = refactoring.getConfiguration().memberName();
+				final String connectionName = MUX.equals(targetName)
+						? OUTER_DEMUX + ".inner.A -> " + MUX + "." + memberName //$NON-NLS-1$ //$NON-NLS-2$
+						: DEMUX + "." + memberName + " -> " + MUX + ".B"; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+				final Set<String> originalConnections = new HashSet<>(dataConnectionNames().toList());
+				final Set<String> expectedConnections = new HashSet<>(originalConnections);
+				expectedConnections.add(connectionName);
+				ModalContext.run(monitor -> {
+					try {
+						perform(refactoring);
+						assertAdded(memberName, connectionName);
+						assertEquals(expectedConnections, new HashSet<>(dataConnectionNames().toList()));
+						assertOuterMemberUpdated(memberName);
+
+						reconfigureTarget(targetName);
+						assertAdded(memberName, connectionName);
+						RefactoringTestSupport.undoLastRefactoring();
+						assertRemoved(memberName, connectionName);
+						assertEquals(originalConnections, new HashSet<>(dataConnectionNames().toList()));
+
+						reconfigureTarget(targetName);
+						assertNull(block(targetName).getInterface().getInterfaceElement(List.of(memberName)));
+						RefactoringTestSupport.redoLastRefactoring();
+						assertAdded(memberName, connectionName);
+						assertEquals(expectedConnections, new HashSet<>(dataConnectionNames().toList()));
+						assertOuterMemberUpdated(memberName);
+					} catch (final Exception e) {
+						throw new InvocationTargetException(e);
+					}
+				}, runInBackground, new NullProgressMonitor(), Display.getCurrent());
+			} finally {
+				LibraryElementProvider.INSTANCE.disconnect(input);
+				Job.getJobManager().resume();
+			}
+			return null;
+		});
+	}
+
+	private void reconfigureTarget(final String targetName) {
+		// Run the same block replacement as a delayed editor update.
+		Display.getDefault().syncExec(() -> {
+			final StructManipulator current = assertInstanceOf(StructManipulator.class, block(targetName));
+			final ConfigureFBCommand update = new ConfigureFBCommand(current, structuredType());
+			assertTrue(update.canExecute());
+			update.execute();
+			assertTrue(current != block(targetName));
+		});
+	}
+
+	private void addOuterManipulators() throws Exception {
+		final StructuredType outerType = typeLibrary.getDataTypeLibrary().getStructuredType(OUTER_STRUCT);
+		final Multiplexer mux = EcoreUtil.copy(assertInstanceOf(Multiplexer.class, block(MUX)));
+		mux.setName(OUTER_MUX);
+		mux.setDataType(outerType);
+		mux.updateConfiguration();
+		final Demultiplexer demux = EcoreUtil.copy(assertInstanceOf(Demultiplexer.class, block(DEMUX)));
+		demux.setName(OUTER_DEMUX);
+		demux.setDataType(outerType);
+		demux.updateConfiguration();
+		network().getNetworkElements().addAll(List.of(mux, demux));
+		addDataConnection(pin(MUX, "OUT"), pin(OUTER_MUX, "inner")); //$NON-NLS-1$ //$NON-NLS-2$
+		addDataConnection(pin(OUTER_MUX, "OUT"), pin(OUTER_DEMUX, "IN")); //$NON-NLS-1$ //$NON-NLS-2$
+		addDataConnection(pin(OUTER_DEMUX, "inner"), pin(DEMUX, "IN")); //$NON-NLS-1$ //$NON-NLS-2$
+		pin(OUTER_DEMUX, "inner", "A").setVisible(true); //$NON-NLS-1$ //$NON-NLS-2$
+		typeLibrary.getTypeEntry(file(SYSTEM_FILE)).save(system());
+	}
+
+	private void addDataConnection(final VarDeclaration source, final VarDeclaration destination) {
+		final DataConnection connection = LibraryElementFactory.eINSTANCE.createDataConnection();
+		connection.setSource(source);
+		connection.setDestination(destination);
+		network().getDataConnections().add(connection);
+	}
+
+	private void assertOuterMemberUpdated(final String memberName) {
+		for (final String name : List.of(OUTER_MUX, OUTER_DEMUX)) {
+			final StructManipulator manipulator = assertInstanceOf(StructManipulator.class, block(name));
+			final StructuredType outerType = assertInstanceOf(StructuredType.class, manipulator.getDataType());
+			final StructuredType innerType = assertInstanceOf(StructuredType.class,
+					outerType.getMemberVar("inner").getType()); //$NON-NLS-1$
+			assertNotNull(innerType.getMemberVar(memberName));
+		}
+	}
+
+	@Test
 	void addAndConnectAcrossSubappBorder_undoRedoRoundTrip() throws Exception {
 		final SubApp container = assertInstanceOf(SubApp.class, block(CONTAINER));
 		final BlockFBNetworkElement nestedConsumer = nestedConsumer(container);
@@ -209,7 +329,7 @@ class AddStructMemberRefactoringTest {
 	}
 
 	@Test
-	void addAndConnectMultiplexerAcrossSubappBorder() throws Exception {
+	void addAndConnectMultiplexerAcrossSubappBorder_undoRedoRoundTrip() throws Exception {
 		final SubApp container = assertInstanceOf(SubApp.class, block(CONTAINER));
 		final VarDeclaration source = assertInstanceOf(VarDeclaration.class,
 				nestedConsumer(container).getInterface().getInterfaceElement(List.of("DO1", "A"), true)); //$NON-NLS-1$ //$NON-NLS-2$
@@ -220,11 +340,22 @@ class AddStructMemberRefactoringTest {
 		final AddStructMemberRefactoring refactoring = new AddStructMemberRefactoring(context);
 		final String memberName = refactoring.getConfiguration().memberName();
 
+		final List<String> before = borderConnectionNames();
 		perform(refactoring);
 		assertNotNull(structuredType().getMemberVar(memberName));
 		final VarDeclaration member = assertInstanceOf(VarDeclaration.class,
 				block(MUX).getInterface().getInterfaceElement(List.of(memberName)));
 		assertFalse(member.getInputConnections().isEmpty());
+		final List<String> connected = borderConnectionNames();
+		assertEquals(before.size() + 2, connected.size());
+
+		RefactoringTestSupport.undoLastRefactoring();
+		assertNull(structuredType().getMemberVar(memberName));
+		assertEquals(before, borderConnectionNames());
+
+		RefactoringTestSupport.redoLastRefactoring();
+		assertNotNull(structuredType().getMemberVar(memberName));
+		assertEquals(connected, borderConnectionNames());
 	}
 
 	@Test
@@ -349,6 +480,12 @@ class AddStructMemberRefactoringTest {
 		return network().getDataConnections().stream().map(AddStructMemberRefactoringTest::connectionName);
 	}
 
+	private List<String> borderConnectionNames() {
+		final SubApp container = assertInstanceOf(SubApp.class, block(CONTAINER));
+		return Stream.concat(dataConnectionNames(), container.getSubAppNetwork().getDataConnections().stream()
+				.map(AddStructMemberRefactoringTest::connectionName)).sorted().toList();
+	}
+
 	private static String connectionName(final Connection connection) {
 		return endpointName(connection.getSource()) + " -> " + endpointName(connection.getDestination()); //$NON-NLS-1$
 	}
@@ -394,6 +531,10 @@ class AddStructMemberRefactoringTest {
 	}
 
 	private AutomationSystem system() {
+		if (LibraryElementProvider.INSTANCE.getLibraryElement(new FileEditorInput(file(SYSTEM_FILE)))
+				instanceof final AutomationSystem system) {
+			return system;
+		}
 		return (AutomationSystem) typeLibrary.getTypeEntry(file(SYSTEM_FILE)).getType();
 	}
 

@@ -312,7 +312,7 @@ public final class AddStructMemberContext {
 				&& resolvedConnectionPin.getBlockFBNetworkElement() != manipulator;
 	}
 
-	private VarDeclaration resolvePin(final LibraryElement root, final PinLocator locator,
+	VarDeclaration resolvePin(final LibraryElement root, final PinLocator locator,
 			final boolean demandCreate) {
 		final BlockFBNetworkElement block = resolveBlock(root, locator.blockURI());
 		if (block == null) {
