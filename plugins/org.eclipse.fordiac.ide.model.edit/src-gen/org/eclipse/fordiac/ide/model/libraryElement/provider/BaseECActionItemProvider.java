@@ -76,30 +76,30 @@ public class BaseECActionItemProvider
 		if (itemPropertyDescriptors == null) {
 			super.getPropertyDescriptors(object);
 
-			addOutputPropertyDescriptor(object);
+			addOutputNamePropertyDescriptor(object);
 			addAlgorithmPropertyDescriptor(object);
 		}
 		return itemPropertyDescriptors;
 	}
 
 	/**
-	 * This adds a property descriptor for the Output feature.
+	 * This adds a property descriptor for the Output Name feature.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
 	 * @generated
 	 */
-	protected void addOutputPropertyDescriptor(Object object) {
+	protected void addOutputNamePropertyDescriptor(Object object) {
 		itemPropertyDescriptors.add
 			(createItemPropertyDescriptor
 				(((ComposeableAdapterFactory)adapterFactory).getRootAdapterFactory(),
 				 getResourceLocator(),
-				 getString("_UI_BaseECAction_output_feature"), //$NON-NLS-1$
-				 getString("_UI_PropertyDescriptor_description", "_UI_BaseECAction_output_feature", "_UI_BaseECAction_type"), //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
-				 LibraryElementPackage.Literals.BASE_EC_ACTION__OUTPUT,
+				 getString("_UI_BaseECAction_outputName_feature"), //$NON-NLS-1$
+				 getString("_UI_PropertyDescriptor_description", "_UI_BaseECAction_outputName_feature", "_UI_BaseECAction_type"), //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+				 LibraryElementPackage.Literals.BASE_EC_ACTION__OUTPUT_NAME,
 				 true,
 				 false,
-				 true,
-				 null,
+				 false,
+				 ItemPropertyDescriptor.GENERIC_VALUE_IMAGE,
 				 null,
 				 null));
 	}
@@ -145,7 +145,7 @@ public class BaseECActionItemProvider
 	 */
 	@Override
 	public String getText(Object object) {
-		String label = ((BaseECAction)object).getAlgorithm();
+		String label = ((BaseECAction)object).getOutputName();
 		return label == null || label.length() == 0 ?
 			getString("_UI_BaseECAction_type") : //$NON-NLS-1$
 			getString("_UI_BaseECAction_type") + " " + label; //$NON-NLS-1$ //$NON-NLS-2$
@@ -164,6 +164,7 @@ public class BaseECActionItemProvider
 		updateChildren(notification);
 
 		switch (notification.getFeatureID(BaseECAction.class)) {
+			case LibraryElementPackage.BASE_EC_ACTION__OUTPUT_NAME:
 			case LibraryElementPackage.BASE_EC_ACTION__ALGORITHM:
 				fireNotifyChanged(new ViewerNotification(notification, notification.getNotifier(), false, true));
 				return;

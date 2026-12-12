@@ -27,7 +27,6 @@ import java.util.List;
 import javax.xml.stream.XMLStreamException;
 
 import org.eclipse.fordiac.ide.model.LibraryElementTags;
-import org.eclipse.fordiac.ide.model.libraryElement.AdapterFB;
 import org.eclipse.fordiac.ide.model.libraryElement.Algorithm;
 import org.eclipse.fordiac.ide.model.libraryElement.BasicFBType;
 import org.eclipse.fordiac.ide.model.libraryElement.CompositeFBType;
@@ -35,7 +34,6 @@ import org.eclipse.fordiac.ide.model.libraryElement.ECAction;
 import org.eclipse.fordiac.ide.model.libraryElement.ECC;
 import org.eclipse.fordiac.ide.model.libraryElement.ECState;
 import org.eclipse.fordiac.ide.model.libraryElement.ECTransition;
-import org.eclipse.fordiac.ide.model.libraryElement.Event;
 import org.eclipse.fordiac.ide.model.libraryElement.FBType;
 import org.eclipse.fordiac.ide.model.libraryElement.Method;
 import org.eclipse.fordiac.ide.model.libraryElement.OtherSourceElement;
@@ -172,18 +170,10 @@ public class FbtExporter extends AbstractBlockTypeExporter {
 			if (action.getAlgorithm() != null) {
 				getWriter().writeAttribute(LibraryElementTags.ALGORITHM_ELEMENT, action.getAlgorithm());
 			}
-			if (action.getOutput() != null) {
-				getWriter().writeAttribute(LibraryElementTags.OUTPUT_ATTRIBUTE,
-						getActionOutputEventName(action.getOutput()));
+			if (action.getOutputName() != null) {
+				getWriter().writeAttribute(LibraryElementTags.OUTPUT_ATTRIBUTE, action.getOutputName());
 			}
 		}
-	}
-
-	private static String getActionOutputEventName(final Event event) {
-		if (event.getBlockFBNetworkElement() instanceof AdapterFB) {
-			return event.getBlockFBNetworkElement().getName() + "." + event.getName(); //$NON-NLS-1$
-		}
-		return event.getName();
 	}
 
 	/**
@@ -242,9 +232,8 @@ public class FbtExporter extends AbstractBlockTypeExporter {
 			if (action.getAlgorithm() != null) {
 				getWriter().writeAttribute(LibraryElementTags.ALGORITHM_ELEMENT, action.getAlgorithm());
 			}
-			if (action.getOutput() != null) {
-				getWriter().writeAttribute(LibraryElementTags.OUTPUT_ATTRIBUTE,
-						getActionOutputEventName(action.getOutput()));
+			if (action.getOutputName() != null) {
+				getWriter().writeAttribute(LibraryElementTags.OUTPUT_ATTRIBUTE, action.getOutputName());
 			}
 		}
 	}

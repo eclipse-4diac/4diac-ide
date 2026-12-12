@@ -1563,13 +1563,13 @@ public interface LibraryElementPackage extends EPackage {
 	int BASE_EC_ACTION = 10;
 
 	/**
-	 * The feature id for the '<em><b>Output</b></em>' reference.
+	 * The feature id for the '<em><b>Output Name</b></em>' attribute.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
 	 * @generated
 	 * @ordered
 	 */
-	int BASE_EC_ACTION__OUTPUT = 0;
+	int BASE_EC_ACTION__OUTPUT_NAME = 0;
 
 	/**
 	 * The feature id for the '<em><b>Algorithm</b></em>' attribute.
@@ -3731,13 +3731,13 @@ public interface LibraryElementPackage extends EPackage {
 	int EC_ACTION = 35;
 
 	/**
-	 * The feature id for the '<em><b>Output</b></em>' reference.
+	 * The feature id for the '<em><b>Output Name</b></em>' attribute.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
 	 * @generated
 	 * @ordered
 	 */
-	int EC_ACTION__OUTPUT = BASE_EC_ACTION__OUTPUT;
+	int EC_ACTION__OUTPUT_NAME = BASE_EC_ACTION__OUTPUT_NAME;
 
 	/**
 	 * The feature id for the '<em><b>Algorithm</b></em>' attribute.
@@ -8068,13 +8068,13 @@ public interface LibraryElementPackage extends EPackage {
 	int SIMPLE_EC_ACTION = 99;
 
 	/**
-	 * The feature id for the '<em><b>Output</b></em>' reference.
+	 * The feature id for the '<em><b>Output Name</b></em>' attribute.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
 	 * @generated
 	 * @ordered
 	 */
-	int SIMPLE_EC_ACTION__OUTPUT = BASE_EC_ACTION__OUTPUT;
+	int SIMPLE_EC_ACTION__OUTPUT_NAME = BASE_EC_ACTION__OUTPUT_NAME;
 
 	/**
 	 * The feature id for the '<em><b>Algorithm</b></em>' attribute.
@@ -9885,15 +9885,15 @@ public interface LibraryElementPackage extends EPackage {
 	EClass getBaseECAction();
 
 	/**
-	 * Returns the meta object for the reference '{@link org.eclipse.fordiac.ide.model.libraryElement.BaseECAction#getOutput <em>Output</em>}'.
+	 * Returns the meta object for the attribute '{@link org.eclipse.fordiac.ide.model.libraryElement.BaseECAction#getOutputName <em>Output Name</em>}'.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
-	 * @return the meta object for the reference '<em>Output</em>'.
-	 * @see org.eclipse.fordiac.ide.model.libraryElement.BaseECAction#getOutput()
+	 * @return the meta object for the attribute '<em>Output Name</em>'.
+	 * @see org.eclipse.fordiac.ide.model.libraryElement.BaseECAction#getOutputName()
 	 * @see #getBaseECAction()
 	 * @generated
 	 */
-	EReference getBaseECAction_Output();
+	EAttribute getBaseECAction_OutputName();
 
 	/**
 	 * Returns the meta object for the attribute '{@link org.eclipse.fordiac.ide.model.libraryElement.BaseECAction#getAlgorithm <em>Algorithm</em>}'.
@@ -13449,12 +13449,12 @@ public interface LibraryElementPackage extends EPackage {
 		EClass BASE_EC_ACTION = eINSTANCE.getBaseECAction();
 
 		/**
-		 * The meta object literal for the '<em><b>Output</b></em>' reference feature.
+		 * The meta object literal for the '<em><b>Output Name</b></em>' attribute feature.
 		 * <!-- begin-user-doc -->
 		 * <!-- end-user-doc -->
 		 * @generated
 		 */
-		EReference BASE_EC_ACTION__OUTPUT = eINSTANCE.getBaseECAction_Output();
+		EAttribute BASE_EC_ACTION__OUTPUT_NAME = eINSTANCE.getBaseECAction_OutputName();
 
 		/**
 		 * The meta object literal for the '<em><b>Algorithm</b></em>' attribute feature.

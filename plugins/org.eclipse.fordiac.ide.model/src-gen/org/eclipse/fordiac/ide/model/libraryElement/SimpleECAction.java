@@ -57,4 +57,12 @@ public interface SimpleECAction extends BaseECAction {
 	 */
 	void setSimpleECState(SimpleECState value);
 
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @model kind="operation"
+	 * @generated
+	 */
+	BaseECState<?> getECState();
+
 } // SimpleECAction

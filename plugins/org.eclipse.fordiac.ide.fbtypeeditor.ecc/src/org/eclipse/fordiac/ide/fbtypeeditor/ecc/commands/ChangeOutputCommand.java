@@ -29,7 +29,7 @@ public class ChangeOutputCommand extends Command {
 	private final Event event;
 
 	/** The old event. */
-	private Event oldEvent;
+	private String oldEventName;
 
 	/**
 	 * Instantiates a new change output command.
@@ -49,7 +49,7 @@ public class ChangeOutputCommand extends Command {
 	 */
 	@Override
 	public void execute() {
-		oldEvent = ecAction.getOutput();
+		oldEventName = ecAction.getOutputName();
 		redo();
 	}
 
@@ -60,8 +60,7 @@ public class ChangeOutputCommand extends Command {
 	 */
 	@Override
 	public void undo() {
-		ecAction.setOutput(oldEvent);
-
+		ecAction.setOutputName(oldEventName);
 	}
 
 	/*
@@ -73,5 +72,4 @@ public class ChangeOutputCommand extends Command {
 	public void redo() {
 		ecAction.setOutput(event);
 	}
-
 }
