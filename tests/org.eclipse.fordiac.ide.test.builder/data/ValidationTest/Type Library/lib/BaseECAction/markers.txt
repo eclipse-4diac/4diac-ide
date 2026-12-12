@@ -1,0 +1,12 @@
+BasicOutputEvent.fbt ERROR The output event 'MISSING' does not exist
+BasicOutputEvent.fbt ERROR The output event 'REQ' does not exist
+BasicOutputEvent.fbt ERROR The output event 'missing.RSP' does not exist
+BasicOutputEvent.fbt ERROR The output event 'plug.RSP' does not exist
+BasicOutputEvent.fbt ERROR The output event 'socket.IND' does not exist
+BasicOutputEvent.fbt ERROR The output event 'socket.MISSING' does not exist
+SimpleOutputEvent.fbt ERROR The output event 'MISSING' does not exist
+SimpleOutputEvent.fbt ERROR The output event 'REQ' does not exist
+SimpleOutputEvent.fbt ERROR The output event 'missing.RSP' does not exist
+SimpleOutputEvent.fbt ERROR The output event 'plug.RSP' does not exist
+SimpleOutputEvent.fbt ERROR The output event 'socket.IND' does not exist
+SimpleOutputEvent.fbt ERROR The output event 'socket.MISSING' does not exist
