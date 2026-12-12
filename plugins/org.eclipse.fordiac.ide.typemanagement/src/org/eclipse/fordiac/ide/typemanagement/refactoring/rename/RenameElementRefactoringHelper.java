@@ -19,12 +19,21 @@ import java.util.List;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.fordiac.ide.model.libraryElement.AdapterDeclaration;
+import org.eclipse.fordiac.ide.model.libraryElement.AdapterType;
+import org.eclipse.fordiac.ide.model.libraryElement.BaseECAction;
+import org.eclipse.fordiac.ide.model.libraryElement.BaseECState;
+import org.eclipse.fordiac.ide.model.libraryElement.BaseFBType;
+import org.eclipse.fordiac.ide.model.libraryElement.BasicFBType;
 import org.eclipse.fordiac.ide.model.libraryElement.BlockFBNetworkElement;
 import org.eclipse.fordiac.ide.model.libraryElement.ContainerVarDeclaration;
+import org.eclipse.fordiac.ide.model.libraryElement.Event;
 import org.eclipse.fordiac.ide.model.libraryElement.IInterfaceElement;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElementPackage;
+import org.eclipse.fordiac.ide.model.libraryElement.SimpleFBType;
 import org.eclipse.fordiac.ide.model.search.types.BlockTypeInstanceSearch;
 import org.eclipse.fordiac.ide.model.search.types.DataTypeInstanceSearch;
+import org.eclipse.fordiac.ide.model.search.types.ECActionOutputInstanceSearch;
 import org.eclipse.fordiac.ide.model.typelibrary.DataTypeEntry;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeEntry;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryManager;
@@ -32,6 +41,7 @@ import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryTags;
 import org.eclipse.fordiac.ide.typemanagement.Messages;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.ModelEdit;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.ModelEditChange;
+import org.eclipse.fordiac.ide.typemanagement.refactoring.edit.ECActionOutputModelEdit;
 import org.eclipse.ltk.core.refactoring.Change;
 import org.eclipse.ltk.core.refactoring.CompositeChange;
 import org.eclipse.xtext.ui.refactoring.ui.IRenameElementContext;
@@ -41,18 +51,18 @@ public final class RenameElementRefactoringHelper {
 
 	public static Change createRenameChange(final String name, final URI elementURI, final String newName) {
 		final List<ModelEdit<?>> instanceModelEdits = new ArrayList<>();
-		createChildChanges(instanceModelEdits, elementURI, newName);
-
-		final RenameElementModelEdit typeModelEdit = new RenameElementModelEdit(MessageFormat
+		final List<ModelEdit<?>> typeModelEdits = new ArrayList<>();
+		createChildChanges(instanceModelEdits, typeModelEdits, elementURI, newName);
+		typeModelEdits.add(new RenameElementModelEdit(MessageFormat
 				.format(Messages.RenameElementRefactoringProcessor_RenamePinInType, elementURI.lastSegment()),
-				elementURI, newName);
+				elementURI, newName));
 		if (instanceModelEdits.isEmpty()) {
-			return ModelEditChange.fromModelEdits(name, List.of(typeModelEdit));
+			return ModelEditChange.fromModelEdits(name, typeModelEdits);
 		}
 
 		final CompositeChange result = new CompositeChange(name);
 		result.add(ModelEditChange.fromModelEdits(name, instanceModelEdits));
-		result.add(ModelEditChange.fromModelEdits(name, List.of(typeModelEdit)));
+		result.add(ModelEditChange.fromModelEdits(name, typeModelEdits));
 		return result;
 	}
 
@@ -88,8 +98,8 @@ public final class RenameElementRefactoringHelper {
 		return TypeLibraryTags.ATTRIBUTE_TYPE_FILE_ENDING.equalsIgnoreCase(uri.fileExtension());
 	}
 
-	private static void createChildChanges(final List<ModelEdit<?>> modelEdits, final URI elementURI,
-			final String newName) {
+	private static void createChildChanges(final List<ModelEdit<?>> modelEdits, final List<ModelEdit<?>> typeEdits,
+			final URI elementURI, final String newName) {
 		final TypeEntry typeEntry = TypeLibraryManager.INSTANCE.getTypeEntryForURI(elementURI);
 		if (typeEntry == null) {
 			return;
@@ -101,6 +111,15 @@ public final class RenameElementRefactoringHelper {
 		final var eChild = getChildByURI(typeEntry.getType(), elementURI);
 		if (eChild instanceof final IInterfaceElement renamedElement) {
 			createRenameChanges(modelEdits, newName, result, renamedElement);
+			if (eChild instanceof final Event event) {
+				if (event.getFBType() instanceof BaseFBType && !event.isIsInput()) {
+					createOutputEventChanges(typeEdits, event, newName);
+				} else if (event.getFBType() instanceof AdapterType) {
+					createAdapterEventChanges(modelEdits, event, newName);
+				}
+			} else if (eChild instanceof final AdapterDeclaration adapterDeclaration) {
+				createAdapterDeclarationChanges(typeEdits, adapterDeclaration, newName);
+			}
 		}
 	}
 
@@ -113,6 +132,66 @@ public final class RenameElementRefactoringHelper {
 						MessageFormat.format(Messages.RenameElementRefactoringProcessor_RenamePinInInstance,
 								renamedElement.getName()),
 						EcoreUtil.getURI(instancePin), newName));
+			}
+		}
+	}
+
+	private static void createOutputEventChanges(final List<ModelEdit<?>> edits, final Event event,
+			final String newName) {
+		if (event.getFBType() instanceof final BasicFBType basicFBType) {
+			if (basicFBType.getECC() != null) {
+				createOutputEventChanges(edits, event, newName, basicFBType.getECC().getECState());
+			}
+		} else if (event.getFBType() instanceof final SimpleFBType simpleFBType) {
+			createOutputEventChanges(edits, event, newName, simpleFBType.getSimpleECStates());
+		}
+	}
+
+	protected static void createOutputEventChanges(final List<ModelEdit<?>> edits, final Event event,
+			final String newName, final List<? extends BaseECState<?>> states) {
+		for (final BaseECState<?> state : states) {
+			for (final BaseECAction action : state.getECActions()) {
+				if (action.getOutputEvent() == event) {
+					edits.add(new ECActionOutputModelEdit(event.getName(), EcoreUtil.getURI(action), newName));
+				}
+			}
+		}
+	}
+
+	private static void createAdapterEventChanges(final List<ModelEdit<?>> edits, final Event event,
+			final String newName) {
+		new ECActionOutputInstanceSearch(event).performSearch().forEach(action -> {
+			final String output = action.getOutput();
+			edits.add(new ECActionOutputModelEdit(output, EcoreUtil.getURI(action),
+					output.substring(0, output.indexOf('.') + 1) + newName));
+		});
+	}
+
+	private static void createAdapterDeclarationChanges(final List<ModelEdit<?>> edits,
+			final AdapterDeclaration adapterDeclaration, final String newName) {
+		if (adapterDeclaration.getFBType() instanceof final BasicFBType basicFBType) {
+			if (basicFBType.getECC() != null) {
+				createAdapterDeclarationChanges(edits, adapterDeclaration, newName, basicFBType.getECC().getECState());
+			}
+		} else if (adapterDeclaration.getFBType() instanceof final SimpleFBType simpleFBType) {
+			createAdapterDeclarationChanges(edits, adapterDeclaration, newName, simpleFBType.getSimpleECStates());
+		}
+	}
+
+	protected static void createAdapterDeclarationChanges(final List<ModelEdit<?>> edits,
+			final AdapterDeclaration adapterDeclaration, final String newName,
+			final List<? extends BaseECState<?>> states) {
+		for (final BaseECState<?> state : states) {
+			for (final BaseECAction action : state.getECActions()) {
+				final String output = action.getOutput();
+				if (output != null) {
+					final int separator = output.indexOf('.');
+					if (separator > 0
+							&& output.substring(0, separator).equalsIgnoreCase(adapterDeclaration.getName())) {
+						edits.add(new ECActionOutputModelEdit(adapterDeclaration.getName(), EcoreUtil.getURI(action),
+								newName + output.substring(separator)));
+					}
+				}
 			}
 		}
 	}
