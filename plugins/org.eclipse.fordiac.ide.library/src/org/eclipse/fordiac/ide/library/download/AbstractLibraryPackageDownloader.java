@@ -398,6 +398,18 @@ public abstract class AbstractLibraryPackageDownloader implements ILibraryPackag
 	}
 
 	/**
+	 * Reads metadata with the same size, redirect and credential limits as JSON.
+	 *
+	 * @param location the metadata location
+	 * @param monitor  progress monitor, or {@code null}
+	 * @return the complete metadata body
+	 * @throws IOException if the request fails or exceeds the metadata limit
+	 */
+	protected final byte[] getMetadata(final URI location, final IProgressMonitor monitor) throws IOException {
+		return send(location, BodyHandlers.ofByteArray(), maxMetadataBytes(), monitor).body();
+	}
+
+	/**
 	 * Downloads a file of a package into
 	 * {@code <workspace>/.download/<folderName>/<fileName>}, limited to the
 	 * maximum archive size. The file appears only when it is complete.
@@ -426,6 +438,19 @@ public abstract class AbstractLibraryPackageDownloader implements ILibraryPackag
 	protected final Path downloadManifestFile(final URI location, final String folderName,
 			final IProgressMonitor monitor) throws IOException {
 		return download(location, folderName, MANIFEST_FILE_NAME, maxMetadataBytes(), monitor);
+	}
+
+	/**
+	 * Checks a completed download before it replaces an existing file.
+	 *
+	 * @param location the requested location
+	 * @param file     the temporary downloaded file
+	 * @param monitor  progress monitor, or {@code null}
+	 * @throws IOException if the content is invalid
+	 */
+	protected void validateDownloadedFile(final URI location, final Path file, final IProgressMonitor monitor)
+			throws IOException {
+		// Source-specific validation is optional.
 	}
 
 	private DownloadResult<List<Candidate>> catalogue(final IProgressMonitor monitor) {
@@ -600,6 +625,7 @@ public abstract class AbstractLibraryPackageDownloader implements ILibraryPackag
 			if (Files.size(partial) == 0) {
 				throw new IOException(MessageFormat.format(Messages.LibraryPackageDownloader_EmptyFile, describe(location)));
 			}
+			validateDownloadedFile(location, partial, monitor);
 			Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
 			return target;
 		} finally {
