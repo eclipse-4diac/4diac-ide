@@ -77,7 +77,7 @@ public class BasicFBEvaluator extends BaseFBEvaluator<BasicFBType> {
 			if (algorithm != null) {
 				getAlgorithmEvaluators().get(algorithm).evaluate();
 			}
-			final Event output = action.getOutput();
+			final Event output = action.getOutputEvent();
 			if (output != null) {
 				sendOutputEvent(output);
 			}

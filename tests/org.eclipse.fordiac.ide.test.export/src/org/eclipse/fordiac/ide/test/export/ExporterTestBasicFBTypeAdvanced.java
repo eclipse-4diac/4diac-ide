@@ -32,7 +32,7 @@ public class ExporterTestBasicFBTypeAdvanced extends ExporterTestBasicFBTypeBase
 		final ECState state = LibraryElementFactory.eINSTANCE.createECState();
 		state.setName("State"); //$NON-NLS-1$
 		final ECAction action = LibraryElementFactory.eINSTANCE.createECAction();
-		action.setOutput(outputEvent);
+		action.setOutputEvent(outputEvent);
 		final STAlgorithm algorithm = LibraryElementFactory.eINSTANCE.createSTAlgorithm();
 		algorithm.setName("ALG1"); //$NON-NLS-1$
 		algorithm.setText("DO1 := 42;"); //$NON-NLS-1$

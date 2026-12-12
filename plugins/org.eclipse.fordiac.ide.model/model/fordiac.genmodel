@@ -121,8 +121,13 @@
       </genOperations>
     </genClasses>
     <genClasses ecoreClass="lib.ecore#//BaseECAction">
-      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference lib.ecore#//BaseECAction/output"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute lib.ecore#//BaseECAction/output"/>
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute lib.ecore#//BaseECAction/algorithm"/>
+      <genOperations ecoreOperation="lib.ecore#//BaseECAction/getECState" body=""/>
+      <genOperations ecoreOperation="lib.ecore#//BaseECAction/getOutputEvent" body="return org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionAnnotations.getOutputEvent(this);"/>
+      <genOperations ecoreOperation="lib.ecore#//BaseECAction/setOutputEvent" body="org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionAnnotations.setOutputEvent(this, event);">
+        <genParameters ecoreParameter="lib.ecore#//BaseECAction/setOutputEvent/event"/>
+      </genOperations>
     </genClasses>
     <genClasses image="false" ecoreClass="lib.ecore#//BaseECState">
       <genTypeParameters ecoreTypeParameter="lib.ecore#//BaseECState/T"/>
@@ -435,7 +440,7 @@
       <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference lib.ecore#//ECState/inTransitions"/>
       <genFeatures property="None" notify="false" createChild="false" ecoreFeature="ecore:EReference lib.ecore#//ECState/eCC"/>
       <genOperations ecoreOperation="lib.ecore#//ECState/getECActions" body="return getECAction();"/>
-      <genOperations ecoreOperation="lib.ecore#//ECState/getBaseFBType" body="return getECC().getBasicFBType();"/>
+      <genOperations ecoreOperation="lib.ecore#//ECState/getBaseFBType" body="return getECC() != null ? getECC().getBasicFBType() : null;"/>
       <genOperations ecoreOperation="lib.ecore#//ECState/isStartState" body="return org.eclipse.fordiac.ide.model.Annotations.isStartState(this);"/>
       <genOperations ecoreOperation="lib.ecore#//ECState/createNewAction" body="return LibraryElementFactory.eINSTANCE.createECAction();"/>
     </genClasses>
@@ -862,7 +867,7 @@
     </genClasses>
     <genClasses ecoreClass="lib.ecore#//ServiceInterfaceFBType"/>
     <genClasses ecoreClass="lib.ecore#//SimpleECAction">
-      <genFeatures property="None" notify="false" createChild="false" ecoreFeature="ecore:EReference lib.ecore#//SimpleECAction/simpleECState"/>
+      <genFeatures property="None" notify="false" createChild="false" ecoreFeature="ecore:EReference lib.ecore#//SimpleECAction/eCState"/>
     </genClasses>
     <genClasses ecoreClass="lib.ecore#//SimpleECState">
       <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference lib.ecore#//SimpleECState/simpleECActions"/>

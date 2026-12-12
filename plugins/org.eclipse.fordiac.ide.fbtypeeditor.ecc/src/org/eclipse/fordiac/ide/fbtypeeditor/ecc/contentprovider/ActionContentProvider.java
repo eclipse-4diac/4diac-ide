@@ -30,7 +30,7 @@ public class ActionContentProvider implements ITreeContentProvider {
 			return action.getECState().getECC().getBasicFBType().getAlgorithm().toArray();
 		}
 		if (inputElement instanceof final SimpleECAction simpleAction) {
-			return simpleAction.getSimpleECState().getSimpleFBType().getAlgorithm().toArray();
+			return simpleAction.getECState().getSimpleFBType().getAlgorithm().toArray();
 		}
 		return new Object[] {};
 	}
@@ -54,8 +54,8 @@ public class ActionContentProvider implements ITreeContentProvider {
 		if (element instanceof final ECAction action && null != action.getECState()) {
 			return action.getECState().getBaseFBType();
 		}
-		if (element instanceof final SimpleECAction simpleAction && null != simpleAction.getSimpleECState()) {
-			return simpleAction.getSimpleECState().getBaseFBType();
+		if (element instanceof final SimpleECAction simpleAction && null != simpleAction.getECState()) {
+			return simpleAction.getECState().getBaseFBType();
 		}
 		return null;
 	}
@@ -69,7 +69,7 @@ public class ActionContentProvider implements ITreeContentProvider {
 			return !action.getECState().getBaseFBType().getAlgorithm().isEmpty();
 		}
 		if (element instanceof final SimpleECAction simpleAction) {
-			return !simpleAction.getSimpleECState().getBaseFBType().getAlgorithm().isEmpty();
+			return !simpleAction.getECState().getBaseFBType().getAlgorithm().isEmpty();
 		}
 		return false;
 	}

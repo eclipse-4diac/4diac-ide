@@ -164,7 +164,7 @@ public class ActionSection extends AbstractSection {
 			// during delete phases it can be that the input (i.e., Action) is not attached
 			// to its type anymore. Therefore also the check if getFBType() is not null
 			updateDropdown(outputEventCombo, ECCContentAndLabelProvider.getOutputEventNames(getFBType()));
-			selectOutputEvent(getType().getOutput());
+			selectOutputEvent(getType().getOutputEvent());
 
 			updateDropdown(algorithmCombo, ECCContentAndLabelProvider.getAlgorithmNames(getFBType()));
 			selectAlgorithm(getAlgorithm());

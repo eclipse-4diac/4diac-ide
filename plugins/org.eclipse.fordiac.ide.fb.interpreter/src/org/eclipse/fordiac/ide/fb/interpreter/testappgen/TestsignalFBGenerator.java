@@ -78,7 +78,7 @@ public class TestsignalFBGenerator extends AbstractBasicFBGenerator {
 			eccGen.createTransitionFromTo(eccGen.getEcc().getECState().get(0), eccGen.getLastState(),
 					destinationFB.getInterfaceList().getEventInputs().get(eccGen.getCaseCount()));
 			final ECAction actToMatch = TestEccGenerator.createAction();
-			actToMatch.setOutput(getOutputEventForTestCase(testCase));
+			actToMatch.setOutputEvent(getOutputEventForTestCase(testCase));
 			actToMatch.setAlgorithm(timeoutAlg.getName());
 			eccGen.getLastState().getECAction().add(actToMatch);
 
@@ -88,7 +88,7 @@ public class TestsignalFBGenerator extends AbstractBasicFBGenerator {
 
 				final Event ev = destinationFB.getInterfaceList().getEvent(testState.getTestTrigger().getEvent());
 				final ECAction actToTest = TestEccGenerator.createAction();
-				actToTest.setOutput(ev);
+				actToTest.setOutputEvent(ev);
 				final Algorithm alg = createValueSettingAlgorithm(destinationFB, testState);
 				actToTest.setAlgorithm(alg.getName());
 				eccGen.getLastState().getECAction().add(actToTest);

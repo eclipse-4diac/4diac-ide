@@ -29,7 +29,7 @@ public class ChangeOutputCommand extends Command {
 	private final Event event;
 
 	/** The old event. */
-	private Event oldEvent;
+	private String oldEvent;
 
 	/**
 	 * Instantiates a new change output command.
@@ -71,7 +71,6 @@ public class ChangeOutputCommand extends Command {
 	 */
 	@Override
 	public void redo() {
-		ecAction.setOutput(event);
+		ecAction.setOutputEvent(event);
 	}
-
 }

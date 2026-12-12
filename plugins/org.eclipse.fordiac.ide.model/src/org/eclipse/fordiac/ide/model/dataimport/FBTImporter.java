@@ -216,7 +216,7 @@ public class FBTImporter extends BlockTypeImporter {
 		final var inEvents = type.getInterfaceList().getEventInputs();
 		if (inEvents.size() > type.getSimpleECStates().size()) {
 			final var outEvents = type.getInterfaceList().getEventOutputs();
-			final Event stdOutEvent = !outEvents.isEmpty() ? outEvents.get(0) : null;
+			final String stdOutEvent = outEvents.isEmpty() ? null : outEvents.getFirst().getName();
 			final var inEventSet = new LinkedHashSet<>(inEvents);
 			for (final var state : type.getSimpleECStates()) {
 				inEventSet.remove(state.getInputEvent());
@@ -228,7 +228,8 @@ public class FBTImporter extends BlockTypeImporter {
 				final var action = LibraryElementFactory.eINSTANCE.createSimpleECAction();
 				action.setAlgorithm(inEvent.getName());
 				action.setOutput(type.getInterfaceList().getEventOutputs().stream()
-						.filter(outEvent -> outEvent.getType() == inEvent.getType()).findFirst().orElse(stdOutEvent));
+						.filter(outEvent -> outEvent.getType() == inEvent.getType()).findFirst().map(Event::getName)
+						.orElse(stdOutEvent));
 				state.getSimpleECActions().add(action);
 				type.getSimpleECStates().add(state);
 			}
@@ -604,10 +605,7 @@ public class FBTImporter extends BlockTypeImporter {
 		}
 		final String output = getAttributeValue(LibraryElementTags.OUTPUT_ATTRIBUTE);
 		if (output != null) {
-			final Event outp = getInterfaceListImporter().getOutputEvents().get(output);
-			if (outp != null) {
-				ecAction.setOutput(outp);
-			}
+			ecAction.setOutput(output);
 		}
 		proceedToEndElementNamed(LibraryElementTags.ECACTION_ELEMENT);
 		type.getECAction().add(ecAction);
@@ -647,13 +645,7 @@ public class FBTImporter extends BlockTypeImporter {
 	private void parseSimpleECAction(final SimpleECState type) throws XMLStreamException {
 		final SimpleECAction ecAction = LibraryElementFactory.eINSTANCE.createSimpleECAction();
 		ecAction.setAlgorithm(getAttributeValue(LibraryElementTags.ALGORITHM_ELEMENT));
-		final String output = getAttributeValue(LibraryElementTags.OUTPUT_ATTRIBUTE);
-		if (output != null) {
-			final Event outp = getInterfaceListImporter().getOutputEvents().get(output);
-			if (outp != null) {
-				ecAction.setOutput(outp);
-			}
-		}
+		ecAction.setOutput(getAttributeValue(LibraryElementTags.OUTPUT_ATTRIBUTE));
 		proceedToEndElementNamed(LibraryElementTags.ECACTION_ELEMENT);
 		type.getSimpleECActions().add(ecAction);
 	}

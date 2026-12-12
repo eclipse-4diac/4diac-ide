@@ -235,8 +235,23 @@
         eType="#//SystemConfiguration" containment="true" resolveProxies="false"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="BaseECAction" abstract="true">
-    <eStructuralFeatures xsi:type="ecore:EReference" name="output" eType="#//Event"
-        resolveProxies="false"/>
+    <eOperations name="getECState">
+      <eGenericType eClassifier="#//BaseECState">
+        <eTypeArguments/>
+      </eGenericType>
+    </eOperations>
+    <eOperations name="getOutputEvent" eType="#//Event">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel">
+        <details key="body" value="return org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionAnnotations.getOutputEvent(this);"/>
+      </eAnnotations>
+    </eOperations>
+    <eOperations name="setOutputEvent">
+      <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel">
+        <details key="body" value="org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionAnnotations.setOutputEvent(this, event);"/>
+      </eAnnotations>
+      <eParameters name="event" eType="#//Event"/>
+    </eOperations>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="output" eType="ecore:EDataType http://www.eclipse.org/emf/2003/XMLType#//String"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="algorithm" eType="ecore:EDataType http://www.eclipse.org/emf/2003/XMLType#//String"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="BaseECState" abstract="true" interface="true">
@@ -1079,7 +1094,7 @@
     </eOperations>
     <eOperations name="getBaseFBType" eType="#//BaseFBType">
       <eAnnotations source="http://www.eclipse.org/emf/2002/GenModel">
-        <details key="body" value="return getECC().getBasicFBType();"/>
+        <details key="body" value="return getECC() != null ? getECC().getBasicFBType() : null;"/>
       </eAnnotations>
     </eOperations>
     <eOperations name="isStartState" lowerBound="1" eType="ecore:EDataType http://www.eclipse.org/emf/2003/XMLType#//Boolean">
@@ -2349,7 +2364,7 @@
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="ServiceInterfaceFBType" eSuperTypes="#//FBType"/>
   <eClassifiers xsi:type="ecore:EClass" name="SimpleECAction" eSuperTypes="#//BaseECAction">
-    <eStructuralFeatures xsi:type="ecore:EReference" name="simpleECState" lowerBound="1"
+    <eStructuralFeatures xsi:type="ecore:EReference" name="eCState" lowerBound="1"
         eType="#//SimpleECState" resolveProxies="false" eOpposite="#//SimpleECState/simpleECActions"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="SimpleECState">
@@ -2389,7 +2404,7 @@
       </eAnnotations>
     </eOperations>
     <eStructuralFeatures xsi:type="ecore:EReference" name="simpleECActions" upperBound="-1"
-        eType="#//SimpleECAction" containment="true" resolveProxies="false" eOpposite="#//SimpleECAction/simpleECState">
+        eType="#//SimpleECAction" containment="true" resolveProxies="false" eOpposite="#//SimpleECAction/eCState">
       <eAnnotations source="http:///org/eclipse/emf/ecore/util/ExtendedMetaData">
         <details key="kind" value="element"/>
         <details key="name" value="SimpleECActions"/>

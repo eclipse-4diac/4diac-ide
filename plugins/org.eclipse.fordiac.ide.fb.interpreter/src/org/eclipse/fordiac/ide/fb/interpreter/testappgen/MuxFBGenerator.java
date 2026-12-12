@@ -105,7 +105,7 @@ public class MuxFBGenerator extends AbstractBasicFBGenerator {
 
 				final ECAction errAction = TestEccGenerator.createAction();
 				final ECAction sucAction = TestEccGenerator.createAction();
-				errAction.setOutput(destinationFB.getInterfaceList().getEventOutputs()
+				errAction.setOutputEvent(destinationFB.getInterfaceList().getEventOutputs()
 						.get(destinationFB.getInterfaceList().getEventOutputs().size() - 2));
 				final Algorithm alg = createMuxFbAlgorithm(destinationFB, ev.getName());
 				errAction.setAlgorithm(alg.getName());
@@ -122,7 +122,7 @@ public class MuxFBGenerator extends AbstractBasicFBGenerator {
 						destinationFB.getInterfaceList().getEventInputs().getLast());
 				eccGen.createTransitionFromTo(eccGen.getLastState(), eccGen.getEcc().getStart(), null);
 
-				sucAction.setOutput(destinationFB.getInterfaceList().getEventOutputs().getLast());
+				sucAction.setOutputEvent(destinationFB.getInterfaceList().getEventOutputs().getLast());
 				eccGen.getLastState().getECAction().add(sucAction);
 			}
 			eccGen.increaseCaseCount();

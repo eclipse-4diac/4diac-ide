@@ -103,7 +103,7 @@ public class MatchFBGenerator extends AbstractBasicFBGenerator {
 				final ECAction act = TestEccGenerator.createAction();
 				eccGen.createTransitionFromTo(comFrom, eccGen.getLastState(), getEventInput("expected")); //$NON-NLS-1$
 				act.setAlgorithm(createTimeOutAlgMatchFB(destinationFB, 1000).getName());
-				act.setOutput(getStartTimeoutEvent());
+				act.setOutputEvent(getStartTimeoutEvent());
 				eccGen.getLastState().getECAction().add(act);
 				comFrom = eccGen.getLastState();
 

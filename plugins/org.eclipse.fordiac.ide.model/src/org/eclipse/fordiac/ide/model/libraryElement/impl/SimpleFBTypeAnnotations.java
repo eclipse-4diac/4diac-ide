@@ -36,7 +36,7 @@ public class SimpleFBTypeAnnotations {
 			final Map<Object, Object> context) {
 
 		final Set<Event> usedEventOutputs = fbType.getSimpleECStates().stream()
-				.flatMap(state -> state.getSimpleECActions().stream()).map(SimpleECAction::getOutput)
+				.flatMap(state -> state.getSimpleECActions().stream()).map(SimpleECAction::getOutputEvent)
 				.filter(Objects::nonNull).collect(Collectors.toSet());
 		return addUnusedEventOutputWarnings(fbType, usedEventOutputs, diagnostics,
 				Messages.BaseFBTypeAnnotations_UnusedSimpleFBOutputEvent);

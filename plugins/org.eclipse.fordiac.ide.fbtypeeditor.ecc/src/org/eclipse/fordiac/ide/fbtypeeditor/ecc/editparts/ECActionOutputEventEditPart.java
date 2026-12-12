@@ -21,9 +21,6 @@ package org.eclipse.fordiac.ide.fbtypeeditor.ecc.editparts;
 import java.util.List;
 
 import org.eclipse.draw2d.Label;
-import org.eclipse.emf.common.notify.Adapter;
-import org.eclipse.emf.common.notify.Notification;
-import org.eclipse.emf.ecore.util.EContentAdapter;
 import org.eclipse.fordiac.ide.fbtypeeditor.ecc.commands.ChangeOutputCommand;
 import org.eclipse.fordiac.ide.fbtypeeditor.ecc.contentprovider.ECCContentAndLabelProvider;
 import org.eclipse.fordiac.ide.fbtypeeditor.ecc.preferences.FBTypeEditorPreferenceConstants;
@@ -33,52 +30,12 @@ import org.eclipse.fordiac.ide.model.libraryElement.AdapterFB;
 import org.eclipse.fordiac.ide.model.libraryElement.ECAction;
 import org.eclipse.fordiac.ide.model.libraryElement.Event;
 import org.eclipse.fordiac.ide.model.libraryElement.FBNetworkElement;
-import org.eclipse.fordiac.ide.model.libraryElement.FBType;
 import org.eclipse.gef.EditPolicy;
 import org.eclipse.gef.commands.Command;
 import org.eclipse.gef.editpolicies.DirectEditPolicy;
 import org.eclipse.gef.requests.DirectEditRequest;
 
 public class ECActionOutputEventEditPart extends AbstractECActionElementEditPart {
-
-	private final Adapter interfaceAdapter = new EContentAdapter() {
-		@Override
-		public void notifyChanged(final Notification notification) {
-			super.notifyChanged(notification);
-			switch (notification.getEventType()) {
-			case Notification.REMOVE:
-				handleRemove(notification);
-				break;
-			case Notification.SET:
-				handleSet(notification);
-				break;
-			default:
-				break;
-			}
-		}
-
-		private void handleSet(final Notification notification) {
-			if ((null != getAction().getOutput()) && (notification.getNewValue() instanceof String)
-					&& (isOutputEvent(notification) || isAdapterOutputEvent(notification))) {
-				refreshVisuals();
-			}
-		}
-
-		private boolean isOutputEvent(final Notification notification) {
-			return getAction().getOutput().getName().equals(notification.getNewValue());
-		}
-
-		private boolean isAdapterOutputEvent(final Notification notification) {
-			return isAdapterNotification(notification.getNewValue(), getAction().getOutput());
-		}
-
-		private void handleRemove(final Notification notification) {
-			if ((notification.getOldValue() == getAction().getOutput())
-					|| isAdapterNotification(notification.getOldValue(), getAction().getOutput())) {
-				executeCommand(new ChangeOutputCommand(getAction(), null));
-			}
-		}
-	};
 
 	public static boolean isAdapterNotification(final Object change, final Event ev) {
 		if (ev != null) {
@@ -87,29 +44,6 @@ public class ECActionOutputEventEditPart extends AbstractECActionElementEditPart
 					&& ((adapterFB.getAdapterDecl() == change) || (fbNetworkElement.getName().equals(change)));
 		}
 		return false;
-	}
-
-	@Override
-	public void activate() {
-		if (!isActive()) {
-			super.activate();
-			// Adapt to the fbtype so that we get informed on interface changes
-			final FBType fbType = ECCContentAndLabelProvider.getFBType(getAction());
-			if (fbType != null) {
-				fbType.getInterfaceList().eAdapters().add(interfaceAdapter);
-			}
-		}
-	}
-
-	@Override
-	public void deactivate() {
-		if (isActive()) {
-			super.deactivate();
-			final FBType fbType = ECCContentAndLabelProvider.getFBType(getAction());
-			if (fbType != null) {
-				fbType.getInterfaceList().eAdapters().remove(interfaceAdapter);
-			}
-		}
 	}
 
 	@Override
@@ -148,7 +82,8 @@ public class ECActionOutputEventEditPart extends AbstractECActionElementEditPart
 	public void performDirectEdit() {
 		final List<String> eventNames = ECCContentAndLabelProvider
 				.getOutputEventNames(ECCContentAndLabelProvider.getFBType(getAction()));
-		final int selected = (getAction().getOutput() != null) ? eventNames.indexOf(getAction().getOutput().getName())
+		final int selected = (getAction().getOutput() != null)
+				? ECCContentAndLabelProvider.indexOfIgnoreCase(eventNames, getAction().getOutput())
 				: eventNames.size() - 1;
 		final ComboDirectEditManager editManager = createDirectEditManager();
 		editManager.updateComboData(eventNames);
@@ -180,18 +115,7 @@ public class ECActionOutputEventEditPart extends AbstractECActionElementEditPart
 
 	private void refreshEventLabel(final Label eventLabel) {
 		if (eventLabel != null) {
-			eventLabel.setText(getActionOutputLabelText(getAction().getOutput()));
+			eventLabel.setText(getAction().getOutput());
 		}
-	}
-
-	private static String getActionOutputLabelText(final Event event) {
-		if (event == null) {
-			return ""; //$NON-NLS-1$
-		}
-
-		if (event.getBlockFBNetworkElement() instanceof AdapterFB) {
-			return event.getBlockFBNetworkElement().getName() + "." + event.getName(); //$NON-NLS-1$
-		}
-		return event.getName();
 	}
 }

@@ -131,7 +131,7 @@ public class MonitorFBGenerator extends AbstractBasicFBGenerator {
 		eccGen.getLastState().setName(NameRepository.createUniqueName(eccGen.getLastState(), "S1")); //$NON-NLS-1$
 
 		final ECAction action = TestEccGenerator.createAction();
-		action.setOutput(destinationFB.getInterfaceList().getEventOutputs().get(0));
+		action.setOutputEvent(destinationFB.getInterfaceList().getEventOutputs().getFirst());
 		eccGen.getEcc().getECState().get(eccGen.getEcc().getECState().size() - 1).getECAction().add(action);
 		if (lastMultiple) {
 			eccGen.createTransitionFromTo(continueFrom, eccGen.getLastState(), null);

@@ -180,7 +180,7 @@ public class SimpleECStateImpl extends EObjectImpl implements SimpleECState {
 	@Override
 	public EList<SimpleECAction> getSimpleECActions() {
 		if (simpleECActions == null) {
-			simpleECActions = new EObjectContainmentWithInverseEList<SimpleECAction>(SimpleECAction.class, this, LibraryElementPackage.SIMPLE_EC_STATE__SIMPLE_EC_ACTIONS, LibraryElementPackage.SIMPLE_EC_ACTION__SIMPLE_EC_STATE);
+			simpleECActions = new EObjectContainmentWithInverseEList<SimpleECAction>(SimpleECAction.class, this, LibraryElementPackage.SIMPLE_EC_STATE__SIMPLE_EC_ACTIONS, LibraryElementPackage.SIMPLE_EC_ACTION__EC_STATE);
 		}
 		return simpleECActions;
 	}

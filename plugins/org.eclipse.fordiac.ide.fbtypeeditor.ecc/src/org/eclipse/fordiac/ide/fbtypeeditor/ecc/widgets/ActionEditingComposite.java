@@ -75,8 +75,7 @@ public class ActionEditingComposite<T extends BaseECAction> {
 					return (ecAction.getAlgorithm() != null) ? ecAction.getAlgorithm()
 							: ECCContentAndLabelProvider.EMPTY_FIELD;
 				case ACTION_COLUMN_EVENT:
-					return (ecAction.getOutput() != null)
-							? ECCContentAndLabelProvider.getEventName(ecAction.getOutput())
+					return (ecAction.getOutput() != null) ? ecAction.getOutput()
 							: ECCContentAndLabelProvider.EMPTY_FIELD;
 				default:
 					break;
@@ -103,9 +102,9 @@ public class ActionEditingComposite<T extends BaseECAction> {
 			}
 			case ACTION_EVENT -> {
 				final List<String> events = ECCContentAndLabelProvider.getOutputEventNames(getBaseFBType());
-				final Event oe = selectedAction.getOutput();
-				yield Integer.valueOf(
-						(oe != null) ? events.indexOf(ECCContentAndLabelProvider.getEventName(oe)) : events.size());
+				yield Integer.valueOf((selectedAction.getOutput() != null)
+						? ECCContentAndLabelProvider.indexOfIgnoreCase(events, selectedAction.getOutput())
+						: events.size());
 			}
 			default -> ""; //$NON-NLS-1$
 			};

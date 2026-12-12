@@ -107,7 +107,7 @@ public class TestEccGenerator {
 
 	public static ECAction createAction(final Event output) {
 		final ECAction act = createAction();
-		act.setOutput(output);
+		act.setOutputEvent(output);
 		return act;
 	}
 
