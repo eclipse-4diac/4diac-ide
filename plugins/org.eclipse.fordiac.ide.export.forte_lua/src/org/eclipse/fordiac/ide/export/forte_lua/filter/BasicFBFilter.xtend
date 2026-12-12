@@ -151,10 +151,10 @@ class BasicFBFilter {
 		  «luaFBStateVariable» = «state.luaStateName»
 		  «FOR action : state.ECAction»
 		  	«IF null !== action.algorithm»«action.algorithm.luaAlgorithmName»(fb)«ENDIF»
-		  	«IF action.output.blockFBNetworkElement instanceof AdapterFB»
-		  		«action.output?.luaSendAdapterOutputEvent»
+		  	«IF action.outputEvent?.blockFBNetworkElement instanceof AdapterFB»
+		  		«action.outputEvent?.luaSendAdapterOutputEvent»
 		  	«ELSE»	
-		  		«action.output?.luaSendOutputEvent»
+		  		«action.outputEvent?.luaSendOutputEvent»
 		  	«ENDIF»
 		  «ENDFOR»
 		  return true

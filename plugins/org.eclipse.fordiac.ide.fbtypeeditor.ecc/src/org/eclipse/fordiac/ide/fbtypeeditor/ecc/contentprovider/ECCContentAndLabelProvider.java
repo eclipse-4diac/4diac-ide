@@ -1,5 +1,6 @@
 /*******************************************************************************
- * Copyright (c) 2016, 2025 fortiss GmbH, Johannes Kepler University Linz
+ * Copyright (c) 2016 fortiss GmbH, Johannes Kepler University Linz
+ *                    Martin Erich Jobst
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -13,6 +14,7 @@
  *   Bianca Wiesmayr - expanded for input events
  *   Virendra Ashiwal, Bianca Wiesmayr - expanded for Transitions
  *   Alois Zoitl - updated for new adapter FB handling
+ *   Martin Erich Jobst - add case-insensitive ignore case
  *******************************************************************************/
 package org.eclipse.fordiac.ide.fbtypeeditor.ecc.contentprovider;
 
@@ -124,10 +126,22 @@ public final class ECCContentAndLabelProvider {
 	}
 
 	public static String getEventName(final Event event) {
+		if (event == null) {
+			return null;
+		}
 		if (event.getBlockFBNetworkElement() instanceof AdapterFB) {
 			return event.getBlockFBNetworkElement().getName() + "." + event.getName(); //$NON-NLS-1$
 		}
 		return event.getName();
+	}
+
+	public static int indexOfIgnoreCase(final List<String> names, final String name) {
+		for (int i = 0; i < names.size(); i++) {
+			if (names.get(i).equalsIgnoreCase(name)) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	private ECCContentAndLabelProvider() {

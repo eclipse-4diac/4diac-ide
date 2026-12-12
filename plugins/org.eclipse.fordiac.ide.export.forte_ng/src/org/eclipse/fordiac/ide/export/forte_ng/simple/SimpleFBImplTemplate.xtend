@@ -63,8 +63,8 @@ class SimpleFBImplTemplate extends BaseFBImplTemplate<SimpleFBType> {
 		  	«IF action.algorithm !== null»
 		  		alg_«action.algorithm»();
 		  	«ENDIF»
-		  	«IF action.output !== null»
-		  		«action.output.generateSendEvent»
+		  	«IF action.outputEvent !== null»
+		  		«action.outputEvent.generateSendEvent»
 		  	«ENDIF»
 		  «ENDFOR»
 		}

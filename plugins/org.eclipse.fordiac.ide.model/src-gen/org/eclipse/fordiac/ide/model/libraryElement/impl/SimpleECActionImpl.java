@@ -36,7 +36,7 @@ import org.eclipse.fordiac.ide.model.libraryElement.SimpleECState;
  * The following features are implemented:
  * </p>
  * <ul>
- *   <li>{@link org.eclipse.fordiac.ide.model.libraryElement.impl.SimpleECActionImpl#getSimpleECState <em>Simple EC State</em>}</li>
+ *   <li>{@link org.eclipse.fordiac.ide.model.libraryElement.impl.SimpleECActionImpl#getECState <em>EC State</em>}</li>
  * </ul>
  *
  * @generated
@@ -67,8 +67,8 @@ public class SimpleECActionImpl extends BaseECActionImpl implements SimpleECActi
 	 * @generated
 	 */
 	@Override
-	public SimpleECState getSimpleECState() {
-		if (eContainerFeatureID() != LibraryElementPackage.SIMPLE_EC_ACTION__SIMPLE_EC_STATE) return null;
+	public SimpleECState getECState() {
+		if (eContainerFeatureID() != LibraryElementPackage.SIMPLE_EC_ACTION__EC_STATE) return null;
 		return (SimpleECState)eInternalContainer();
 	}
 
@@ -77,8 +77,8 @@ public class SimpleECActionImpl extends BaseECActionImpl implements SimpleECActi
 	 * <!-- end-user-doc -->
 	 * @generated
 	 */
-	public NotificationChain basicSetSimpleECState(SimpleECState newSimpleECState, NotificationChain msgs) {
-		msgs = eBasicSetContainer((InternalEObject)newSimpleECState, LibraryElementPackage.SIMPLE_EC_ACTION__SIMPLE_EC_STATE, msgs);
+	public NotificationChain basicSetECState(SimpleECState newECState, NotificationChain msgs) {
+		msgs = eBasicSetContainer((InternalEObject)newECState, LibraryElementPackage.SIMPLE_EC_ACTION__EC_STATE, msgs);
 		return msgs;
 	}
 
@@ -88,20 +88,20 @@ public class SimpleECActionImpl extends BaseECActionImpl implements SimpleECActi
 	 * @generated
 	 */
 	@Override
-	public void setSimpleECState(SimpleECState newSimpleECState) {
-		if (newSimpleECState != eInternalContainer() || (eContainerFeatureID() != LibraryElementPackage.SIMPLE_EC_ACTION__SIMPLE_EC_STATE && newSimpleECState != null)) {
-			if (EcoreUtil.isAncestor(this, newSimpleECState))
+	public void setECState(SimpleECState newECState) {
+		if (newECState != eInternalContainer() || (eContainerFeatureID() != LibraryElementPackage.SIMPLE_EC_ACTION__EC_STATE && newECState != null)) {
+			if (EcoreUtil.isAncestor(this, newECState))
 				throw new IllegalArgumentException("Recursive containment not allowed for " + toString()); //$NON-NLS-1$
 			NotificationChain msgs = null;
 			if (eInternalContainer() != null)
 				msgs = eBasicRemoveFromContainer(msgs);
-			if (newSimpleECState != null)
-				msgs = ((InternalEObject)newSimpleECState).eInverseAdd(this, LibraryElementPackage.SIMPLE_EC_STATE__SIMPLE_EC_ACTIONS, SimpleECState.class, msgs);
-			msgs = basicSetSimpleECState(newSimpleECState, msgs);
+			if (newECState != null)
+				msgs = ((InternalEObject)newECState).eInverseAdd(this, LibraryElementPackage.SIMPLE_EC_STATE__SIMPLE_EC_ACTIONS, SimpleECState.class, msgs);
+			msgs = basicSetECState(newECState, msgs);
 			if (msgs != null) msgs.dispatch();
 		}
 		else if (eNotificationRequired())
-			eNotify(new ENotificationImpl(this, Notification.SET, LibraryElementPackage.SIMPLE_EC_ACTION__SIMPLE_EC_STATE, newSimpleECState, newSimpleECState));
+			eNotify(new ENotificationImpl(this, Notification.SET, LibraryElementPackage.SIMPLE_EC_ACTION__EC_STATE, newECState, newECState));
 	}
 
 	/**
@@ -112,10 +112,10 @@ public class SimpleECActionImpl extends BaseECActionImpl implements SimpleECActi
 	@Override
 	public NotificationChain eInverseAdd(InternalEObject otherEnd, int featureID, NotificationChain msgs) {
 		switch (featureID) {
-			case LibraryElementPackage.SIMPLE_EC_ACTION__SIMPLE_EC_STATE:
+			case LibraryElementPackage.SIMPLE_EC_ACTION__EC_STATE:
 				if (eInternalContainer() != null)
 					msgs = eBasicRemoveFromContainer(msgs);
-				return basicSetSimpleECState((SimpleECState)otherEnd, msgs);
+				return basicSetECState((SimpleECState)otherEnd, msgs);
 			default:
 				return super.eInverseAdd(otherEnd, featureID, msgs);
 		}
@@ -129,8 +129,8 @@ public class SimpleECActionImpl extends BaseECActionImpl implements SimpleECActi
 	@Override
 	public NotificationChain eInverseRemove(InternalEObject otherEnd, int featureID, NotificationChain msgs) {
 		switch (featureID) {
-			case LibraryElementPackage.SIMPLE_EC_ACTION__SIMPLE_EC_STATE:
-				return basicSetSimpleECState(null, msgs);
+			case LibraryElementPackage.SIMPLE_EC_ACTION__EC_STATE:
+				return basicSetECState(null, msgs);
 			default:
 				return super.eInverseRemove(otherEnd, featureID, msgs);
 		}
@@ -144,7 +144,7 @@ public class SimpleECActionImpl extends BaseECActionImpl implements SimpleECActi
 	@Override
 	public NotificationChain eBasicRemoveFromContainerFeature(NotificationChain msgs) {
 		switch (eContainerFeatureID()) {
-			case LibraryElementPackage.SIMPLE_EC_ACTION__SIMPLE_EC_STATE:
+			case LibraryElementPackage.SIMPLE_EC_ACTION__EC_STATE:
 				return eInternalContainer().eInverseRemove(this, LibraryElementPackage.SIMPLE_EC_STATE__SIMPLE_EC_ACTIONS, SimpleECState.class, msgs);
 			default:
 				return super.eBasicRemoveFromContainerFeature(msgs);
@@ -159,8 +159,8 @@ public class SimpleECActionImpl extends BaseECActionImpl implements SimpleECActi
 	@Override
 	public Object eGet(int featureID, boolean resolve, boolean coreType) {
 		switch (featureID) {
-			case LibraryElementPackage.SIMPLE_EC_ACTION__SIMPLE_EC_STATE:
-				return getSimpleECState();
+			case LibraryElementPackage.SIMPLE_EC_ACTION__EC_STATE:
+				return getECState();
 			default:
 				return super.eGet(featureID, resolve, coreType);
 		}
@@ -174,8 +174,8 @@ public class SimpleECActionImpl extends BaseECActionImpl implements SimpleECActi
 	@Override
 	public void eSet(int featureID, Object newValue) {
 		switch (featureID) {
-			case LibraryElementPackage.SIMPLE_EC_ACTION__SIMPLE_EC_STATE:
-				setSimpleECState((SimpleECState)newValue);
+			case LibraryElementPackage.SIMPLE_EC_ACTION__EC_STATE:
+				setECState((SimpleECState)newValue);
 				return;
 			default:
 				super.eSet(featureID, newValue);
@@ -191,8 +191,8 @@ public class SimpleECActionImpl extends BaseECActionImpl implements SimpleECActi
 	@Override
 	public void eUnset(int featureID) {
 		switch (featureID) {
-			case LibraryElementPackage.SIMPLE_EC_ACTION__SIMPLE_EC_STATE:
-				setSimpleECState((SimpleECState)null);
+			case LibraryElementPackage.SIMPLE_EC_ACTION__EC_STATE:
+				setECState((SimpleECState)null);
 				return;
 			default:
 				super.eUnset(featureID);
@@ -208,8 +208,8 @@ public class SimpleECActionImpl extends BaseECActionImpl implements SimpleECActi
 	@Override
 	public boolean eIsSet(int featureID) {
 		switch (featureID) {
-			case LibraryElementPackage.SIMPLE_EC_ACTION__SIMPLE_EC_STATE:
-				return getSimpleECState() != null;
+			case LibraryElementPackage.SIMPLE_EC_ACTION__EC_STATE:
+				return getECState() != null;
 			default:
 				return super.eIsSet(featureID);
 		}

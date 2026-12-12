@@ -81,7 +81,7 @@ public class RunAllFBGenerator extends AbstractBasicFBGenerator {
 						(Event) destinationFB.getInterfaceList().getInterfaceElement(List.of(EVENT_LASTCOMPLETE)));
 			}
 			final ECAction act = TestEccGenerator.createAction();
-			act.setOutput(destinationFB.getInterfaceList().getEventOutputs().get(i));
+			act.setOutputEvent(destinationFB.getInterfaceList().getEventOutputs().get(i));
 			act.setECState(eccGen.getLastState());
 		}
 		eccGen.createTransitionFromTo(eccGen.getLastState(), eccGen.getEcc().getStart(),

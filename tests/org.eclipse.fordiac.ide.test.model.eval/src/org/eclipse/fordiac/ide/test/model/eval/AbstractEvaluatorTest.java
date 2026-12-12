@@ -271,7 +271,7 @@ public abstract class AbstractEvaluatorTest {
 	public static SimpleECAction newSimpleECAction(final String algorithm, final Event output) {
 		final SimpleECAction action = LibraryElementFactory.eINSTANCE.createSimpleECAction();
 		action.setAlgorithm(algorithm);
-		action.setOutput(output);
+		action.setOutputEvent(output);
 		return action;
 	}
 

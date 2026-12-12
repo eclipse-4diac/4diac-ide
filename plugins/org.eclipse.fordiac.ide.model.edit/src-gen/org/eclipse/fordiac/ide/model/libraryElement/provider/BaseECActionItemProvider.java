@@ -98,8 +98,8 @@ public class BaseECActionItemProvider
 				 LibraryElementPackage.Literals.BASE_EC_ACTION__OUTPUT,
 				 true,
 				 false,
-				 true,
-				 null,
+				 false,
+				 ItemPropertyDescriptor.GENERIC_VALUE_IMAGE,
 				 null,
 				 null));
 	}
@@ -145,7 +145,7 @@ public class BaseECActionItemProvider
 	 */
 	@Override
 	public String getText(Object object) {
-		String label = ((BaseECAction)object).getAlgorithm();
+		String label = ((BaseECAction)object).getOutput();
 		return label == null || label.length() == 0 ?
 			getString("_UI_BaseECAction_type") : //$NON-NLS-1$
 			getString("_UI_BaseECAction_type") + " " + label; //$NON-NLS-1$ //$NON-NLS-2$
@@ -164,6 +164,7 @@ public class BaseECActionItemProvider
 		updateChildren(notification);
 
 		switch (notification.getFeatureID(BaseECAction.class)) {
+			case LibraryElementPackage.BASE_EC_ACTION__OUTPUT:
 			case LibraryElementPackage.BASE_EC_ACTION__ALGORITHM:
 				fireNotifyChanged(new ViewerNotification(notification, notification.getNotifier(), false, true));
 				return;

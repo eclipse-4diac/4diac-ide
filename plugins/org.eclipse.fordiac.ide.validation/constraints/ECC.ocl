@@ -50,7 +50,7 @@ inv _'WARNING;[UnusedEventInput]': self.eCTransition.conditionEvent->includesAll
 
 -- Event outputs of the FB type containing the ECC that are not used in any EC actions
 context ECC
-inv _'WARNING;[UnusedEventOutput]': self.eCTransition.destination.eCAction.output->includesAll(self.basicFBType.interfaceList.eventOutputs->asSet())
+inv _'WARNING;[UnusedEventOutput]': self.eCTransition.destination.eCAction.getOutputEvent()->includesAll(self.basicFBType.interfaceList.eventOutputs->asSet())
 
 -- Transition conditions as "None" without any condition (empty or spaces) are invalid transitions
 context ECTransition

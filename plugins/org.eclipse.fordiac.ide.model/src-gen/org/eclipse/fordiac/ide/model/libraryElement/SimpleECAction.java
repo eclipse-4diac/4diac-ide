@@ -25,7 +25,7 @@ package org.eclipse.fordiac.ide.model.libraryElement;
  * The following features are supported:
  * </p>
  * <ul>
- *   <li>{@link org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction#getSimpleECState <em>Simple EC State</em>}</li>
+ *   <li>{@link org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction#getECState <em>EC State</em>}</li>
  * </ul>
  *
  * @see org.eclipse.fordiac.ide.model.libraryElement.LibraryElementPackage#getSimpleECAction()
@@ -34,27 +34,27 @@ package org.eclipse.fordiac.ide.model.libraryElement;
  */
 public interface SimpleECAction extends BaseECAction {
 	/**
-	 * Returns the value of the '<em><b>Simple EC State</b></em>' container reference.
+	 * Returns the value of the '<em><b>EC State</b></em>' container reference.
 	 * It is bidirectional and its opposite is '{@link org.eclipse.fordiac.ide.model.libraryElement.SimpleECState#getSimpleECActions <em>Simple EC Actions</em>}'.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
-	 * @return the value of the '<em>Simple EC State</em>' container reference.
-	 * @see #setSimpleECState(SimpleECState)
-	 * @see org.eclipse.fordiac.ide.model.libraryElement.LibraryElementPackage#getSimpleECAction_SimpleECState()
+	 * @return the value of the '<em>EC State</em>' container reference.
+	 * @see #setECState(SimpleECState)
+	 * @see org.eclipse.fordiac.ide.model.libraryElement.LibraryElementPackage#getSimpleECAction_ECState()
 	 * @see org.eclipse.fordiac.ide.model.libraryElement.SimpleECState#getSimpleECActions
 	 * @model opposite="simpleECActions" resolveProxies="false" required="true" transient="false"
 	 * @generated
 	 */
-	SimpleECState getSimpleECState();
+	SimpleECState getECState();
 
 	/**
-	 * Sets the value of the '{@link org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction#getSimpleECState <em>Simple EC State</em>}' container reference.
+	 * Sets the value of the '{@link org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction#getECState <em>EC State</em>}' container reference.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
-	 * @param value the new value of the '<em>Simple EC State</em>' container reference.
-	 * @see #getSimpleECState()
+	 * @param value the new value of the '<em>EC State</em>' container reference.
+	 * @see #getECState()
 	 * @generated
 	 */
-	void setSimpleECState(SimpleECState value);
+	void setECState(SimpleECState value);
 
 } // SimpleECAction

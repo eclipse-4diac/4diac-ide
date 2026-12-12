@@ -103,8 +103,8 @@ public class BasicFBTypeDefaultInterpreter extends FBTypeWithEvaluatorDefaultInt
 				processAlgorithmWithEvaluator(basicFBTypeRuntime.getBasicfbtype(), action.getAlgorithmModel(),
 						eventOccurrence);
 			}
-			if (action.getOutput() != null) {
-				outputEvents.add(Utils.createOutputEventOccurrence(basicFBTypeRuntime, action.getOutput(),
+			if (action.getOutputEvent() != null) {
+				outputEvents.add(Utils.createOutputEventOccurrence(basicFBTypeRuntime, action.getOutputEvent(),
 						basicFBTypeRuntime.getBasicfbtype()));
 			}
 		}

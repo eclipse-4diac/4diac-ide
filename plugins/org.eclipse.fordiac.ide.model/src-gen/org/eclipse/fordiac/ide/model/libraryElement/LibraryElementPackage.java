@@ -1563,7 +1563,7 @@ public interface LibraryElementPackage extends EPackage {
 	int BASE_EC_ACTION = 10;
 
 	/**
-	 * The feature id for the '<em><b>Output</b></em>' reference.
+	 * The feature id for the '<em><b>Output</b></em>' attribute.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
 	 * @generated
@@ -3731,7 +3731,7 @@ public interface LibraryElementPackage extends EPackage {
 	int EC_ACTION = 35;
 
 	/**
-	 * The feature id for the '<em><b>Output</b></em>' reference.
+	 * The feature id for the '<em><b>Output</b></em>' attribute.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
 	 * @generated
@@ -8068,7 +8068,7 @@ public interface LibraryElementPackage extends EPackage {
 	int SIMPLE_EC_ACTION = 99;
 
 	/**
-	 * The feature id for the '<em><b>Output</b></em>' reference.
+	 * The feature id for the '<em><b>Output</b></em>' attribute.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
 	 * @generated
@@ -8086,13 +8086,13 @@ public interface LibraryElementPackage extends EPackage {
 	int SIMPLE_EC_ACTION__ALGORITHM = BASE_EC_ACTION__ALGORITHM;
 
 	/**
-	 * The feature id for the '<em><b>Simple EC State</b></em>' container reference.
+	 * The feature id for the '<em><b>EC State</b></em>' container reference.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
 	 * @generated
 	 * @ordered
 	 */
-	int SIMPLE_EC_ACTION__SIMPLE_EC_STATE = BASE_EC_ACTION_FEATURE_COUNT + 0;
+	int SIMPLE_EC_ACTION__EC_STATE = BASE_EC_ACTION_FEATURE_COUNT + 0;
 
 	/**
 	 * The number of structural features of the '<em>Simple EC Action</em>' class.
@@ -9885,15 +9885,15 @@ public interface LibraryElementPackage extends EPackage {
 	EClass getBaseECAction();
 
 	/**
-	 * Returns the meta object for the reference '{@link org.eclipse.fordiac.ide.model.libraryElement.BaseECAction#getOutput <em>Output</em>}'.
+	 * Returns the meta object for the attribute '{@link org.eclipse.fordiac.ide.model.libraryElement.BaseECAction#getOutput <em>Output</em>}'.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
-	 * @return the meta object for the reference '<em>Output</em>'.
+	 * @return the meta object for the attribute '<em>Output</em>'.
 	 * @see org.eclipse.fordiac.ide.model.libraryElement.BaseECAction#getOutput()
 	 * @see #getBaseECAction()
 	 * @generated
 	 */
-	EReference getBaseECAction_Output();
+	EAttribute getBaseECAction_Output();
 
 	/**
 	 * Returns the meta object for the attribute '{@link org.eclipse.fordiac.ide.model.libraryElement.BaseECAction#getAlgorithm <em>Algorithm</em>}'.
@@ -12370,15 +12370,15 @@ public interface LibraryElementPackage extends EPackage {
 	EClass getSimpleECAction();
 
 	/**
-	 * Returns the meta object for the container reference '{@link org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction#getSimpleECState <em>Simple EC State</em>}'.
+	 * Returns the meta object for the container reference '{@link org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction#getECState <em>EC State</em>}'.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
-	 * @return the meta object for the container reference '<em>Simple EC State</em>'.
-	 * @see org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction#getSimpleECState()
+	 * @return the meta object for the container reference '<em>EC State</em>'.
+	 * @see org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction#getECState()
 	 * @see #getSimpleECAction()
 	 * @generated
 	 */
-	EReference getSimpleECAction_SimpleECState();
+	EReference getSimpleECAction_ECState();
 
 	/**
 	 * Returns the meta object for class '{@link org.eclipse.fordiac.ide.model.libraryElement.SimpleECState <em>Simple EC State</em>}'.
@@ -13449,12 +13449,12 @@ public interface LibraryElementPackage extends EPackage {
 		EClass BASE_EC_ACTION = eINSTANCE.getBaseECAction();
 
 		/**
-		 * The meta object literal for the '<em><b>Output</b></em>' reference feature.
+		 * The meta object literal for the '<em><b>Output</b></em>' attribute feature.
 		 * <!-- begin-user-doc -->
 		 * <!-- end-user-doc -->
 		 * @generated
 		 */
-		EReference BASE_EC_ACTION__OUTPUT = eINSTANCE.getBaseECAction_Output();
+		EAttribute BASE_EC_ACTION__OUTPUT = eINSTANCE.getBaseECAction_Output();
 
 		/**
 		 * The meta object literal for the '<em><b>Algorithm</b></em>' attribute feature.
@@ -15499,12 +15499,12 @@ public interface LibraryElementPackage extends EPackage {
 		EClass SIMPLE_EC_ACTION = eINSTANCE.getSimpleECAction();
 
 		/**
-		 * The meta object literal for the '<em><b>Simple EC State</b></em>' container reference feature.
+		 * The meta object literal for the '<em><b>EC State</b></em>' container reference feature.
 		 * <!-- begin-user-doc -->
 		 * <!-- end-user-doc -->
 		 * @generated
 		 */
-		EReference SIMPLE_EC_ACTION__SIMPLE_EC_STATE = eINSTANCE.getSimpleECAction_SimpleECState();
+		EReference SIMPLE_EC_ACTION__EC_STATE = eINSTANCE.getSimpleECAction_ECState();
 
 		/**
 		 * The meta object literal for the '{@link org.eclipse.fordiac.ide.model.libraryElement.impl.SimpleECStateImpl <em>Simple EC State</em>}' class.

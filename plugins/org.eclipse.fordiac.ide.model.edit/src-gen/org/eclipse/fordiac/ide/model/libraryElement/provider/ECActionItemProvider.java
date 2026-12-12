@@ -81,9 +81,8 @@ public class ECActionItemProvider extends BaseECActionItemProvider {
 			label += action.getAlgorithm() + "/"; //$NON-NLS-1$
 		}
 
-		if ((null != action.getOutput())
-				&& (action.getOutput().getName() != null && !action.getOutput().getName().isEmpty())) {
-			label += action.getOutput().getName();
+		if ((null != action.getOutput()) && (action.getOutput() != null && !action.getOutput().isEmpty())) {
+			label += action.getOutput();
 		}
 
 		return getString("_UI_ECAction_type") + label; //$NON-NLS-1$

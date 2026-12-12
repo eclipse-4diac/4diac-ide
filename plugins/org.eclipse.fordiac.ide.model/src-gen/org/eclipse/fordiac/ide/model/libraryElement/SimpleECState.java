@@ -42,13 +42,13 @@ public interface SimpleECState extends INamedElement, BaseECState<SimpleECAction
 	/**
 	 * Returns the value of the '<em><b>Simple EC Actions</b></em>' containment reference list.
 	 * The list contents are of type {@link org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction}.
-	 * It is bidirectional and its opposite is '{@link org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction#getSimpleECState <em>Simple EC State</em>}'.
+	 * It is bidirectional and its opposite is '{@link org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction#getECState <em>EC State</em>}'.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
 	 * @return the value of the '<em>Simple EC Actions</em>' containment reference list.
 	 * @see org.eclipse.fordiac.ide.model.libraryElement.LibraryElementPackage#getSimpleECState_SimpleECActions()
-	 * @see org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction#getSimpleECState
-	 * @model opposite="simpleECState" containment="true"
+	 * @see org.eclipse.fordiac.ide.model.libraryElement.SimpleECAction#getECState
+	 * @model opposite="eCState" containment="true"
 	 *        extendedMetaData="kind='element' name='SimpleECActions' namespace='##targetNamespace'"
 	 * @generated
 	 */
