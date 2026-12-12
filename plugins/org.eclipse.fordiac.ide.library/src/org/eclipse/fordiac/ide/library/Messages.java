@@ -20,6 +20,23 @@ import org.eclipse.osgi.util.NLS;
 
 @SuppressWarnings("squid:S3008") // tell sonar the java naming convention does not make sense for this class
 public class Messages extends NLS {
+	public static String HttpLibrarySource_InvalidName;
+	public static String HttpLibrarySource_InvalidUrl;
+	public static String HttpLibrarySource_RequiresHttps;
+	public static String HttpLibrarySource_InvalidCredentials;
+	public static String HttpLibrarySource_InvalidCatalogue;
+	public static String HttpLibrarySource_DuplicatePackage;
+	public static String HttpLibrarySource_ChangedManifest;
+	public static String HttpLibrarySource_InvalidDirectory;
+	public static String HttpLibrarySource_InvalidManifest;
+	public static String HttpLibrarySource_InvalidManifestAt;
+	public static String HttpLibrarySource_ManifestMismatch;
+	public static String HttpLibrarySource_InvalidArchive;
+	public static String HttpLibrarySource_LoadFailed;
+	public static String HttpLibrarySource_SaveFailed;
+	public static String HttpLibrarySource_EncryptionRequired;
+	public static String HttpLibrarySource_DuplicateName;
+
 	private static final String BUNDLE_NAME = "plugin"; //$NON-NLS-1$
 
 	public static String AddLibraryDependency_Change_Title;

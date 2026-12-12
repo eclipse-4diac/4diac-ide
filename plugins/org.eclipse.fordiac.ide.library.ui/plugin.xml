@@ -182,4 +182,10 @@
          </enabledWhen>
       </page>
    </extension>
+   <extension point="org.eclipse.ui.preferencePages">
+      <page category="org.eclipse.fordiac.ide.library.preferences.LibraryPreferences"
+            class="org.eclipse.fordiac.ide.library.ui.preferences.HttpLibrarySourcesPreferencePage"
+            id="org.eclipse.fordiac.ide.library.preferences.HttpLibrarySources"
+            name="%HttpLibrarySources_Title"/>
+   </extension>
 </plugin>
