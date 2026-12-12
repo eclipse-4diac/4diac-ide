@@ -384,7 +384,7 @@ public class ECStateImpl extends EObjectImpl implements ECState {
 	 */
 	@Override
 	public BaseFBType getBaseFBType() {
-		return getECC().getBasicFBType();
+		return getECC() != null ? getECC().getBasicFBType() : null;
 	}
 
 	/**

@@ -56,6 +56,7 @@
 			</ECState>
 			<ECState Name="RUN" x="100" y="0">
 				<ECAction Algorithm="RUN" Output="CNF"/>
+				<ECAction Algorithm="" Output="MISSING"/>
 			</ECState>
 			<ECTransition Source="START" Destination="RUN" Condition="REQ" x="50" y="0"/>
 			<ECTransition Source="RUN" Destination="START" Condition="1" x="50" y="50"/>

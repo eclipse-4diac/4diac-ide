@@ -50,7 +50,10 @@ public class SimpleFBTypeDefaultInterpreter extends FBTypeWithEvaluatorDefaultIn
 		for (final SimpleECAction action : actions) {
 			simpleFBType.getAlgorithm().stream().filter(a -> a.getName().equals(action.getAlgorithm())).findAny()
 					.ifPresent(a -> processAlgorithmWithEvaluator(simpleFBType, a, eventOccurrence));
-			outputEvents.add(Utils.createOutputEventOccurrence(simpleFBTypeRuntime, action.getOutput(), simpleFBType));
+			outputEvents.add(Utils.createOutputEventOccurrence(simpleFBTypeRuntime,
+					action.getECState() == null ? simpleFBType.getInterfaceList().getEvent(action.getOutputName())
+							: action.getOutput(),
+					simpleFBType));
 		}
 		Utils.isConsumed(this.eventOccurrence);
 		return outputEvents;

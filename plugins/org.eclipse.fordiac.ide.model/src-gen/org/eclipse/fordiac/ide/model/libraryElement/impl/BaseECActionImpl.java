@@ -23,6 +23,7 @@ import org.eclipse.emf.ecore.impl.ENotificationImpl;
 import org.eclipse.emf.ecore.impl.EObjectImpl;
 
 import org.eclipse.fordiac.ide.model.libraryElement.BaseECAction;
+import org.eclipse.fordiac.ide.model.libraryElement.BaseECState;
 import org.eclipse.fordiac.ide.model.libraryElement.Event;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElementPackage;
 
@@ -34,7 +35,7 @@ import org.eclipse.fordiac.ide.model.libraryElement.LibraryElementPackage;
  * The following features are implemented:
  * </p>
  * <ul>
- *   <li>{@link org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionImpl#getOutput <em>Output</em>}</li>
+ *   <li>{@link org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionImpl#getOutputName <em>Output Name</em>}</li>
  *   <li>{@link org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionImpl#getAlgorithm <em>Algorithm</em>}</li>
  * </ul>
  *
@@ -42,14 +43,24 @@ import org.eclipse.fordiac.ide.model.libraryElement.LibraryElementPackage;
  */
 public abstract class BaseECActionImpl extends EObjectImpl implements BaseECAction {
 	/**
-	 * The cached value of the '{@link #getOutput() <em>Output</em>}' reference.
+	 * The default value of the '{@link #getOutputName() <em>Output Name</em>}' attribute.
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
-	 * @see #getOutput()
+	 * @see #getOutputName()
 	 * @generated
 	 * @ordered
 	 */
-	protected Event output;
+	protected static final String OUTPUT_NAME_EDEFAULT = null;
+
+	/**
+	 * The cached value of the '{@link #getOutputName() <em>Output Name</em>}' attribute.
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @see #getOutputName()
+	 * @generated
+	 * @ordered
+	 */
+	protected String outputName = OUTPUT_NAME_EDEFAULT;
 
 	/**
 	 * The default value of the '{@link #getAlgorithm() <em>Algorithm</em>}' attribute.
@@ -96,8 +107,8 @@ public abstract class BaseECActionImpl extends EObjectImpl implements BaseECActi
 	 * @generated
 	 */
 	@Override
-	public Event getOutput() {
-		return output;
+	public String getOutputName() {
+		return outputName;
 	}
 
 	/**
@@ -106,11 +117,31 @@ public abstract class BaseECActionImpl extends EObjectImpl implements BaseECActi
 	 * @generated
 	 */
 	@Override
-	public void setOutput(Event newOutput) {
-		Event oldOutput = output;
-		output = newOutput;
+	public void setOutputName(String newOutputName) {
+		String oldOutputName = outputName;
+		outputName = newOutputName;
 		if (eNotificationRequired())
-			eNotify(new ENotificationImpl(this, Notification.SET, LibraryElementPackage.BASE_EC_ACTION__OUTPUT, oldOutput, output));
+			eNotify(new ENotificationImpl(this, Notification.SET, LibraryElementPackage.BASE_EC_ACTION__OUTPUT_NAME, oldOutputName, outputName));
+	}
+
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
+	@Override
+	public Event getOutput() {
+		return org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionAnnotations.getOutput(this);
+	}
+
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
+	@Override
+	public void setOutput(final Event event) {
+		org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionAnnotations.setOutput(this, event);
 	}
 
 	/**
@@ -139,13 +170,21 @@ public abstract class BaseECActionImpl extends EObjectImpl implements BaseECActi
 	/**
 	 * <!-- begin-user-doc -->
 	 * <!-- end-user-doc -->
+	 * @generated NOT
+	 */
+	@Override
+	public abstract BaseECState<?> getECState();
+
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
 	 * @generated
 	 */
 	@Override
 	public Object eGet(int featureID, boolean resolve, boolean coreType) {
 		switch (featureID) {
-			case LibraryElementPackage.BASE_EC_ACTION__OUTPUT:
-				return getOutput();
+			case LibraryElementPackage.BASE_EC_ACTION__OUTPUT_NAME:
+				return getOutputName();
 			case LibraryElementPackage.BASE_EC_ACTION__ALGORITHM:
 				return getAlgorithm();
 			default:
@@ -161,8 +200,8 @@ public abstract class BaseECActionImpl extends EObjectImpl implements BaseECActi
 	@Override
 	public void eSet(int featureID, Object newValue) {
 		switch (featureID) {
-			case LibraryElementPackage.BASE_EC_ACTION__OUTPUT:
-				setOutput((Event)newValue);
+			case LibraryElementPackage.BASE_EC_ACTION__OUTPUT_NAME:
+				setOutputName((String)newValue);
 				return;
 			case LibraryElementPackage.BASE_EC_ACTION__ALGORITHM:
 				setAlgorithm((String)newValue);
@@ -181,8 +220,8 @@ public abstract class BaseECActionImpl extends EObjectImpl implements BaseECActi
 	@Override
 	public void eUnset(int featureID) {
 		switch (featureID) {
-			case LibraryElementPackage.BASE_EC_ACTION__OUTPUT:
-				setOutput((Event)null);
+			case LibraryElementPackage.BASE_EC_ACTION__OUTPUT_NAME:
+				setOutputName(OUTPUT_NAME_EDEFAULT);
 				return;
 			case LibraryElementPackage.BASE_EC_ACTION__ALGORITHM:
 				setAlgorithm(ALGORITHM_EDEFAULT);
@@ -201,8 +240,8 @@ public abstract class BaseECActionImpl extends EObjectImpl implements BaseECActi
 	@Override
 	public boolean eIsSet(int featureID) {
 		switch (featureID) {
-			case LibraryElementPackage.BASE_EC_ACTION__OUTPUT:
-				return output != null;
+			case LibraryElementPackage.BASE_EC_ACTION__OUTPUT_NAME:
+				return OUTPUT_NAME_EDEFAULT == null ? outputName != null : !OUTPUT_NAME_EDEFAULT.equals(outputName);
 			case LibraryElementPackage.BASE_EC_ACTION__ALGORITHM:
 				return ALGORITHM_EDEFAULT == null ? algorithm != null : !ALGORITHM_EDEFAULT.equals(algorithm);
 			default:
@@ -220,7 +259,9 @@ public abstract class BaseECActionImpl extends EObjectImpl implements BaseECActi
 		if (eIsProxy()) return super.toString();
 
 		StringBuilder result = new StringBuilder(super.toString());
-		result.append(" (algorithm: "); //$NON-NLS-1$
+		result.append(" (outputName: "); //$NON-NLS-1$
+		result.append(outputName);
+		result.append(", algorithm: "); //$NON-NLS-1$
 		result.append(algorithm);
 		result.append(')');
 		return result.toString();
