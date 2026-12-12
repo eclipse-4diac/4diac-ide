@@ -128,6 +128,11 @@
       <genOperations ecoreOperation="lib.ecore#//BaseECAction/setOutputEvent" body="org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionAnnotations.setOutputEvent(this, event);">
         <genParameters ecoreParameter="lib.ecore#//BaseECAction/setOutputEvent/event"/>
       </genOperations>
+      <genOperations ecoreOperation="lib.ecore#//BaseECAction/validateOutputEvent"
+          body="return org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionAnnotations.validateOutputEvent(this, diagnostics, context);">
+        <genParameters ecoreParameter="lib.ecore#//BaseECAction/validateOutputEvent/diagnostics"/>
+        <genParameters ecoreParameter="lib.ecore#//BaseECAction/validateOutputEvent/context"/>
+      </genOperations>
     </genClasses>
     <genClasses image="false" ecoreClass="lib.ecore#//BaseECState">
       <genTypeParameters ecoreTypeParameter="lib.ecore#//BaseECState/T"/>

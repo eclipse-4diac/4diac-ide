@@ -12,6 +12,14 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.model.libraryElement.impl;
 
+import java.text.MessageFormat;
+import java.util.Map;
+
+import org.eclipse.emf.common.util.BasicDiagnostic;
+import org.eclipse.emf.common.util.Diagnostic;
+import org.eclipse.emf.common.util.DiagnosticChain;
+import org.eclipse.fordiac.ide.model.Messages;
+import org.eclipse.fordiac.ide.model.errormarker.FordiacMarkerHelper;
 import org.eclipse.fordiac.ide.model.libraryElement.AdapterDeclaration;
 import org.eclipse.fordiac.ide.model.libraryElement.AdapterFB;
 import org.eclipse.fordiac.ide.model.libraryElement.BaseECAction;
@@ -19,6 +27,8 @@ import org.eclipse.fordiac.ide.model.libraryElement.BaseECState;
 import org.eclipse.fordiac.ide.model.libraryElement.BaseFBType;
 import org.eclipse.fordiac.ide.model.libraryElement.Event;
 import org.eclipse.fordiac.ide.model.libraryElement.InterfaceList;
+import org.eclipse.fordiac.ide.model.libraryElement.LibraryElementPackage;
+import org.eclipse.fordiac.ide.model.libraryElement.util.LibraryElementValidator;
 
 public final class BaseECActionAnnotations {
 
@@ -67,6 +77,21 @@ public final class BaseECActionAnnotations {
 		} else {
 			action.setOutput(event.getName());
 		}
+	}
+
+	public static boolean validateOutputEvent(final BaseECAction action, final DiagnosticChain diagnostics,
+			final Map<Object, Object> context) {
+		if (action.getOutput() != null && !action.getOutput().isBlank() && action.getOutputEvent() == null) {
+			if (diagnostics != null) {
+				diagnostics.add(new BasicDiagnostic(Diagnostic.ERROR, LibraryElementValidator.DIAGNOSTIC_SOURCE,
+						LibraryElementValidator.BASE_EC_ACTION__VALIDATE_OUTPUT_EVENT,
+						MessageFormat.format(Messages.BaseECActionAnnotations_MissingOutputEvent, action.getOutput()),
+						FordiacMarkerHelper.getDiagnosticData(action,
+								LibraryElementPackage.Literals.BASE_EC_ACTION__OUTPUT)));
+			}
+			return false;
+		}
+		return true;
 	}
 
 	private BaseECActionAnnotations() {

@@ -16,8 +16,10 @@
  */
 package org.eclipse.fordiac.ide.model.libraryElement.impl;
 
+import java.util.Map;
 import org.eclipse.emf.common.notify.Notification;
 
+import org.eclipse.emf.common.util.DiagnosticChain;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.impl.ENotificationImpl;
 import org.eclipse.emf.ecore.impl.EObjectImpl;
@@ -173,6 +175,16 @@ public abstract class BaseECActionImpl extends EObjectImpl implements BaseECActi
 	@Override
 	public void setOutputEvent(final Event event) {
 		org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionAnnotations.setOutputEvent(this, event);
+	}
+
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
+	@Override
+	public boolean validateOutputEvent(final DiagnosticChain diagnostics, final Map<Object, Object> context) {
+		return org.eclipse.fordiac.ide.model.libraryElement.impl.BaseECActionAnnotations.validateOutputEvent(this, diagnostics, context);
 	}
 
 	/**
