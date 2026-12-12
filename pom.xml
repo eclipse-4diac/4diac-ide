@@ -35,18 +35,18 @@
 		<maven.compiler.target>25</maven.compiler.target>
 		<maven.compiler.release/>
 		<tycho.version>5.0.4</tycho.version>  <!-- when updating this version also update .mvn/extensions.xml -->
-		<sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
+		<sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
 		<sonar.exclusions>**/src-gen/**/*,**/xtend-gen/**/*</sonar.exclusions>
 		<sonar.projectName>Eclipse 4diac</sonar.projectName>
 		<sonar.java.source>25</sonar.java.source>
 		<sonar.java.binaries>${project.build.outputDirectory}</sonar.java.binaries>
 		<sonar.organization>eclipse</sonar.organization>
 		<org.eclipse.justj.jre.repository>https://download.eclipse.org/justj/jres/25/updates/release/25.0.5.v20261124-1128</org.eclipse.justj.jre.repository>
-		<xtend-version>2.44.0</xtend-version>
-		<xtend-maven-plugin.version>2.44.0</xtend-maven-plugin.version>
+		<xtend-version>2.45.0</xtend-version>
+		<xtend-maven-plugin.version>2.45.0</xtend-maven-plugin.version>
 		<xtend-java-version>25</xtend-java-version>
-		<eclipse.cbi.version>1.5.7</eclipse.cbi.version>
-		<build-helper-maven-plugin.version>3.6.2</build-helper-maven-plugin.version>
+		<eclipse.cbi.version>1.5.8</eclipse.cbi.version>
+		<build-helper-maven-plugin.version>3.9.0</build-helper-maven-plugin.version>
 		<maven-resources-plugin-version>3.5.0</maven-resources-plugin-version>
 		<maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
 		<maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
