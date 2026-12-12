@@ -46,6 +46,8 @@ public final class Messages extends NLS {
 	public static String ConnectionAnnotations_DestinationEndpointMissing;
 	public static String ConnectionAnnotations_DuplicateConnection;
 
+	public static String BaseECActionAnnotations_MissingOutputEvent;
+
 	public static String BaseFBTypeAnnotations_UnusedSimpleFBOutputEvent;
 	public static String SimpleECStateAnnotations_EmptyActions;
 
