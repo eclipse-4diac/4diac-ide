@@ -20,6 +20,7 @@ package org.eclipse.fordiac.ide.typemanagement.refactoring.delete;
 import java.text.MessageFormat;
 
 import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
@@ -34,21 +35,25 @@ import org.eclipse.fordiac.ide.model.typelibrary.FBTypeEntry;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeEntry;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryManager;
 import org.eclipse.fordiac.ide.typemanagement.Messages;
+import org.eclipse.fordiac.ide.typemanagement.refactoring.DocumentationAssetRefactoring;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.ModelEditChange;
 import org.eclipse.ltk.core.refactoring.Change;
 import org.eclipse.ltk.core.refactoring.CompositeChange;
 import org.eclipse.ltk.core.refactoring.RefactoringStatus;
 import org.eclipse.ltk.core.refactoring.participants.CheckConditionsContext;
 import org.eclipse.ltk.core.refactoring.participants.DeleteParticipant;
+import org.eclipse.ltk.core.refactoring.resource.DeleteResourceChange;
 
 public class DeleteTypeRefactoringParticipant extends DeleteParticipant {
 
 	private TypeEntry typeEntry;
+	private IFolder assets;
 
 	@Override
 	protected boolean initialize(final Object element) {
 		if (element instanceof final IFile file) {
 			typeEntry = TypeLibraryManager.INSTANCE.getTypeEntryForFile(file);
+			assets = DocumentationAssetRefactoring.getAssets(file, getProcessor());
 			return typeEntry != null;
 		}
 		return false;
@@ -70,14 +75,16 @@ public class DeleteTypeRefactoringParticipant extends DeleteParticipant {
 		try {
 			pm.beginTask("Creating change...", 1); //$NON-NLS-1$
 
+			final CompositeChange change = new CompositeChange(getName());
 			if (typeEntry instanceof DataTypeEntry && typeEntry.getType() instanceof final StructuredType struct) {
-				return new SafeStructDeletionChange(struct);
+				change.add(new SafeStructDeletionChange(struct));
+			} else if (typeEntry instanceof final FBTypeEntry fbTypeEntry) {
+				change.add(createFBTypeDeletionChange(fbTypeEntry.getType()));
 			}
-			if (typeEntry instanceof final FBTypeEntry fbTypeEntry) {
-				return createFBTypeDeletionChange(fbTypeEntry.getType());
+			if (assets != null) {
+				change.add(new DeleteResourceChange(assets.getFullPath(), false));
 			}
-
-			return null;
+			return change.getChildren().length == 0 ? null : change;
 		} finally {
 			pm.done();
 		}

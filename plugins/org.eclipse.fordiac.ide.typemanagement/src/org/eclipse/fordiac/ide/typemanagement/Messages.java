@@ -151,6 +151,7 @@ public final class Messages extends NLS {
 	public static String DataTypeChange_DataTypeChanged;
 
 	public static String DeleteFBTypeParticipant_Name;
+	public static String DocumentationAssets_InvalidDestination;
 	public static String DeleteFBTypeParticipant_TypeInUseWarning;
 	public static String DeleteFBTypeParticipant_Change_DeleteFBTypeInterface;
 	public static String DeleteFBTypeParticipant_Change_UpdateMemberVariable;

@@ -29,9 +29,11 @@ import org.eclipse.core.runtime.IPath;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.fordiac.ide.model.helpers.PackageNameHelper;
+import org.eclipse.fordiac.ide.model.typelibrary.DocumentationAssetHelper;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeEntry;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryManager;
 import org.eclipse.fordiac.ide.typemanagement.Messages;
+import org.eclipse.fordiac.ide.typemanagement.refactoring.DocumentationAssetRefactoring;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.ModelEdit;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.ModelEditChange;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.RefactoringUtil;
@@ -43,6 +45,7 @@ import org.eclipse.ltk.core.refactoring.CompositeChange;
 import org.eclipse.ltk.core.refactoring.RefactoringStatus;
 import org.eclipse.ltk.core.refactoring.participants.CheckConditionsContext;
 import org.eclipse.ltk.core.refactoring.participants.RenameParticipant;
+import org.eclipse.ltk.core.refactoring.resource.RenameResourceChange;
 
 /**
  * A participant for type rename refactorings triggered within a model context,
@@ -51,6 +54,7 @@ import org.eclipse.ltk.core.refactoring.participants.RenameParticipant;
 public class RenameTypeRefactoringParticipant extends RenameParticipant {
 
 	private IResource resource;
+	private IFolder assets;
 	private String newName;
 
 	@Override
@@ -58,6 +62,7 @@ public class RenameTypeRefactoringParticipant extends RenameParticipant {
 		if (element instanceof final IResource res) {
 			resource = res;
 			newName = getArguments().getNewName();
+			assets = DocumentationAssetRefactoring.getAssets(resource, getProcessor());
 			return RefactoringUtil.containsTypeEntryFile(resource);
 		}
 		return false;
@@ -76,6 +81,7 @@ public class RenameTypeRefactoringParticipant extends RenameParticipant {
 			monitor.beginTask("Checking preconditions...", 1); //$NON-NLS-1$
 			checkFileEnding(status);
 			checkFileExists(status);
+			DocumentationAssetRefactoring.checkDestination(assets, resource.getParent(), newName, status);
 		} finally {
 			monitor.done();
 		}
@@ -131,6 +137,12 @@ public class RenameTypeRefactoringParticipant extends RenameParticipant {
 			processTypeFiles(resource, resource.getFullPath(), (typeEntry, path) -> TypeRefactoringHelper
 					.addModelEditsForRenamedType(modelEdits, typeEntry, path));
 			change.add(ModelEditChange.fromModelEdits(Messages.Refactoring_StructUsers, modelEdits));
+			if (assets != null) {
+				final String folderName = DocumentationAssetHelper.getDocumentationAssetFolderName(newName);
+				if (!assets.getName().equals(folderName)) {
+					change.add(new RenameResourceChange(assets.getFullPath(), folderName));
+				}
+			}
 			return change;
 		} finally {
 			monitor.done();

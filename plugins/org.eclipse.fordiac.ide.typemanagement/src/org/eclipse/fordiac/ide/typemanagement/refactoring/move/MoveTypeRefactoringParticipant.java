@@ -23,6 +23,7 @@ import java.util.function.BiConsumer;
 
 import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
@@ -31,9 +32,11 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.fordiac.ide.model.IdentifierVerifier;
 import org.eclipse.fordiac.ide.model.helpers.PackageNameHelper;
+import org.eclipse.fordiac.ide.model.typelibrary.DocumentationAssetHelper;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeEntry;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryManager;
 import org.eclipse.fordiac.ide.typemanagement.Messages;
+import org.eclipse.fordiac.ide.typemanagement.refactoring.DocumentationAssetRefactoring;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.ModelEdit;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.ModelEditChange;
 import org.eclipse.fordiac.ide.typemanagement.refactoring.RefactoringUtil;
@@ -43,10 +46,12 @@ import org.eclipse.ltk.core.refactoring.CompositeChange;
 import org.eclipse.ltk.core.refactoring.RefactoringStatus;
 import org.eclipse.ltk.core.refactoring.participants.CheckConditionsContext;
 import org.eclipse.ltk.core.refactoring.participants.MoveParticipant;
+import org.eclipse.ltk.core.refactoring.resource.MoveRenameResourceChange;
 
 public class MoveTypeRefactoringParticipant extends MoveParticipant {
 
 	private IResource resource;
+	private IFolder assets;
 	private IContainer destination;
 
 	@Override
@@ -55,6 +60,7 @@ public class MoveTypeRefactoringParticipant extends MoveParticipant {
 				&& getArguments().getDestination() instanceof final IContainer dest) {
 			resource = res;
 			destination = dest;
+			assets = DocumentationAssetRefactoring.getAssets(resource, getProcessor());
 			return RefactoringUtil.containsTypeEntryFile(res);
 		}
 		return false;
@@ -74,6 +80,7 @@ public class MoveTypeRefactoringParticipant extends MoveParticipant {
 		if (errorMessage.isPresent()) {
 			status.addFatalError(errorMessage.get());
 		}
+		DocumentationAssetRefactoring.checkDestination(assets, destination, resource.getName(), status);
 		return status;
 	}
 
@@ -97,7 +104,15 @@ public class MoveTypeRefactoringParticipant extends MoveParticipant {
 		final List<ModelEdit<?>> modelEdits = new ArrayList<>();
 		processTypeFiles(resource, destination.getFullPath(),
 				(typeEntry, path) -> TypeRefactoringHelper.addModelEditsForMovedType(modelEdits, typeEntry, path));
-		return ModelEditChange.fromModelEdits(Messages.MoveTypeToPackage_UpdateInstances, modelEdits);
+		final Change modelChange = ModelEditChange.fromModelEdits(Messages.MoveTypeToPackage_UpdateInstances, modelEdits);
+		if (assets == null || destination.equals(assets.getParent())) {
+			return modelChange;
+		}
+		final CompositeChange change = new CompositeChange(getName());
+		change.add(modelChange);
+		change.add(new MoveRenameResourceChange(assets, destination,
+				DocumentationAssetHelper.getDocumentationAssetFolderName(resource.getName())));
+		return change;
 	}
 
 	private void processTypeFiles(final IResource resource, final IPath newPath,
