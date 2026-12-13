@@ -16,7 +16,7 @@
 <feature
       id="org.eclipse.fordiac.ide.typeeditor.feature"
       label="%featureName"
-      version="3.4.0.qualifier"
+      version="3.5.0.qualifier"
       provider-name="%providerName"
       license-feature="org.eclipse.license"
       license-feature-version="0.0.0">
@@ -72,10 +72,9 @@
    <plugin
          id="org.eclipse.fordiac.ide.attributetypeeditor"
          version="0.0.0"/>
-         
+
    <plugin
          id="org.eclipse.fordiac.ide.bulkeditor"
          version="0.0.0"/>
-  
 
 </feature>
