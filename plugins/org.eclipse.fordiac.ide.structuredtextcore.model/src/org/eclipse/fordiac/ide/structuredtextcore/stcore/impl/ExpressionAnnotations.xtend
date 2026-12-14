@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2022, 2024 Martin Erich Jobst
+ * Copyright (c) 2022 Martin Erich Jobst, Osoft e.U.
  * 
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  * 
  * Contributors:
  *   Martin Jobst - initial API and implementation and/or initial documentation
+ *   Michael Oberlehner - map struct initializer elements by name
  *******************************************************************************/
 package org.eclipse.fordiac.ide.structuredtextcore.stcore.impl
 
@@ -439,9 +440,9 @@ final package class ExpressionAnnotations {
 		STStructInitializerExpression expr) {
 		val struct = expr.resultType
 		if (struct instanceof StructuredType) {
-			val namedInitElements = expr.values.toMap[variable]
+			val namedInitElements = expr.values.toMap[variable?.name]
 			struct.memberVariables.toInvertedMap [ parameter |
-				namedInitElements.get(parameter)?.value
+				namedInitElements.get(parameter.name)?.value
 			].unmodifiableView
 		} else
 			emptyMap
