@@ -57,7 +57,11 @@ public class HideableConnection extends PolylineConnection {
 		return hidden;
 	}
 
-	public Color getLighterColor() {
+	private Color getLighterColor() {
+		if (lighterColor == null) {
+			// ensure that we always have a lighter color
+			lighterColor = FigureUtilities.lighter(getForegroundColor());
+		}
 		return lighterColor;
 	}
 
@@ -78,9 +82,7 @@ public class HideableConnection extends PolylineConnection {
 	@Override
 	public void setForegroundColor(final Color fg) {
 		super.setForegroundColor(fg);
-		if (isAdapterOrStructConnection()) {
-			lighterColor = FigureUtilities.lighter(fg);
-		}
+		lighterColor = null;
 	}
 
 	@Override
@@ -124,7 +126,7 @@ public class HideableConnection extends PolylineConnection {
 		g.drawPolyline(getPoints());
 		g.setLineWidth(getLineWidth() / NORMAL_DOUBLE_LINE_WIDTH);
 		if (g.getAbsoluteScale() >= 1) {
-			g.setForegroundColor(lighterColor);
+			g.setForegroundColor(getLighterColor());
 			g.drawPolyline(getPoints());
 		}
 	}
