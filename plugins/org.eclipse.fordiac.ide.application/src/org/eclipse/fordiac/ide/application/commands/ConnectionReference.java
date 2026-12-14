@@ -25,10 +25,11 @@ import org.eclipse.fordiac.ide.model.libraryElement.IInterfaceElement;
  * meantime (e.g., for when using cut)
  */
 public record ConnectionReference(IInterfaceElement source, IInterfaceElement destination,
-		ConnectionRoutingData routingData, boolean visible) {
+		ConnectionRoutingData routingData, boolean visible, boolean negated) {
 
 	public ConnectionReference(final Connection con) {
-		this(con.getSource(), con.getDestination(), EcoreUtil.copy(con.getRoutingData()), con.isVisible());
+		this(con.getSource(), con.getDestination(), EcoreUtil.copy(con.getRoutingData()), con.isVisible(),
+				con.isNegated());
 	}
 
 	public BlockFBNetworkElement sourceElement() {
