@@ -1,6 +1,6 @@
 /*******************************************************************************
- * Copyright (c) 2020, 2024 Johannes Kepler University Linz, fortiss GmbH,
- * 							Martin Erich Jobst
+ * Copyright (c) 2020 Johannes Kepler University Linz, fortiss GmbH,
+ * 							Martin Erich Jobst, Osoft e.U.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -15,6 +15,8 @@
  *     - tests for lua exporter
  *   Martin Jobst
  *     - adopt new ST language support
+ *   Michael Oberlehner
+ *     - generate the passed library element
  *******************************************************************************/
 
 package org.eclipse.fordiac.ide.test.export;
@@ -222,7 +224,7 @@ public abstract class ExporterTestBase<T extends FBType> {
 			Set<IExportTemplate> getTemplateSet(final LibraryElement type) {
 				return getTemplates(type.getName(), type);
 			}
-		}).getTemplateSet(functionBlock);
+		}).getTemplateSet(fb);
 
 		final List<FileObject> result = new ArrayList<>(2);
 
