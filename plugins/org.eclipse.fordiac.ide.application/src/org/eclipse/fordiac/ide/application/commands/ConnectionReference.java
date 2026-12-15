@@ -12,7 +12,10 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.application.commands;
 
+import java.util.Collection;
+
 import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.fordiac.ide.model.libraryElement.Attribute;
 import org.eclipse.fordiac.ide.model.libraryElement.BlockFBNetworkElement;
 import org.eclipse.fordiac.ide.model.libraryElement.Connection;
 import org.eclipse.fordiac.ide.model.libraryElement.ConnectionRoutingData;
@@ -25,10 +28,12 @@ import org.eclipse.fordiac.ide.model.libraryElement.IInterfaceElement;
  * meantime (e.g., for when using cut)
  */
 public record ConnectionReference(IInterfaceElement source, IInterfaceElement destination,
-		ConnectionRoutingData routingData, boolean visible) {
+		ConnectionRoutingData routingData, boolean visible, Collection<Attribute> attributes) {
 
 	public ConnectionReference(final Connection con) {
-		this(con.getSource(), con.getDestination(), EcoreUtil.copy(con.getRoutingData()), con.isVisible());
+		this(con.getSource(), con.getDestination(), EcoreUtil.copy(con.getRoutingData()), con.isVisible(),
+				EcoreUtil.copyAll(con.getAttributes()));
+
 	}
 
 	public BlockFBNetworkElement sourceElement() {

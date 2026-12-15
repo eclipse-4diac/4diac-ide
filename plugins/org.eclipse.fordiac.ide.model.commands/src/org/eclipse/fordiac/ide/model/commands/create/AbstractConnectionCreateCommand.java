@@ -20,6 +20,7 @@
 package org.eclipse.fordiac.ide.model.commands.create;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -137,9 +138,10 @@ public abstract class AbstractConnectionCreateCommand extends Command implements
 		connection.setRoutingData(routingData);
 
 		parent.addConnectionWithIndex(connection, elementIndex);
-		// setup visible after connection is add for correct UI refresh
-		connection.setVisible(visible);
 		connection.getAttributes().addAll(EcoreUtil.copyAll(attributes));
+		// setup visible after connection is add for correct UI refresh and after
+		// attributes are added to avoid duplicate attributes
+		connection.setVisible(visible);
 
 		if (performMappingCheck) {
 			mirroredConnection = checkAndCreateMirroredConnection();
@@ -271,7 +273,7 @@ public abstract class AbstractConnectionCreateCommand extends Command implements
 		this.visible = visible;
 	}
 
-	public void setAttributes(final List<Attribute> attributes) {
+	public void setAttributes(final Collection<Attribute> attributes) {
 		this.attributes.addAll(attributes);
 	}
 
