@@ -55,6 +55,11 @@ public class Messages extends NLS {
 	public static String LibraryChange_Update_fullText;
 	public static String LibraryChange_Add_fullText;
 	public static String LibraryChange_NotAvailable;
+	public static String LibraryChange_ImportFailedRestored;
+	public static String LibraryChange_ImportFailedUnlinked;
+	public static String LibraryChange_ImportFailedIncomplete;
+	public static String LibraryChange_ImportFailedNotRemoved;
+	public static String LibraryChange_LinkedTwice;
 
 	public static String LibraryExporter_ErrorAssets;
 	public static String LibraryExporter_ExportingLibrary;

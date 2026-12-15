@@ -162,6 +162,17 @@ public final class LibraryTestFixtures {
 		}
 	}
 
+	/**
+	 * Deletes the type folder of an extracted library, so that it cannot be
+	 * imported into a project. The library stays listed by the library manager.
+	 *
+	 * @param archive name of the extracted library folder, as of {@link #extract}
+	 */
+	public static void deleteTypeFolder(final String archive) throws IOException {
+		deleteReadOnlyTree(getWorkspacePath().resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY).resolve(archive)
+				.resolve(LibraryManager.LIB_TYPELIB_FOLDER_NAME));
+	}
+
 	public static List<Version> getExtractedVersions(final String symbolicName) {
 		return LibraryManager.INSTANCE.getExtractedLibraries().getOrDefault(symbolicName, List.of()).stream()
 				.map(LibraryRecord::version).toList();

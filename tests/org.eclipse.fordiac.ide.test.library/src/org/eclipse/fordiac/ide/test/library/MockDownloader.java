@@ -11,7 +11,7 @@
  *   Patrick Aigner - initial API and implementation and/or initial documentation
  *   Michael Oberlehner - fix version selection and provide fixture manifests
  *   Michael Oberlehner - count the instances created by the extension registry
- *   Andrii Kozhushko - test hooks for hidden catalogues and failing archives
+ *   Andrii Kozhushko - test hooks for failing and cancelling sources
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.library;
 
@@ -66,6 +66,7 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 	// creates new instances.
 	private static final Set<String> HIDDEN_CATALOGUES = ConcurrentHashMap.newKeySet();
 	private static final Set<String> FAILING_ARCHIVES = ConcurrentHashMap.newKeySet();
+	private static final Set<String> CANCELLING_ARCHIVES = ConcurrentHashMap.newKeySet();
 
 	private static final String BUNDLE_ID = "org.eclipse.fordiac.ide.test.library"; //$NON-NLS-1$
 	private static final String FORMAT_STRING = "data/%s-%s.zip"; //$NON-NLS-1$
@@ -133,10 +134,24 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 		FAILING_ARCHIVES.add(sourceName);
 	}
 
-	/** Undoes {@link #hideCatalogue} and {@link #failArchives} for all sources. */
+	/**
+	 * Lets the source of the given name cancel the monitor of every archive
+	 * download and report an error, as a download that is interrupted by the user.
+	 *
+	 * @param sourceName the name of the source
+	 */
+	public static void cancelArchives(final String sourceName) {
+		CANCELLING_ARCHIVES.add(sourceName);
+	}
+
+	/**
+	 * Undoes {@link #hideCatalogue}, {@link #failArchives} and
+	 * {@link #cancelArchives} for all sources.
+	 */
 	public static void resetHooks() {
 		HIDDEN_CATALOGUES.clear();
 		FAILING_ARCHIVES.clear();
+		CANCELLING_ARCHIVES.clear();
 	}
 
 	@Override
@@ -177,6 +192,12 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 				candidate -> preferredVersion != null && preferredVersion.compareTo(new Version(candidate)) == 0)
 				.findFirst().orElse(candidates.getLast());
 		progress.worked(1);
+		if (CANCELLING_ARCHIVES.contains(getName())) {
+			monitor.setCanceled(true);
+			return new DownloadResult<>(DownloadResult.Status.ERROR,
+					MessageFormat.format(Messages.Archive_Not_Accessible, symbolicName + "-" + version, //$NON-NLS-1$
+							"download cancelled")); //$NON-NLS-1$
+		}
 		if (FAILING_ARCHIVES.contains(getName())) {
 			return new DownloadResult<>(DownloadResult.Status.ERROR,
 					MessageFormat.format(Messages.Archive_Not_Accessible, symbolicName + "-" + version, //$NON-NLS-1$

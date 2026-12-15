@@ -48,7 +48,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IMarker;
-import org.eclipse.core.resources.IPathVariableManager;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
@@ -415,15 +414,24 @@ public enum LibraryManager {
 	 */
 	public boolean importLibrary(final IProject project, final java.net.URI uri, final boolean update,
 			final boolean resolve) {
+		return importLibrary(project, uri, update, resolve, _ -> {
+		});
+	}
+
+	/**
+	 * Imports a library as
+	 * {@link #importLibrary(IProject, java.net.URI, boolean, boolean)} does, and
+	 * also hands a failure of the link creation to the caller.
+	 */
+	boolean importLibrary(final IProject project, final java.net.URI uri, final boolean update, final boolean resolve,
+			final java.util.function.Consumer<Exception> linkFailure) {
 		boolean imported = false;
 
 		ILog.get().info("Importing library at " + uri + " into project " + project.getName() + " (update=" //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
 				+ update + ", resolve=" + resolve + ")"); //$NON-NLS-1$ //$NON-NLS-2$
 
 		checkLibChanges(SubMonitor.convert(null));
-		final IPathVariableManager varMan = project.getPathVariableManager();
-		final java.net.URI resolvedUri = varMan.resolveURI(uri);
-		final Manifest libManifest = readImportableManifest(Paths.get(resolvedUri));
+		final Manifest libManifest = getImportableLibraryManifest(project, uri);
 		if (libManifest == null) {
 			return false;
 		}
@@ -431,11 +439,7 @@ public enum LibraryManager {
 		if (projManifest == null) {
 			return false;
 		}
-		final IFolder libDirectory = project
-				.getFolder(uri.getPath().startsWith(standardLibraryUri.getPath())
-						? TypeLibraryTags.STANDARD_LIB_FOLDER_NAME
-						: TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME)
-				.getFolder(libManifest.getProduct().getSymbolicName());
+		final IFolder libDirectory = linkFolder(project, uri, libManifest.getProduct().getSymbolicName());
 
 		final java.net.URI libUri = URIUtil.append(uri, LIB_TYPELIB_FOLDER_NAME);
 		final java.net.URI manUri = URIUtil.append(uri, MANIFEST);
@@ -452,9 +456,66 @@ public enum LibraryManager {
 			imported = true;
 		} catch (final CoreException | IOException e) {
 			ILog.get().error(MessageFormat.format(Messages.ImportFailedOnLinkCreation, e.getMessage()), e);
+			linkFailure.accept(e);
 		}
 
 		return imported;
+	}
+
+	/**
+	 * Checks the conditions {@link #importLibrary} has on the library folder and
+	 * the project, without changing anything: the library folder exists, has a type
+	 * folder and a readable manifest, and the project has the 4diac nature, without
+	 * which the import is refused. An error while creating the link cannot be
+	 * excluded.
+	 *
+	 * @param project target project
+	 * @param uri     URI of the library folder
+	 *
+	 * @return {@code true}, if the library folder can be imported
+	 */
+	boolean isImportable(final IProject project, final java.net.URI uri) {
+		try {
+			return getImportableLibraryManifest(project, uri) != null && ManifestHelper.isFordiacProject(project);
+		} catch (final RuntimeException e) {
+			ILog.get().error("Cannot check library at " + uri, e); //$NON-NLS-1$
+			return false;
+		}
+	}
+
+	/**
+	 * Reads the manifest of a library folder that can be imported.
+	 *
+	 * @return the manifest, or {@code null} if the folder is missing, has no type
+	 *         folder, has no readable manifest or the manifest has no product with
+	 *         a symbolic name
+	 */
+	private Manifest getImportableLibraryManifest(final IProject project, final java.net.URI uri) {
+		final java.net.URI resolvedUri = project.getPathVariableManager().resolveURI(uri);
+		final Manifest manifest = readImportableManifest(Paths.get(resolvedUri));
+		if (manifest == null || manifest.getProduct() == null || manifest.getProduct().getSymbolicName() == null) {
+			return null;
+		}
+		return manifest;
+	}
+
+	/**
+	 * The folder of a {@link IProject} a library is linked into: the folder of the
+	 * standard libraries for a library of the distribution, otherwise the folder of
+	 * the external libraries. The folder is the same for every version of the
+	 * library, so linking another version replaces the link of the linked one.
+	 *
+	 * @param project      target project
+	 * @param uri          URI of the library folder
+	 * @param symbolicName symbolic name of the library
+	 *
+	 * @return the folder, which may not exist
+	 */
+	IFolder linkFolder(final IProject project, final java.net.URI uri, final String symbolicName) {
+		return project.getFolder(
+				uri.getPath().startsWith(standardLibraryUri.getPath()) ? TypeLibraryTags.STANDARD_LIB_FOLDER_NAME
+						: TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME)
+				.getFolder(symbolicName);
 	}
 
 	/**
