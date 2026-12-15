@@ -35,6 +35,7 @@ import org.eclipse.fordiac.ide.application.policies.AbstractCreateInstanceDirect
 import org.eclipse.fordiac.ide.application.policies.FBNetworkCreateInstanceDirectEditPolicy;
 import org.eclipse.fordiac.ide.application.policies.FBNetworkXYLayoutEditPolicy;
 import org.eclipse.fordiac.ide.gef.editparts.AbstractFBNetworkEditPart;
+import org.eclipse.fordiac.ide.gef.utilities.ModuloExtentCalculator;
 import org.eclipse.fordiac.ide.model.libraryElement.Application;
 import org.eclipse.gef.DragTracker;
 import org.eclipse.gef.EditPart;
@@ -139,9 +140,6 @@ public class FBNetworkEditPart extends AbstractFBNetworkEditPart {
 		installEditPolicy(EditPolicy.DIRECT_EDIT_ROLE, new FBNetworkCreateInstanceDirectEditPolicy());
 	}
 
-	private static final int BASE_WIDTH = 400;
-	private static final int BASE_HEIGHT = 200;
-
 	private class InterfaceBarLayout extends BorderLayout {
 		@Override
 		protected Dimension calculatePreferredSize(final IFigure figure, final int wHint, final int hHint) {
@@ -175,30 +173,7 @@ public class FBNetworkEditPart extends AbstractFBNetworkEditPart {
 
 		private Rectangle calculateModuloExtent(final Rectangle newBounds) {
 			// adjust size to be a multiple of the base width/height
-			final int x = calcAxisOrigin(newBounds.x, BASE_WIDTH);
-			final int y = calcAxisOrigin(newBounds.y, BASE_HEIGHT);
-			final int width = calcAxisExtent(newBounds.x, x, newBounds.width, BASE_WIDTH);
-			final int height = calcAxisExtent(newBounds.y, y, newBounds.height, BASE_HEIGHT);
-			return new Rectangle(x, y, width, height);
-		}
-
-		private int calcAxisExtent(final int baseOrigin, final int newOrigin, final int sourceExtent,
-				final int baseUnit) {
-			final int startExtent = (sourceExtent + baseOrigin) - newOrigin;
-
-			int newExtend = ((startExtent / baseUnit) + 1) * baseUnit;
-			if (newExtend < (3 * baseUnit)) {
-				newExtend = 3 * baseUnit;
-			}
-			return newExtend;
-		}
-
-		private int calcAxisOrigin(final int axisPos, final int baseUnit) {
-			if (axisPos < 0) {
-				// when negative we need to go one beyond to have the correct origin
-				return ((axisPos / baseUnit) - 1) * baseUnit;
-			}
-			return (axisPos / baseUnit) * baseUnit;
+			return ModuloExtentCalculator.calculateModuloExtent(newBounds.getCopy());
 		}
 
 		private Point getLocation() {
