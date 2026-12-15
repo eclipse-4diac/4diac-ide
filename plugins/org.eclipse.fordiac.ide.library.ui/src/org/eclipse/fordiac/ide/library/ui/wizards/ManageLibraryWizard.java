@@ -26,6 +26,7 @@ import org.eclipse.fordiac.ide.library.LibraryChange;
 import org.eclipse.fordiac.ide.library.LibraryResolver;
 import org.eclipse.fordiac.ide.library.provider.OnlineLibraryProvider;
 import org.eclipse.fordiac.ide.library.ui.Messages;
+import org.eclipse.jface.dialogs.ErrorDialog;
 import org.eclipse.jface.window.Window;
 import org.eclipse.jface.wizard.IWizardPage;
 import org.eclipse.jface.wizard.Wizard;
@@ -103,6 +104,9 @@ public class ManageLibraryWizard extends Wizard {
 			getContainer().run(false, true, libraryChangeOperation);
 		} catch (final InvocationTargetException e) {
 			ILog.get().error("Major error while applying library changes", e); //$NON-NLS-1$
+			if (e.getCause() instanceof final CoreException coreException) {
+				ErrorDialog.openError(getShell(), null, null, coreException.getStatus());
+			}
 			return false;
 		} catch (final InterruptedException e) {
 			Thread.currentThread().interrupt();
