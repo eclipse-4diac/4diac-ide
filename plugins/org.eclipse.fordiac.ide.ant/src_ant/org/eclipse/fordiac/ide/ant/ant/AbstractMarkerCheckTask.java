@@ -28,6 +28,7 @@ import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.OperationCanceledException;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -55,14 +56,17 @@ public abstract class AbstractMarkerCheckTask extends Task {
 
 		final IProject project = ResourcesPlugin.getWorkspace().getRoot().getProject(projectName);
 		if (!project.exists() || !project.isAccessible()) {
-			throw new BuildException(
-					"Project named '" + projectName + "' not in workspace or not accessible"); //$NON-NLS-1$ //$NON-NLS-2$
+			throw new BuildException("Project named '" + projectName + "' not in workspace or not accessible"); //$NON-NLS-1$ //$NON-NLS-2$
 		}
 		return project;
 	}
 
 	protected static void buildProject(final IProject project) {
-		Import4diacProject.runFullBuild(project);
+		try {
+			Import4diacProject.runFullBuild(project);
+		} catch (final OperationCanceledException e) {
+			// library build abort
+		}
 		Import4diacProject.waitBuilderJobsComplete();
 	}
 
@@ -81,8 +85,8 @@ public abstract class AbstractMarkerCheckTask extends Task {
 		final long errors = countSeverity(diagnostics, "ERROR"); //$NON-NLS-1$
 		final long warnings = countSeverity(diagnostics, "WARNING"); //$NON-NLS-1$
 		final long infos = countSeverity(diagnostics, "INFO"); //$NON-NLS-1$
-		final String json = GSON.toJson(new CheckOutput(task, project.getName(), system, errors == 0, errors, warnings,
-				infos, diagnostics));
+		final String json = GSON.toJson(
+				new CheckOutput(task, project.getName(), system, errors == 0, errors, warnings, infos, diagnostics));
 
 		log(json, Project.MSG_INFO);
 		writeReport(json);
@@ -99,8 +103,8 @@ public abstract class AbstractMarkerCheckTask extends Task {
 	private static DiagnosticOutput toDiagnostic(final IMarker marker) {
 		final int line = marker.getAttribute(IMarker.LINE_NUMBER, -1);
 		return new DiagnosticOutput(convertSeverity(marker.getAttribute(IMarker.SEVERITY, -1)),
-				marker.getAttribute(IMarker.MESSAGE, null),
-				marker.getResource().getFullPath().toPortableString(), line >= 0 ? Integer.valueOf(line) : null);
+				marker.getAttribute(IMarker.MESSAGE, null), marker.getResource().getFullPath().toPortableString(),
+				line >= 0 ? Integer.valueOf(line) : null);
 	}
 
 	private static String convertSeverity(final int severity) {
