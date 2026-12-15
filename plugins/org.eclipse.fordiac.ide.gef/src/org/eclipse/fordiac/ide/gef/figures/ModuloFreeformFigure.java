@@ -15,14 +15,13 @@ package org.eclipse.fordiac.ide.gef.figures;
 import org.eclipse.draw2d.FreeformFigure;
 import org.eclipse.draw2d.geometry.Rectangle;
 import org.eclipse.fordiac.ide.gef.editparts.ZoomScalableFreeformRootEditPart;
+import org.eclipse.fordiac.ide.gef.utilities.ModuloExtentCalculator;
 import org.eclipse.gef.LayerConstants;
 
 public class ModuloFreeformFigure extends AbstractFreeformFigure {
 	private final ZoomScalableFreeformRootEditPart zoomScalableFreeformRootEditPart;
 	private final boolean useFeedbackLayer;
 
-	private static final int PADDING = 0;
-	private static final int BASE_WIDTH = 400;
 	public static final int BASE_HEIGHT = 200;
 
 	public ModuloFreeformFigure(final ZoomScalableFreeformRootEditPart zoomScalableFreeformRootEditPart) {
@@ -40,11 +39,7 @@ public class ModuloFreeformFigure extends AbstractFreeformFigure {
 		// adjust size to be a multiple of the base width/height
 		Rectangle contentsExtent = getUnscaledContentsExtent();
 		contentsExtent.shrink(getInsets()); // take any border into our calculation
-		final int x = calcAxisOrigin(contentsExtent.x, BASE_WIDTH);
-		final int y = calcAxisOrigin(contentsExtent.y, BASE_HEIGHT);
-		final int width = calcAxisExtent(contentsExtent.x, x, contentsExtent.width, BASE_WIDTH);
-		final int height = calcAxisExtent(contentsExtent.y, y, contentsExtent.height, BASE_HEIGHT);
-		contentsExtent = new Rectangle(x, y, width, height);
+		contentsExtent = ModuloExtentCalculator.calculateModuloExtent(contentsExtent);
 		contentsExtent.scale(getZoomScalableFreeformRootEditPart().getZoomManager().getZoom());
 		return contentsExtent;
 	}
@@ -67,21 +62,6 @@ public class ModuloFreeformFigure extends AbstractFreeformFigure {
 
 	protected final ZoomScalableFreeformRootEditPart getZoomScalableFreeformRootEditPart() {
 		return zoomScalableFreeformRootEditPart;
-	}
-
-	private static int calcAxisExtent(final int baseOrigin, final int newOrigin, final int sourceExtent,
-			final int baseUnit) {
-		final int startExtent = sourceExtent + PADDING + baseOrigin - newOrigin;
-
-		int newExtend = Math.ceilDiv(startExtent, baseUnit) * baseUnit;
-		if (newExtend < (3 * baseUnit)) {
-			newExtend = 3 * baseUnit;
-		}
-		return newExtend;
-	}
-
-	private static int calcAxisOrigin(final int axisPos, final int baseUnit) {
-		return Math.floorDiv(axisPos, baseUnit) * baseUnit;
 	}
 
 }
