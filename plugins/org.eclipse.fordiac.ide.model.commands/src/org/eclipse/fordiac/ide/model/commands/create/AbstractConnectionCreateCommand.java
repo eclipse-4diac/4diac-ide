@@ -77,8 +77,6 @@ public abstract class AbstractConnectionCreateCommand extends Command implements
 
 	private boolean visible = true;
 
-	private boolean negated;
-
 	private final List<Attribute> attributes = new ArrayList<>();
 
 	private int elementIndex = -1;
@@ -141,7 +139,6 @@ public abstract class AbstractConnectionCreateCommand extends Command implements
 		parent.addConnectionWithIndex(connection, elementIndex);
 		// setup visible after connection is add for correct UI refresh
 		connection.setVisible(visible);
-		connection.setNegated(negated);
 		connection.getAttributes().addAll(EcoreUtil.copyAll(attributes));
 
 		if (performMappingCheck) {
@@ -194,38 +191,36 @@ public abstract class AbstractConnectionCreateCommand extends Command implements
 	 *         null otherwise
 	 */
 	private AbstractConnectionCreateCommand checkAndCreateMirroredConnection() {
-		if (source.getBlockFBNetworkElement() == null || destination.getBlockFBNetworkElement() == null) {
-			return null;
-		}
-		final BlockFBNetworkElement opSource = source.getBlockFBNetworkElement().getOpposite();
-		final BlockFBNetworkElement opDestination = destination.getBlockFBNetworkElement().getOpposite();
+		if (null != source.getBlockFBNetworkElement() && null != destination.getBlockFBNetworkElement()) {
+			final BlockFBNetworkElement opSource = source.getBlockFBNetworkElement().getOpposite();
+			final BlockFBNetworkElement opDestination = destination.getBlockFBNetworkElement().getOpposite();
 
-		if (opSource == null || opDestination == null) {
-			return null;
-		}
-		IInterfaceElement opSrcIE = opSource.getInterface().getInterfaceElement(source);
-		if (opSrcIE instanceof final VarDeclaration varDeclaration && varDeclaration.isInOutVar()
-				&& varDeclaration.isIsInput()) {
-			opSrcIE = varDeclaration.getInOutVarOpposite();
-		}
+			if (opSource != null && opDestination != null) {
+				IInterfaceElement opSrcIE = opSource.getInterface().getInterfaceElement(source);
+				if (opSrcIE instanceof final VarDeclaration varDeclaration && varDeclaration.isInOutVar()
+						&& varDeclaration.isIsInput()) {
+					opSrcIE = varDeclaration.getInOutVarOpposite();
+				}
 
-		IInterfaceElement opDstIE = opDestination.getInterface().getInterfaceElement(destination);
-		if (opDstIE instanceof final VarDeclaration varDeclaration && varDeclaration.isInOutVar()
-				&& !varDeclaration.isIsInput()) {
-			opDstIE = varDeclaration.getInOutVarOpposite();
-		}
+				IInterfaceElement opDstIE = opDestination.getInterface().getInterfaceElement(destination);
+				if (opDstIE instanceof final VarDeclaration varDeclaration && varDeclaration.isInOutVar()
+						&& !varDeclaration.isIsInput()) {
+					opDstIE = varDeclaration.getInOutVarOpposite();
+				}
 
-		if (requiresOppositeConnection(opSource, opDestination, opSrcIE, opDstIE)) {
-			final AbstractConnectionCreateCommand cmd = createMirroredConnectionCommand(opSource.getFbNetwork());
-			// as this is the command for the mirrored connection we don't want again to
-			// check
-			cmd.setPerformMappingCheck(false);
-			cmd.setSource(opSrcIE);
-			cmd.setDestination(opDstIE);
-			cmd.setVisible(visible);
-			cmd.setNegated(negated);
-			cmd.setAttributes(attributes);
-			return cmd;
+				if (requiresOppositeConnection(opSource, opDestination, opSrcIE, opDstIE)) {
+					final AbstractConnectionCreateCommand cmd = createMirroredConnectionCommand(
+							opSource.getFbNetwork());
+					// as this is the command for the mirrored connection we don't want again to
+					// check
+					cmd.setPerformMappingCheck(false);
+					cmd.setSource(opSrcIE);
+					cmd.setDestination(opDstIE);
+					cmd.setVisible(visible);
+					cmd.setAttributes(attributes);
+					return cmd;
+				}
+			}
 		}
 		return null;
 	}
@@ -274,10 +269,6 @@ public abstract class AbstractConnectionCreateCommand extends Command implements
 
 	public void setVisible(final boolean visible) {
 		this.visible = visible;
-	}
-
-	public void setNegated(final boolean negated) {
-		this.negated = negated;
 	}
 
 	public void setAttributes(final List<Attribute> attributes) {
