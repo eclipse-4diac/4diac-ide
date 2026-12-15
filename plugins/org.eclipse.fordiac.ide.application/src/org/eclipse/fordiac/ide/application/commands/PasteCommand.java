@@ -329,7 +329,6 @@ public class PasteCommand extends Command implements ScopedCommand {
 		cmd.setDestination(destination);
 		cmd.setArrangementConstraints(connRef.routingData());
 		cmd.setVisible(connRef.visible());
-		cmd.setNegated(connRef.negated());
 	}
 
 	private IInterfaceElement getInterfaceElement(final IInterfaceElement orig,
