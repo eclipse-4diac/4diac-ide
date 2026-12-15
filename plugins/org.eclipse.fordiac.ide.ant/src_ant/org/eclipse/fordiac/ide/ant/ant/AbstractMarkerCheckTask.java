@@ -64,7 +64,7 @@ public abstract class AbstractMarkerCheckTask extends Task {
 	protected static void buildProject(final IProject project) {
 		try {
 			Import4diacProject.runFullBuild(project);
-		} catch (final OperationCanceledException e) {
+		} catch (final OperationCanceledException _) {
 			// library build abort
 		}
 		Import4diacProject.waitBuilderJobsComplete();
