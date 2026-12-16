@@ -16,9 +16,12 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 import org.apache.tools.ant.BuildException;
 import org.apache.tools.ant.Project;
@@ -61,13 +64,15 @@ public abstract class AbstractMarkerCheckTask extends Task {
 		return project;
 	}
 
-	protected static void buildProject(final IProject project) {
+	protected static OperationCanceledException buildProject(final IProject project) {
+		OperationCanceledException buildAborted = null;
 		try {
 			Import4diacProject.runFullBuild(project);
-		} catch (final OperationCanceledException _) {
-			// library build abort
+		} catch (final OperationCanceledException e) {
+			buildAborted = e;
 		}
 		Import4diacProject.waitBuilderJobsComplete();
+		return buildAborted;
 	}
 
 	protected static List<IMarker> findProblemMarkers(final IResource resource, final int depth) {
@@ -79,12 +84,21 @@ public abstract class AbstractMarkerCheckTask extends Task {
 	}
 
 	protected final void reportAndFail(final String task, final IProject project, final String system,
-			final List<IMarker> markers) {
+			final List<IMarker> markers, final OperationCanceledException buildAborted) {
 		final List<DiagnosticOutput> diagnostics = markers.stream().map(AbstractMarkerCheckTask::toDiagnostic)
-				.sorted(DIAGNOSTIC_COMPARATOR).toList();
-		final long errors = countSeverity(diagnostics, "ERROR"); //$NON-NLS-1$
-		final long warnings = countSeverity(diagnostics, "WARNING"); //$NON-NLS-1$
-		final long infos = countSeverity(diagnostics, "INFO"); //$NON-NLS-1$
+				.collect(Collectors.toCollection(ArrayList::new));
+
+		if (buildAborted != null) {
+			final String message = Objects.requireNonNullElse(buildAborted.getMessage(), "Build aborted"); //$NON-NLS-1$
+			diagnostics.add(new DiagnosticOutput(DiagnosticSeverity.ERROR, message,
+					project.getFullPath().toPortableString(), null));
+		}
+		diagnostics.sort(DIAGNOSTIC_COMPARATOR);
+
+		final long errors = countSeverity(diagnostics, DiagnosticSeverity.ERROR);
+		final long warnings = countSeverity(diagnostics, DiagnosticSeverity.WARNING);
+		final long infos = countSeverity(diagnostics, DiagnosticSeverity.INFO);
+
 		final String json = GSON.toJson(
 				new CheckOutput(task, project.getName(), system, errors == 0, errors, warnings, infos, diagnostics));
 
@@ -96,8 +110,8 @@ public abstract class AbstractMarkerCheckTask extends Task {
 		}
 	}
 
-	private static long countSeverity(final List<DiagnosticOutput> diagnostics, final String severity) {
-		return diagnostics.stream().filter(diagnostic -> severity.equals(diagnostic.severity())).count();
+	private static long countSeverity(final List<DiagnosticOutput> diagnostics, final DiagnosticSeverity severity) {
+		return diagnostics.stream().filter(diagnostic -> diagnostic.severity() == severity).count();
 	}
 
 	private static DiagnosticOutput toDiagnostic(final IMarker marker) {
@@ -107,12 +121,12 @@ public abstract class AbstractMarkerCheckTask extends Task {
 				line >= 0 ? Integer.valueOf(line) : null);
 	}
 
-	private static String convertSeverity(final int severity) {
+	private static DiagnosticSeverity convertSeverity(final int severity) {
 		return switch (severity) {
-		case IMarker.SEVERITY_INFO -> "INFO"; //$NON-NLS-1$
-		case IMarker.SEVERITY_WARNING -> "WARNING"; //$NON-NLS-1$
-		case IMarker.SEVERITY_ERROR -> "ERROR"; //$NON-NLS-1$
-		default -> "UNKNOWN"; //$NON-NLS-1$
+		case IMarker.SEVERITY_INFO -> DiagnosticSeverity.INFO;
+		case IMarker.SEVERITY_WARNING -> DiagnosticSeverity.WARNING;
+		case IMarker.SEVERITY_ERROR -> DiagnosticSeverity.ERROR;
+		default -> DiagnosticSeverity.UNKNOWN;
 		};
 	}
 
@@ -145,7 +159,11 @@ public abstract class AbstractMarkerCheckTask extends Task {
 		}
 	}
 
-	private record DiagnosticOutput(String severity, String message, String resource, Integer line) {
+	private enum DiagnosticSeverity {
+		ERROR, INFO, UNKNOWN, WARNING
+	}
+
+	private record DiagnosticOutput(DiagnosticSeverity severity, String message, String resource, Integer line) {
 		// Data transfer object for JSON serialization
 	}
 }
