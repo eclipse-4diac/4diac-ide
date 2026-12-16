@@ -193,7 +193,10 @@ public class ProductPage extends ManifestEditorPage<Product> {
 
 		text.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 
-		text.addModifyListener(_ -> setTextValue(label, getter, setter, text.getText()));
+		text.addModifyListener(_ -> {
+			final String value = text.getText();
+			setTextValue(label, getter, setter, value.isEmpty() && !feature.isRequired() ? null : value);
+		});
 
 		textBindings.add(new TextBinding(text, getter));
 		validationControls.add(new ValidationControl(text, element, feature));
