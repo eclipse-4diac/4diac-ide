@@ -24,6 +24,7 @@ public final class Messages extends NLS {
 	public static String EsiFileImporter_ImportFailed;
 	public static String EsiFileImporter_CreateDirectoryFailed;
 	public static String EsiFileImporter_IoLibraryDependencyFailed;
+	public static String EsiFileImporter_ImportWarnings;
 
 	public static String EsiFileImporterWizardPage_Description;
 	public static String EsiFileImporterWizardPage_Title;
@@ -33,6 +34,7 @@ public final class Messages extends NLS {
 
 	public static String EsiFileParser_ReadFileErrorPrefix;
 	public static String EsiFileParser_ParseFileError;
+	public static String EsiFileParser_InvalidEntryIndex;
 
 	static {
 		NLS.initializeMessages(BUNDLE_NAME, Messages.class);
