@@ -10,6 +10,8 @@
  * Contributors:
  *   Zijun Tang - initial API and implementation
  *   Tim Grocki - add the io library dependency on ESI import
+ *   Moritz Pflaum - adapters per EtherCAT physics
+ *   Tim Grocki - warn about devices that were not imported
  *******************************************************************************/
 package org.eclipse.fordiac.ide.ethercat;
 
@@ -73,7 +75,6 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 
 	private static final String DEVICE_CONFIG_TYPE = "eclipse4diac::io::ethercat::ECDeviceConfig"; //$NON-NLS-1$
 	private static final String MODULE_CONFIG_TYPE = "eclipse4diac::io::ethercat::ECModuleConfig"; //$NON-NLS-1$
-	private static final String BUS_ADAPTER_TYPE = "eclipse4diac::io::ethercat::ECBusAdapter"; //$NON-NLS-1$
 	private static final String IO_LIBRARY_SYMBOLIC_NAME = "io"; //$NON-NLS-1$
 	private static final String FORDIAC_NATURE = "org.eclipse.fordiac.ide.systemmanagement.FordiacNature"; //$NON-NLS-1$
 	private static final String RESERVED_EXISTING_NAME = ""; //$NON-NLS-1$
@@ -180,6 +181,7 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 				existingDeviceKeys.add(deviceKey);
 			}
 
+			warnSkippedDevices(esiFileParser.getSkippedDevices());
 			if (!importIoLibrary(project, LibraryManager.INSTANCE::importStandardLibrary)) {
 				warnMissingIoLibrary();
 			}
@@ -207,6 +209,13 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 		ILog.get().warn(Messages.EsiFileImporter_IoLibraryDependencyFailed);
 		MessageDialog.openWarning(getShell(), Messages.EsiFileImporter_WindowTitle,
 				Messages.EsiFileImporter_IoLibraryDependencyFailed);
+	}
+
+	private void warnSkippedDevices(final List<String> skippedDevices) {
+		if (!skippedDevices.isEmpty()) {
+			MessageDialog.openWarning(getShell(), Messages.EsiFileImporter_WindowTitle,
+					MessageFormat.format(Messages.EsiFileImporter_DevicesSkipped, String.join("\n", skippedDevices))); //$NON-NLS-1$
+		}
 	}
 
 	private static boolean hasFordiacNature(final IProject candidate) {
@@ -395,13 +404,10 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 
 		final Element plugsElement = addElement(doc, interfaceListElement, "Plugs"); //$NON-NLS-1$
 		final Element socketsElement = addElement(doc, interfaceListElement, "Sockets"); //$NON-NLS-1$
-		addElement(doc, plugsElement, "AdapterDeclaration", Map.of("Name", "BusAdapterOut", "Type", BUS_ADAPTER_TYPE)); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$
-		addElement(doc, socketsElement, "AdapterDeclaration", Map.of("Name", "BusAdapterIn", "Type", BUS_ADAPTER_TYPE)); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$
-
-		if (device.deviceCategory == Device.DeviceCategory.GEN_Coupler) {
-			addElement(doc, plugsElement, "AdapterDeclaration", Map.of("Name", "ModuleAdapterOut", "Type", BUS_ADAPTER_TYPE)); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$
+		for (final Device.AdapterPin plug : device.getPlugs()) {
+			addAdapter(doc, plugsElement, plug);
 		}
-
+		addAdapter(doc, socketsElement, device.getSocket());
 		return doc;
 	}
 
@@ -421,9 +427,15 @@ public class EsiFileImporter extends Wizard implements IImportWizard {
 
 		final Element plugsElement = addElement(doc, interfaceListElement, "Plugs"); //$NON-NLS-1$
 		final Element socketsElement = addElement(doc, interfaceListElement, "Sockets"); //$NON-NLS-1$
-		addElement(doc, plugsElement, "AdapterDeclaration", Map.of("Name", "ModuleAdapterOut", "Type", BUS_ADAPTER_TYPE)); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$
-		addElement(doc, socketsElement, "AdapterDeclaration", Map.of("Name", "ModuleAdapterIn", "Type", BUS_ADAPTER_TYPE)); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$
+		addAdapter(doc, plugsElement, new Device.AdapterPin("ECSlotOut", Device.SLOT_ADAPTER_TYPE, "Next module")); //$NON-NLS-1$ //$NON-NLS-2$
+		addAdapter(doc, socketsElement, new Device.AdapterPin("ECSlotIn", Device.SLOT_ADAPTER_TYPE, "Upstream slot")); //$NON-NLS-1$ //$NON-NLS-2$
 		return doc;
+	}
+
+	private void addAdapter(final Document doc, final Element parent, final Device.AdapterPin pin) {
+		final Element element = addElement(doc, parent, "AdapterDeclaration", "Name", pin.name()); //$NON-NLS-1$ //$NON-NLS-2$
+		element.setAttribute("Type", pin.type()); //$NON-NLS-1$
+		element.setAttribute("Comment", pin.comment()); //$NON-NLS-1$
 	}
 
 	private Document createBasicFB(final String fbName, final String fbType, final String fbComment,
