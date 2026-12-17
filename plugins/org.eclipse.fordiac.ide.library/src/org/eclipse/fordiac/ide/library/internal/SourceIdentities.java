@@ -30,7 +30,7 @@ import org.eclipse.fordiac.ide.library.download.ILibraryPackageDownloader;
 
 /**
  * Tells library sources apart, for data that is kept by source: the manifests a
- * source offered.
+ * source offered and the archives of a source that cannot be used.
  *
  * <p>
  * The name of a downloader is meant for display and two sources can have the

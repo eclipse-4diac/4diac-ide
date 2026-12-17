@@ -151,6 +151,7 @@ public class Messages extends NLS {
 	public static String OnlineLibraryProvider_MissingDependencyName;
 	public static String OnlineLibraryProvider_MissingDependencyRange;
 	public static String OnlineLibraryProvider_NoLibrarySource;
+	public static String OnlineLibraryProvider_NotAZipArchive;
 
 	public static String DownloadNullResult;
 	public static String DownloadUnexpectedError;

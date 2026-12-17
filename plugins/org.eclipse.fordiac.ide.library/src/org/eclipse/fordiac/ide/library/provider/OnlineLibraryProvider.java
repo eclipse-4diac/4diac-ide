@@ -21,6 +21,9 @@ import java.io.BufferedInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,6 +34,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -79,6 +83,27 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	private static final int CACHED_MANIFEST_KEY_LENGTH = 32;
 
 	/**
+	 * The signatures a ZIP archive can start with, read as little-endian int: a
+	 * local file header (PK\3\4) and the markers of a spanned or split archive
+	 * (PK\7\8, PK00). The end of central directory record of an empty archive is
+	 * checked before, see {@link #END_RECORD_SIGNATURE}.
+	 */
+	private static final Set<Integer> ZIP_START_SIGNATURES = Set.of(Integer.valueOf(0x04034b50),
+			Integer.valueOf(0x08074b50), Integer.valueOf(0x30304b50));
+
+	/**
+	 * The signature of the end of central directory record, read as little-endian
+	 * int
+	 */
+	private static final int END_RECORD_SIGNATURE = 0x06054b50;
+
+	/**
+	 * The end of central directory record with the longest comment: 22 bytes and up
+	 * to 65535 bytes of comment
+	 */
+	private static final int END_RECORD_SEARCH_BYTES = 22 + 0xFFFF;
+
+	/**
 	 * The most entries of an archive that are read to find its manifest. The whole
 	 * archive is read, as a second manifest anywhere makes it ambiguous; this and
 	 * {@link #MAX_INFLATED_BYTES} limit the effort a small archive can cause. An
@@ -96,6 +121,27 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 
 	private static final int BYTES_PER_MIB = 1024 * 1024;
 	private static final int COPY_BUFFER_BYTES = 8192;
+
+	/** The most problems of archives that are remembered */
+	private static final int MAX_ARCHIVE_PROBLEMS = 1000;
+
+	/**
+	 * The problems with the content of an archive, as reported by
+	 * {@link ArchiveContentException}, by source, library and version: such an
+	 * archive is not downloaded again in this session. The source is identified by
+	 * {@link SourceIdentities}, not by its name. The version is not offered, but
+	 * each refresh asks the source for its manifest first, so the version is
+	 * offered again as soon as the source offers one.
+	 *
+	 * <p>
+	 * Not remembered are a failed download, a downloaded file that is no ZIP
+	 * archive and errors while reading the archive file. A manifest above the
+	 * metadata limit is remembered: the limit is a setting of the session. At most
+	 * {@value #MAX_ARCHIVE_PROBLEMS} problems are remembered, the one that was not
+	 * used for the longest time is forgotten first, and the archive is downloaded
+	 * again if it is needed again.
+	 */
+	private static final Map<String, String> ARCHIVE_PROBLEMS = Collections.synchronizedMap(new RecentProblems());
 
 	/**
 	 * The manifests of one library version are downloaded, read and moved into the
@@ -628,8 +674,10 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 * downloaded manifests of the source. The archive is deleted from the download
 	 * folder once it was read, whatever the outcome (also if the operation is
 	 * cancelled); the installation downloads it again. The caller holds the lock of
-	 * the library name, see {@link ArchiveLocks}. After any problem the next
-	 * refresh downloads the archive again.
+	 * the library name, see {@link ArchiveLocks}. A problem with the content of the
+	 * archive, or a manifest above the metadata limit, is remembered for the
+	 * session, see {@link #ARCHIVE_PROBLEMS}; after a failed download or a file
+	 * that is no ZIP archive, the next refresh downloads the archive again.
 	 *
 	 * @param cache where the manifest is kept
 	 * @return the cached manifest, or {@code null} if it could not be read (the
@@ -639,6 +687,12 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	private static Path readManifestFromArchive(final ManifestLookup lookup, final String symbolicName,
 			final Version version, final Path cache) {
 		final String source = lookup.downloader().getName();
+		final String key = String.join("\n", lookup.sourceKey(), symbolicName, version.toString()); //$NON-NLS-1$
+		final String knownProblem = ARCHIVE_PROBLEMS.get(key);
+		if (knownProblem != null) {
+			lookup.status().add(Status.warning(knownProblem));
+			return null;
+		}
 		final DownloadResult<Path> archive = lookup.downloader().downloadLibrary(symbolicName,
 				new VersionRange(VersionRange.LEFT_CLOSED, version, version, VersionRange.RIGHT_CLOSED), version,
 				lookup.monitor());
@@ -653,7 +707,20 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 			return extractManifest(archive.result(), symbolicName, version, cache, lookup.monitor());
 		} catch (final ArchiveContentException e) {
 			final String message = e.format(source, symbolicName, version);
+			ARCHIVE_PROBLEMS.put(key, message);
 			lookup.status().add(Status.warning(message));
+			return null;
+		} catch (final ManifestTooLargeException e) {
+			// the limit is a setting of the session: the archive is not read again
+			final String message = MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed, source,
+					symbolicName, version, e.getMessage());
+			ARCHIVE_PROBLEMS.put(key, message);
+			lookup.status().add(Status.warning(message));
+			return null;
+		} catch (final NotAZipArchiveException e) {
+			lookup.status()
+					.add(Status.warning(MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed,
+							source, symbolicName, version, e.getMessage())));
 			return null;
 		} catch (final IOException e) {
 			lookup.status()
@@ -709,6 +776,8 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 *                                   cannot be read, is the manifest of another
 	 *                                   library or version, or has an unusable
 	 *                                   dependency
+	 * @throws NotAZipArchiveException   if the downloaded file is no ZIP archive at
+	 *                                   all
 	 * @throws ManifestTooLargeException if the manifest exceeds the metadata limit
 	 * @throws IOException               if the archive file cannot be read or the
 	 *                                   manifest cannot be written
@@ -827,8 +896,15 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 * The archive has no entry that can be streamed: an empty archive without
 	 * manifest, a damaged archive, or no archive at all.
 	 */
-	private static IOException withoutEntries(final Path archive) {
-		return new ArchiveContentException(Messages.OnlineLibraryProvider_ArchiveDamaged);
+	private static IOException withoutEntries(final Path archive) throws IOException {
+		return switch (signatureOf(archive)) {
+		// e.g. the HTML page of a proxy: the next download may give the archive
+		case NONE -> new NotAZipArchiveException();
+		case EMPTY_ARCHIVE -> new ArchiveContentException(Messages.OnlineLibraryProvider_ArchiveWithoutManifest);
+		// not an archive that is read from its start, e.g. a self-extracting archive or
+		// damaged data
+		case RECORDS -> new ArchiveContentException(Messages.OnlineLibraryProvider_ArchiveDamaged);
+		};
 	}
 
 	/**
@@ -840,6 +916,63 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 			Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
 		} catch (final AtomicMoveNotSupportedException e) {
 			Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING);
+		}
+	}
+
+	/** Which ZIP records a file that cannot be read entry by entry contains */
+	private enum ZipSignature {
+		/** no ZIP record: the file is no ZIP archive */
+		NONE,
+		/**
+		 * starts with the end of central directory record: the archive has no entries
+		 */
+		EMPTY_ARCHIVE,
+		/**
+		 * starts with another ZIP record, or ends with the end of central directory
+		 * record
+		 */
+		RECORDS
+	}
+
+	/**
+	 * Which ZIP records a file contains: it starts with the signature of a ZIP
+	 * record (a local file header, the end of central directory record of an empty
+	 * archive, or a spanning marker), or its last {@value #END_RECORD_SEARCH_BYTES}
+	 * bytes contain the signature of the end of central directory record, as an
+	 * archive with data before it, such as a self-extracting archive, does. Reads
+	 * at most these bytes.
+	 *
+	 * @throws IOException if the file cannot be read
+	 */
+	private static ZipSignature signatureOf(final Path archive) throws IOException {
+		try (SeekableByteChannel channel = Files.newByteChannel(archive)) {
+			final long size = channel.size();
+			final ByteBuffer start = ByteBuffer.allocate((int) Math.min(size, Integer.BYTES))
+					.order(ByteOrder.LITTLE_ENDIAN);
+			while (start.hasRemaining() && channel.read(start) >= 0) {
+				// read the start of the file
+			}
+			if (start.position() == Integer.BYTES) {
+				final int signature = start.getInt(0);
+				if (signature == END_RECORD_SIGNATURE) {
+					return ZipSignature.EMPTY_ARCHIVE;
+				}
+				if (ZIP_START_SIGNATURES.contains(Integer.valueOf(signature))) {
+					return ZipSignature.RECORDS;
+				}
+			}
+			final ByteBuffer end = ByteBuffer.allocate((int) Math.min(size, END_RECORD_SEARCH_BYTES));
+			channel.position(size - end.capacity());
+			while (end.hasRemaining() && channel.read(end) >= 0) {
+				// read the end of the file
+			}
+			final byte[] bytes = end.array();
+			for (int i = end.position() - Integer.BYTES; i >= 0; i--) {
+				if (bytes[i] == 'P' && bytes[i + 1] == 'K' && bytes[i + 2] == 5 && bytes[i + 3] == 6) {
+					return ZipSignature.RECORDS;
+				}
+			}
+			return ZipSignature.NONE;
 		}
 	}
 
@@ -938,6 +1071,23 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	}
 
 	/**
+	 * The problems of archives that are remembered, the least recently used one is
+	 * forgotten first.
+	 */
+	private static final class RecentProblems extends LinkedHashMap<String, String> {
+		private static final long serialVersionUID = 1L;
+
+		RecentProblems() {
+			super(16, 0.75f, true);
+		}
+
+		@Override
+		protected boolean removeEldestEntry(final Map.Entry<String, String> eldest) {
+			return size() > MAX_ARCHIVE_PROBLEMS;
+		}
+	}
+
+	/**
 	 * The archive has no manifest that can be used, or it is a damaged ZIP archive.
 	 * The downloaded archive is invalid and deleted.
 	 */
@@ -985,8 +1135,21 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	}
 
 	/**
+	 * The downloaded file is no ZIP archive at all, for example the HTML page of a
+	 * proxy. The downloaded file is invalid and deleted.
+	 */
+	private static final class NotAZipArchiveException extends IOException {
+		private static final long serialVersionUID = 1L;
+
+		NotAZipArchiveException() {
+			super(Messages.OnlineLibraryProvider_NotAZipArchive);
+		}
+	}
+
+	/**
 	 * The manifest of the archive exceeds the metadata limit. The archive is not
-	 * kept, but the problem is not remembered: the limit can be raised.
+	 * kept. The problem is remembered for the session, so the archive is not
+	 * downloaded again: the limit is a setting of the session.
 	 */
 	private static final class ManifestTooLargeException extends IOException {
 		private static final long serialVersionUID = 1L;
