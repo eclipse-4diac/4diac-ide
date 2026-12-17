@@ -68,6 +68,7 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 	private static final Set<String> FAILING_ARCHIVES = ConcurrentHashMap.newKeySet();
 	private static final Set<String> CANCELLING_ARCHIVES = ConcurrentHashMap.newKeySet();
 	private static final Map<String, Path> DELIVERED_ARCHIVES = new ConcurrentHashMap<>();
+	private static final Map<String, ArchiveHook> ARCHIVE_HOOKS = new ConcurrentHashMap<>();
 
 	private static final String BUNDLE_ID = "org.eclipse.fordiac.ide.test.library"; //$NON-NLS-1$
 	private static final String FORMAT_STRING = "data/%s-%s.zip"; //$NON-NLS-1$
@@ -160,18 +161,38 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 	}
 
 	/**
-	 * Undoes {@link #hideCatalogue}, {@link #failArchives}, {@link #cancelArchives}
-	 * and {@link #deliverArchive} for all sources.
+	 * Lets the source of the given name hand an archive it found to a hook, which
+	 * returns the file that is the result of the download: it can copy the archive
+	 * to the download folder, as a source does, and wait before it returns.
+	 *
+	 * @param sourceName the name of the source
+	 * @param hook       the hook
+	 */
+	public static void onArchive(final String sourceName, final ArchiveHook hook) {
+		ARCHIVE_HOOKS.put(sourceName, hook);
+	}
+
+	/**
+	 * Undoes {@link #hideCatalogue}, {@link #failArchives},
+	 * {@link #cancelArchives}, {@link #deliverArchive} and {@link #onArchive} for
+	 * all sources.
 	 */
 	public static void resetHooks() {
 		HIDDEN_CATALOGUES.clear();
 		FAILING_ARCHIVES.clear();
 		CANCELLING_ARCHIVES.clear();
 		DELIVERED_ARCHIVES.clear();
+		ARCHIVE_HOOKS.clear();
 	}
 
 	private static String deliveredKey(final String sourceName, final String symbolicName, final String version) {
 		return sourceName + "/" + symbolicName + "-" + version; //$NON-NLS-1$ //$NON-NLS-2$
+	}
+
+	/** Takes the archive of a download and returns the file that is the result. */
+	@FunctionalInterface
+	public interface ArchiveHook {
+		Path apply(String symbolicName, Version version, Path archive) throws IOException, InterruptedException;
 	}
 
 	@Override
@@ -224,10 +245,21 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 							"download failed")); //$NON-NLS-1$
 		}
 		final Path delivered = DELIVERED_ARCHIVES.get(deliveredKey(getName(), symbolicName, version));
-		if (delivered != null) {
-			return new DownloadResult<>(delivered);
+		final DownloadResult<Path> archive = delivered != null ? new DownloadResult<>(delivered)
+				: findArchive(symbolicName, version);
+		final ArchiveHook hook = ARCHIVE_HOOKS.get(getName());
+		if (hook == null || archive.status() != DownloadResult.Status.OK) {
+			return archive;
 		}
-		return findArchive(symbolicName, version);
+		try {
+			return new DownloadResult<>(hook.apply(symbolicName, new Version(version), archive.result()));
+		} catch (final IOException e) {
+			return new DownloadResult<>(DownloadResult.Status.ERROR, MessageFormat
+					.format(Messages.Archive_Not_Accessible, symbolicName + "-" + version, e.getMessage())); //$NON-NLS-1$
+		} catch (final InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new OperationCanceledException();
+		}
 	}
 
 	@Override

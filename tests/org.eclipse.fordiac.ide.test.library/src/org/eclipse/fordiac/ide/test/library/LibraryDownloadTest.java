@@ -16,21 +16,34 @@ package org.eclipse.fordiac.ide.test.library;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -52,6 +65,7 @@ import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
+import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.fordiac.ide.library.LibraryChange;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LibraryMarkerFactory;
@@ -61,6 +75,7 @@ import org.eclipse.fordiac.ide.library.download.LibraryPackageDownloaderProvider
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 import org.eclipse.fordiac.ide.library.model.util.VersionComparator;
+import org.eclipse.fordiac.ide.library.preferences.LibraryPreferenceConstants;
 import org.eclipse.fordiac.ide.library.provider.ILibraryProvider.LibraryDescriptor;
 import org.eclipse.fordiac.ide.library.provider.OnlineLibraryProvider;
 import org.eclipse.fordiac.ide.model.errormarker.FordiacErrorMarker;
@@ -74,6 +89,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.osgi.framework.Version;
+import org.osgi.framework.VersionRange;
 
 /**
  * Resolves library dependencies through the {@link MockDownloader} or an
@@ -92,6 +108,9 @@ class LibraryDownloadTest {
 	private static final String TEST02_ARCHIVE = "test02-1.1.0"; //$NON-NLS-1$
 	private static final String TEST03 = "test03"; //$NON-NLS-1$
 	private static final String TEST06 = "test06"; //$NON-NLS-1$
+	// what the archive of the catalogue source requires, unlike the archive of the
+	// MockDownloader
+	private static final String CATALOGUE_DEPENDENCY = "test03"; //$NON-NLS-1$
 	private static final String V1_0_0 = "1.0.0"; //$NON-NLS-1$
 	private static final String V1_1_0 = "1.1.0"; //$NON-NLS-1$
 	private static final String V1_5_0 = "1.5.0"; //$NON-NLS-1$
@@ -141,7 +160,17 @@ class LibraryDownloadTest {
 	void cleanupAfterEach() {
 		assertAll("reset the test state", //$NON-NLS-1$
 				MockDownloader::resetHooks, () -> LibraryTestFixtures.setMockDownloaderActive(true),
-				() -> LibraryTestFixtures.resetProject(project), LibraryTestFixtures::removeFixtureLibraries);
+				() -> LibraryTestFixtures.resetProject(project), LibraryTestFixtures::removeFixtureLibraries,
+				LibraryDownloadTest::resetArchiveFallback);
+	}
+
+	private static void resetArchiveFallback() throws Exception {
+		final org.osgi.service.prefs.Preferences preferences = InstanceScope.INSTANCE
+				.getNode(LibraryPreferenceConstants.LIBRARY_PREFERENCES_ID);
+		preferences.remove(LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST);
+		preferences.flush();
+		Files.deleteIfExists(sharedArchive(TEST02, new Version(V1_1_0)));
+		LibraryTestFixtures.deleteCachedManifests(TEST02, new Version(V1_1_0));
 	}
 
 	@Test
@@ -1421,6 +1450,189 @@ class LibraryDownloadTest {
 		assertEquals(Map.of(TEST01, VersionComparator.parseVersionRange("[1.0.0-2.0.0)")), //$NON-NLS-1$
 				provider.getLibrary(TEST02, new Version(V1_1_0)).orElseThrow().dependencies());
 		assertEquals(Map.of(), provider.getLibrary(TEST01, new Version(V1_5_0)).orElseThrow().dependencies());
+	}
+
+	@Test
+	void theCatalogueDoesNotReplaceTheArchiveTheInstallationUses() throws Exception {
+		final SharedFileSource source = enableArchiveFallback();
+		final OnlineLibraryProvider catalogue = catalogueOf(source);
+		final CountDownLatch applyDownloaded = new CountDownLatch(1);
+		final CountDownLatch release = new CountDownLatch(1);
+		holdTheInstallationAfterItsDownload(applyDownloaded, release);
+		final ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			final Future<URI> apply = executor.submit(() -> LibraryManager.INSTANCE.getLibraryURI(project, TEST02,
+					new Version(V1_1_0), new NullProgressMonitor()));
+			assertTrue(applyDownloaded.await(10, TimeUnit.SECONDS), "the installation downloaded the archive"); //$NON-NLS-1$
+			final Future<IStatus> refresh = executor.submit(() -> catalogue.refresh(new NullProgressMonitor(), true));
+
+			// the catalogue has to wait until the installation has finished with the
+			// archive
+			final boolean downloadedWhileInstalling = source.downloadEntered.await(1, TimeUnit.SECONDS);
+			release.countDown();
+			final URI uri = apply.get(10, TimeUnit.SECONDS);
+			final IStatus status = refresh.get(10, TimeUnit.SECONDS);
+
+			final String installed = Files.readString(installedManifest(TEST02_ARCHIVE));
+			assertFalse(installed.contains(CATALOGUE_DEPENDENCY), "not the archive of the catalogue"); //$NON-NLS-1$
+			assertTrue(installed.contains(TEST01), "the installation extracts the archive it downloaded"); //$NON-NLS-1$
+			assertNotNull(uri);
+			assertFalse(downloadedWhileInstalling, "the catalogue waits for the installation"); //$NON-NLS-1$
+			assertTrue(status.getSeverity() < IStatus.WARNING, status::toString);
+			assertEquals(Set.of(CATALOGUE_DEPENDENCY),
+					catalogue.getLibrary(TEST02, new Version(V1_1_0)).orElseThrow().dependencies().keySet());
+			assertFalse(Files.exists(sharedArchive(TEST02, new Version(V1_1_0))),
+					"the archive is deleted after reading"); //$NON-NLS-1$
+		} finally {
+			release.countDown();
+			executor.shutdownNow();
+		}
+	}
+
+	@Test
+	void theCatalogueLeavesTheWaitForTheArchiveIfItIsCancelled() throws Exception {
+		final SharedFileSource source = enableArchiveFallback();
+		final OnlineLibraryProvider catalogue = catalogueOf(source);
+		final CountDownLatch applyDownloaded = new CountDownLatch(1);
+		final CountDownLatch release = new CountDownLatch(1);
+		holdTheInstallationAfterItsDownload(applyDownloaded, release);
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+		final ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			final Future<URI> apply = executor.submit(() -> LibraryManager.INSTANCE.getLibraryURI(project, TEST02,
+					new Version(V1_1_0), new NullProgressMonitor()));
+			assertTrue(applyDownloaded.await(10, TimeUnit.SECONDS), "the installation downloaded the archive"); //$NON-NLS-1$
+			final Future<IStatus> refresh = executor.submit(() -> catalogue.refresh(monitor, true));
+			assertFalse(source.downloadEntered.await(300, TimeUnit.MILLISECONDS), "the catalogue waits"); //$NON-NLS-1$
+
+			monitor.setCanceled(true);
+
+			final ExecutionException exception = assertThrows(ExecutionException.class,
+					() -> refresh.get(2, TimeUnit.SECONDS));
+			assertInstanceOf(OperationCanceledException.class, exception.getCause());
+			release.countDown();
+			assertNotNull(apply.get(10, TimeUnit.SECONDS), "the installation is not affected"); //$NON-NLS-1$
+			assertEquals(0, source.downloads.get(), "the catalogue downloaded nothing"); //$NON-NLS-1$
+		} finally {
+			release.countDown();
+			executor.shutdownNow();
+		}
+	}
+
+	@Test
+	void installsAVersionThatTheCatalogueOffersFromItsArchive() throws Exception {
+		final SharedFileSource source = enableArchiveFallback();
+		final OnlineLibraryProvider catalogue = catalogueOf(source);
+
+		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
+
+		assertTrue(status.getSeverity() < IStatus.WARNING, status::toString);
+		assertEquals(Set.of(CATALOGUE_DEPENDENCY),
+				catalogue.getLibrary(TEST02, new Version(V1_1_0)).orElseThrow().dependencies().keySet());
+		assertEquals(1, source.downloads.get());
+		assertFalse(Files.exists(sharedArchive(TEST02, new Version(V1_1_0))), "the archive is not kept"); //$NON-NLS-1$
+
+		// the archive is downloaded again for the installation
+		final URI uri = LibraryManager.INSTANCE.getLibraryURI(project, TEST02, new Version(V1_1_0),
+				new NullProgressMonitor());
+
+		assertEquals(URI.create(LIB_LOC + TEST02_ARCHIVE), uri);
+		assertEquals(List.of(new Version(V1_1_0)), LibraryTestFixtures.getExtractedVersions(TEST02));
+	}
+
+	private static SharedFileSource enableArchiveFallback() throws Exception {
+		final org.osgi.service.prefs.Preferences preferences = InstanceScope.INSTANCE
+				.getNode(LibraryPreferenceConstants.LIBRARY_PREFERENCES_ID);
+		preferences.putBoolean(LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST, true);
+		preferences.flush();
+		return new SharedFileSource();
+	}
+
+	private static OnlineLibraryProvider catalogueOf(final SharedFileSource source) {
+		return new OnlineLibraryProviderManifestTest.ArchiveReadingProvider(
+				new LibraryPackageDownloaderProvider(List.of(new MockDownloaderProvider(List.of(source)))));
+	}
+
+	/**
+	 * Lets the installation download its archive to the file of the download
+	 * folder, as a source does, and wait for the release before it extracts it.
+	 */
+	private static void holdTheInstallationAfterItsDownload(final CountDownLatch downloaded,
+			final CountDownLatch release) {
+		MockDownloader.onArchive(MOCK_SOURCE, (name, version, archive) -> {
+			final Path target = sharedArchive(name, version);
+			Files.createDirectories(target.getParent());
+			Files.copy(archive, target, StandardCopyOption.REPLACE_EXISTING);
+			downloaded.countDown();
+			release.await(10, TimeUnit.SECONDS);
+			return target;
+		});
+	}
+
+	/** the file a library source downloads the archive of a version to */
+	private static Path sharedArchive(final String symbolicName, final Version version) {
+		final String folder = symbolicName + "-" + version; //$NON-NLS-1$
+		return LibraryTestFixtures.getDownloadFolder().resolve(folder).resolve(folder + ".zip"); //$NON-NLS-1$
+	}
+
+	private static Path installedManifest(final String folder) {
+		return Paths.get(ResourcesPlugin.getWorkspace().getRoot().getLocation().toOSString())
+				.resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY).resolve(folder).resolve(LibraryManager.MANIFEST);
+	}
+
+	/**
+	 * A source that offers test02 1.1.0 without a manifest and downloads an archive
+	 * of it that differs from the one of the {@link MockDownloader}.
+	 */
+	private static class SharedFileSource extends MockEndpoint {
+		/** counted down once the archive is in the download folder */
+		final CountDownLatch downloadEntered = new CountDownLatch(1);
+		final AtomicInteger downloads = new AtomicInteger();
+
+		SharedFileSource() {
+			super("Catalogue source", Map.of(TEST02, List.of(V1_1_0))); //$NON-NLS-1$
+		}
+
+		@Override
+		public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
+				final Version preferredVersion, final IProgressMonitor monitor) throws OperationCanceledException {
+			downloads.incrementAndGet();
+			final Path target = sharedArchive(symbolicName, preferredVersion);
+			final String folder = symbolicName + "-" + preferredVersion + "/"; //$NON-NLS-1$ //$NON-NLS-2$
+			final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+			try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+				zip.putNextEntry(new ZipEntry(folder + "typelib/")); //$NON-NLS-1$
+				zip.closeEntry();
+				zip.putNextEntry(new ZipEntry(folder + LibraryManager.MANIFEST));
+				zip.write(manifest(symbolicName, preferredVersion).getBytes(StandardCharsets.UTF_8));
+				zip.closeEntry();
+			} catch (final IOException e) {
+				return new DownloadResult<>(DownloadResult.Status.ERROR, e.getMessage());
+			}
+			try {
+				Files.createDirectories(target.getParent());
+				Files.write(target, bytes.toByteArray());
+			} catch (final IOException e) {
+				return new DownloadResult<>(DownloadResult.Status.ERROR, e.getMessage());
+			}
+			downloadEntered.countDown();
+			return new DownloadResult<>(target);
+		}
+
+		private static String manifest(final String symbolicName, final Version version) {
+			return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Manifest Scope=\"Library\"><Dependencies>" //$NON-NLS-1$
+					+ "<Required SymbolicName=\"" + CATALOGUE_DEPENDENCY //$NON-NLS-1$
+					+ "\" Version=\"[1.0.0-2.0.0)\"/></Dependencies>" //$NON-NLS-1$
+					+ "<Product Name=\"Test Lib\" SymbolicName=\"" + symbolicName + "\" Comment=\"Test Library\">" //$NON-NLS-1$ //$NON-NLS-2$
+					+ "<VersionInfo Version=\"" + version + "\" Author=\"Eclipse 4diac\" Date=\"2024-08-01\"/>" //$NON-NLS-1$ //$NON-NLS-2$
+					+ "</Product></Manifest>"; //$NON-NLS-1$
+		}
+
+		@Override
+		public DownloadResult<Path> downloadManifest(final String symbolicName, final Version version,
+				final IProgressMonitor monitor) throws OperationCanceledException {
+			return new DownloadResult<>(DownloadResult.Status.NOT_FOUND, "404 Not Found"); //$NON-NLS-1$
+		}
 	}
 
 	private void buildProject() throws Exception {

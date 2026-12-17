@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U.
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -11,6 +11,7 @@
  *   Mario Kastner - initial API and implementation and/or initial documentation
  *   Michael Oberlehner - reuse the online catalogue of the manifest editor
  *   Andrii Kozhushko - show warnings next to errors, limit the shown messages
+ *   Andrii Kozhushko - read manifests from archives with the project settings
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.ui.wizards;
 
@@ -40,6 +41,7 @@ import org.eclipse.fordiac.ide.library.LibraryChange.ChangeType;
 import org.eclipse.fordiac.ide.library.LibraryResolver;
 import org.eclipse.fordiac.ide.library.LibraryResolver.ResolveResult;
 import org.eclipse.fordiac.ide.library.LinkedLibrary;
+import org.eclipse.fordiac.ide.library.download.LibraryPackageDownloaderProvider;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 import org.eclipse.fordiac.ide.library.model.util.VersionComparator;
@@ -104,8 +106,8 @@ public class LibraryPlanningPage extends WizardPage {
 		super(pageName);
 		setTitle(Messages.ManageLibraryWizard_PlannigPage_Titel);
 		this.offlineLibraryProvider = new OfflineLibraryProvider();
-		this.onlineLibraryProvider = catalogue != null ? new OnlineLibraryProvider(catalogue)
-				: new OnlineLibraryProvider();
+		this.onlineLibraryProvider = catalogue != null ? new OnlineLibraryProvider(catalogue, project)
+				: new OnlineLibraryProvider(new LibraryPackageDownloaderProvider(), project);
 		this.project = project;
 	}
 
@@ -407,6 +409,8 @@ public class LibraryPlanningPage extends WizardPage {
 		};
 
 		job.setUser(false);
+		// the lookup can download archives: stop it when the page is closed
+		treeViewer.getTree().addDisposeListener(_ -> job.cancel());
 		job.schedule();
 	}
 
