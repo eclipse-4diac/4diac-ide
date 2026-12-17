@@ -88,6 +88,8 @@ public class LibraryPlanningPage extends WizardPage {
 	private final IProject project;
 	private StyledText detailsText;
 	private ResolveResult resolveResult;
+	/** the lookup of the versions the sources offer, null until it is started */
+	private Job remoteVersionLookup;
 
 	protected LibraryPlanningPage(final String pageName, final IProject project) {
 		this(pageName, project, null);
@@ -409,9 +411,30 @@ public class LibraryPlanningPage extends WizardPage {
 		};
 
 		job.setUser(false);
-		// the lookup can download archives: stop it when the page is closed
-		treeViewer.getTree().addDisposeListener(_ -> job.cancel());
+		if (remoteVersionLookup == null) {
+			// the lookup can download archives: stop it when the page is closed
+			treeViewer.getTree().addDisposeListener(_ -> cancelRemoteVersionLookup());
+		}
+		remoteVersionLookup = job;
 		job.schedule();
+	}
+
+	/**
+	 * Cancel the lookup of the versions the sources offer, without waiting for it:
+	 * it may hold the lock of an archive that applying the changes needs, and
+	 * leaves it as soon as it sees the cancellation.
+	 */
+	void cancelRemoteVersionLookup() {
+		if (remoteVersionLookup != null) {
+			remoteVersionLookup.cancel();
+		}
+	}
+
+	/** Look up the versions again, after the lookup was cancelled. */
+	void restartRemoteVersionLookup() {
+		if (remoteVersionLookup != null && treeViewer != null && !treeViewer.getTree().isDisposed()) {
+			startRemoteVersionLookupJob();
+		}
 	}
 
 	private static String getMessage(final IStatus status) {

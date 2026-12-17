@@ -43,6 +43,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -1520,6 +1521,35 @@ class LibraryDownloadTest {
 	}
 
 	@Test
+	void theInstallationGetsTheArchiveLockWhenTheCatalogueIsCancelled() throws Exception {
+		// the wizard cancels its catalogue lookup before it applies the changes, and
+		// does not wait for it: the lookup has to leave the lock without any help, and
+		// not take it again for the next version of the library
+		final SharedFileSource source = new SharedFileSource(true, V1_1_0, V1_0_0);
+		enableArchiveFallback();
+		final OnlineLibraryProvider catalogue = catalogueOf(source);
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+		final ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			final Future<IStatus> refresh = executor.submit(() -> catalogue.refresh(monitor, true));
+			assertTrue(source.downloadEntered.await(10, TimeUnit.SECONDS), "the catalogue holds the lock"); //$NON-NLS-1$
+			final Future<URI> apply = executor.submit(() -> LibraryManager.INSTANCE.getLibraryURI(project, TEST02,
+					new Version(V1_1_0), new NullProgressMonitor()));
+			assertThrows(TimeoutException.class, () -> apply.get(300, TimeUnit.MILLISECONDS));
+
+			monitor.setCanceled(true);
+
+			final ExecutionException exception = assertThrows(ExecutionException.class,
+					() -> refresh.get(2, TimeUnit.SECONDS));
+			assertInstanceOf(OperationCanceledException.class, exception.getCause());
+			assertNotNull(apply.get(2, TimeUnit.SECONDS), "the installation gets the lock"); //$NON-NLS-1$
+			assertEquals(1, source.downloads.get(), "the catalogue does not go on with the next version"); //$NON-NLS-1$
+		} finally {
+			executor.shutdownNow();
+		}
+	}
+
+	@Test
 	void installsAVersionThatTheCatalogueOffersFromItsArchive() throws Exception {
 		final SharedFileSource source = enableArchiveFallback();
 		final OnlineLibraryProvider catalogue = catalogueOf(source);
@@ -1589,14 +1619,26 @@ class LibraryDownloadTest {
 		final CountDownLatch downloadEntered = new CountDownLatch(1);
 		final AtomicInteger downloads = new AtomicInteger();
 
+		/** the download waits until the progress monitor is cancelled */
+		private final boolean blocking;
+
 		SharedFileSource() {
-			super("Catalogue source", Map.of(TEST02, List.of(V1_1_0))); //$NON-NLS-1$
+			this(false, V1_1_0);
+		}
+
+		SharedFileSource(final boolean blocking, final String... versions) {
+			super("Catalogue source", Map.of(TEST02, List.of(versions))); //$NON-NLS-1$
+			this.blocking = blocking;
 		}
 
 		@Override
 		public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
 				final Version preferredVersion, final IProgressMonitor monitor) throws OperationCanceledException {
 			downloads.incrementAndGet();
+			if (blocking) {
+				downloadEntered.countDown();
+				waitForCancel(monitor);
+			}
 			final Path target = sharedArchive(symbolicName, preferredVersion);
 			final String folder = symbolicName + "-" + preferredVersion + "/"; //$NON-NLS-1$ //$NON-NLS-2$
 			final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -1617,6 +1659,17 @@ class LibraryDownloadTest {
 			}
 			downloadEntered.countDown();
 			return new DownloadResult<>(target);
+		}
+
+		private static void waitForCancel(final IProgressMonitor monitor) {
+			try {
+				while (!monitor.isCanceled()) {
+					Thread.sleep(10);
+				}
+			} catch (final InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			throw new OperationCanceledException();
 		}
 
 		private static String manifest(final String symbolicName, final Version version) {

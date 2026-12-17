@@ -103,6 +103,9 @@ public class ManageLibraryWizard extends Wizard {
 			}
 		};
 
+		// the lookup of the versions can hold the lock of a library archive that
+		// applying the changes needs: stop it, but do not wait for it
+		planningPage.cancelRemoteVersionLookup();
 		try {
 			getContainer().run(false, true, libraryChangeOperation);
 		} catch (final InvocationTargetException e) {
@@ -110,9 +113,12 @@ public class ManageLibraryWizard extends Wizard {
 			if (e.getCause() instanceof final CoreException coreException) {
 				ErrorDialog.openError(getShell(), null, null, coreException.getStatus());
 			}
+			planningPage.restartRemoteVersionLookup();
 			return false;
 		} catch (final InterruptedException e) {
-			Thread.currentThread().interrupt();
+			// the operation was cancelled, the UI thread was not interrupted: it must not
+			// be marked as interrupted, or waiting for an archive lock would fail at once
+			planningPage.restartRemoteVersionLookup();
 			return false;
 		}
 
