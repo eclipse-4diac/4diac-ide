@@ -2,6 +2,8 @@
 <Function Name="F_OpcUaCreateMethodId" Comment="Creates an OPC UA identifier for a method node type">
 	<Identification Standard="61499-2" Description="Copyright (c) 2026 Monika Wenger&#10;  &#10;This program and the accompanying materials are made &#10;available under the terms of the Eclipse Public License 2.0 &#10;which is available at https://www.eclipse.org/legal/epl-2.0/ &#10; &#10;SPDX-License-Identifier: EPL-2.0">
 	</Identification>
+	<VersionInfo Organization="Meisterschulen am Ostbahnhof" Version="3.1" Author="Franz Höpfinger" Date="2026-12-17" Remarks="Accept a full NodeId (ns:type=id) in instanceNodeId, no NodeId part if it is empty">
+	</VersionInfo>
 	<VersionInfo Version="3.0" Author="Monika Wenger" Date="2026-10-14">
 	</VersionInfo>
 	<CompilerInfo packageName="eclipse4diac::opcua">
@@ -35,12 +37,26 @@ VAR_INPUT
 	instanceBrowseName : WSTRING;
 	instanceNodeId : WSTRING;
 END_VAR
+VAR
+	nodeIdPart : WSTRING;
+	pos : INT;
+END_VAR
 VAR CONSTANT
 	PREFIX : WSTRING := "opc_ua[CREATE_METHOD;";
-	NODEID_TYPE : WSTRING := ",s=";
+	NODEID_SEPARATOR : WSTRING := ",";
+	NODEID_TYPE : WSTRING := "s=";
+	NODEID_ASSIGN : WSTRING := "=";
 	SUFFIX : WSTRING := "]";
 END_VAR
-F_OpcUaCreateMethodId := CONCAT(PREFIX, instanceBrowseName, NODEID_TYPE, instanceNodeId, SUFFIX);
+pos := FIND(instanceNodeId, NODEID_ASSIGN);
+IF EQ(instanceNodeId, "") THEN
+	nodeIdPart := ""; (* browse path only, the comma must be omitted as well *)
+ELSIF GT(pos, 0) THEN
+	nodeIdPart := CONCAT(NODEID_SEPARATOR, instanceNodeId); (* full NodeId, e.g. 1:s=X or i=85 *)
+ELSE
+	nodeIdPart := CONCAT(NODEID_SEPARATOR, NODEID_TYPE, instanceNodeId); (* plain string identifier *)
+END_IF;
+F_OpcUaCreateMethodId := CONCAT(PREFIX, instanceBrowseName, nodeIdPart, SUFFIX);
 END_FUNCTION
 
 ]]></ST>
