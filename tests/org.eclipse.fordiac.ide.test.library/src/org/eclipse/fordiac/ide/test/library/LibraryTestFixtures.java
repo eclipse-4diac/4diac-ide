@@ -178,7 +178,8 @@ public final class LibraryTestFixtures {
 
 	/**
 	 * Returns the manifest files in the download folder of a library version: the
-	 * files with a name that starts with MANIFEST and ends with .MF.
+	 * one a library source downloads to and the ones the online library catalogue
+	 * keeps for each source.
 	 */
 	public static List<Path> getCachedManifests(final String symbolicName, final Version version) throws IOException {
 		final Path folder = getDownloadFolder().resolve(symbolicName + "-" + version); //$NON-NLS-1$

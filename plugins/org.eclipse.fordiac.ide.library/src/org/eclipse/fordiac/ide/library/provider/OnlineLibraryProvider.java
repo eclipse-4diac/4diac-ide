@@ -17,8 +17,10 @@
 package org.eclipse.fordiac.ide.library.provider;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -44,6 +46,7 @@ import org.eclipse.fordiac.ide.library.Messages;
 import org.eclipse.fordiac.ide.library.download.DownloadResult;
 import org.eclipse.fordiac.ide.library.download.ILibraryPackageDownloader;
 import org.eclipse.fordiac.ide.library.download.LibraryPackageDownloaderProvider;
+import org.eclipse.fordiac.ide.library.internal.SourceIdentities;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.library.Required;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
@@ -53,10 +56,17 @@ import org.osgi.framework.VersionRange;
 
 public class OnlineLibraryProvider extends AbstractLibraryProvider {
 
+	private static final String CACHED_MANIFEST_PREFIX = "MANIFEST-"; //$NON-NLS-1$
+	private static final String CACHED_MANIFEST_SUFFIX = ".MF"; //$NON-NLS-1$
 	/**
-	 * The manifests of one library version are downloaded, read and deleted one at
-	 * a time: sources may store a downloaded manifest at the same place. One lock
-	 * serves several library versions.
+	 * the part of the identity of the source in the name of its cached manifest, in
+	 * hexadecimal digits
+	 */
+	private static final int CACHED_MANIFEST_KEY_LENGTH = 32;
+	/**
+	 * The manifests of one library version are downloaded, read and moved into the
+	 * cache of the source one at a time: sources may store a downloaded manifest at
+	 * the same place. One lock serves several library versions.
 	 */
 	private static final Object[] MANIFEST_LOCKS = new Object[64];
 
@@ -174,17 +184,18 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 * What is needed to get the manifests of one source
 	 *
 	 * @param downloader the source
+	 * @param sourceKey  the identity of the source, see {@link SourceIdentities}
 	 * @param status     collects the problems
 	 * @param monitor    the progress monitor
 	 * @param missing    number of versions whose manifest was not found
 	 * @param claimed    the library versions offered by an earlier source of the
 	 *                   refresh, as library name, line feed and version
 	 */
-	private record ManifestLookup(ILibraryPackageDownloader downloader, MultiStatus status, IProgressMonitor monitor,
-			AtomicInteger missing, Set<String> claimed) {
+	private record ManifestLookup(ILibraryPackageDownloader downloader, String sourceKey, MultiStatus status,
+			IProgressMonitor monitor, AtomicInteger missing, Set<String> claimed) {
 		ManifestLookup(final ILibraryPackageDownloader downloader, final MultiStatus status,
 				final IProgressMonitor monitor, final Set<String> claimed) {
-			this(downloader, status, monitor, new AtomicInteger(), claimed);
+			this(downloader, SourceIdentities.of(downloader), status, monitor, new AtomicInteger(), claimed);
 		}
 	}
 
@@ -251,13 +262,15 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	}
 
 	/**
-	 * Read the dependencies of a version from its manifest: the manifest in the
-	 * download folder, otherwise the manifest downloaded from the source. A cached
+	 * Read the dependencies of a version from its manifest: the manifest cached for
+	 * the source, otherwise the manifest downloaded from the source. A cached
 	 * manifest that cannot be read, is the manifest of another library or version,
 	 * or has a dependency with a missing or invalid symbolic name or version range
 	 * is deleted, and one that cannot be read or is of another library or version
 	 * is downloaded again. A downloaded one that is unusable is deleted if it lies
-	 * in the download folder.
+	 * in the download folder. A downloaded manifest in the download folder that is
+	 * usable is moved into the cache of the source: a manifest cached for another
+	 * source, or by an earlier version of the IDE, is not used.
 	 *
 	 * @return the dependencies, or {@code null} if the version is not offered: a
 	 *         missing manifest is counted for the summary warning of the source,
@@ -265,12 +278,12 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 */
 	private static Map<String, VersionRange> getDependencies(final ManifestLookup lookup, final String symbolicName,
 			final Version version) {
-		final Path cache = manifestCachePath(symbolicName, version);
+		final Path cache = manifestCachePath(lookup.sourceKey(), symbolicName, version);
 		final Manifest manifest;
 		synchronized (manifestLock(symbolicName, version)) {
 			final Manifest cached = loadCachedManifest(cache, symbolicName, version);
 			if (cached == null) {
-				manifest = obtainManifest(lookup, symbolicName, version);
+				manifest = obtainManifest(lookup, symbolicName, version, cache);
 				if (manifest == null) {
 					return null;
 				}
@@ -292,7 +305,7 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	}
 
 	/**
-	 * @return the manifest in the download folder, or {@code null} if there is none
+	 * @return the manifest cached for the source, or {@code null} if there is none
 	 *         or it cannot be read or is not the manifest of the library version,
 	 *         in which case it is deleted
 	 */
@@ -311,13 +324,14 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	}
 
 	/**
-	 * Gets the manifest from the source.
+	 * Gets the manifest from the source. A manifest that is usable and lies in the
+	 * download folder is moved to {@code cache}.
 	 *
 	 * @return the manifest, or {@code null} if the version is not offered, see
 	 *         {@link #getDependencies}
 	 */
 	private static Manifest obtainManifest(final ManifestLookup lookup, final String symbolicName,
-			final Version version) {
+			final Version version, final Path cache) {
 		final ILibraryPackageDownloader downloader = lookup.downloader();
 		final MultiStatus status = lookup.status();
 
@@ -349,6 +363,18 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 		}
 		if (rejectInvalidDependency(lookup, symbolicName, version, manifest, manifestPath)) {
 			return null;
+		}
+		if (!manifestPath.equals(cache) && isDownload(manifestPath)) {
+			// the manifest file of the download folder is shared by the sources, the cache
+			// is the one of this source
+			try {
+				moveToCache(manifestPath, cache);
+			} catch (final IOException e) {
+				// The manifest is used this time. The manifest file of the download folder is
+				// shared by all sources and never read as a cache, so it is deleted: the next
+				// refresh downloads the manifest again.
+				deleteDownload(manifestPath);
+			}
 		}
 		return manifest;
 	}
@@ -443,12 +469,18 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	}
 
 	/**
-	 * The manifest of a library version as a source stores it in the download
-	 * folder, {@value LibraryManager#MANIFEST} in the folder of the version.
+	 * The manifest of a library version that a source offered and that was checked
+	 * is kept in a file of its own for the source: the name contains the identity
+	 * of the source. The manifest files a source stores in the download folder as
+	 * {@value LibraryManager#MANIFEST} are shared by all sources, so a manifest of
+	 * another source cannot be told from one of this source and is not used. The
+	 * file is the only trace of the manifest of the source in the cache, and is
+	 * written completely or not at all.
 	 */
-	private static Path manifestCachePath(final String symbolicName, final Version version) {
+	private static Path manifestCachePath(final String sourceKey, final String symbolicName, final Version version) {
 		return downloadFolder().resolve(symbolicName + "-" + version) //$NON-NLS-1$
-				.resolve(LibraryManager.MANIFEST);
+				.resolve(CACHED_MANIFEST_PREFIX + sourceKey.substring(0, CACHED_MANIFEST_KEY_LENGTH)
+						+ CACHED_MANIFEST_SUFFIX);
 	}
 
 	private static Path downloadFolder() {
@@ -473,10 +505,14 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 		return null;
 	}
 
+	private static boolean isDownload(final Path file) {
+		return downloadedFile(file) != null;
+	}
+
 	/**
-	 * Delete a downloaded file that is invalid, if it lies in the download folder
-	 * of the workspace. A file a source keeps elsewhere is not touched, nor are the
-	 * installed libraries.
+	 * Delete a downloaded file that is not needed any more, as it is invalid or has
+	 * been moved, if it lies in the download folder of the workspace. A file a
+	 * source keeps elsewhere is not touched, nor are the installed libraries.
 	 */
 	private static void deleteDownload(final Path file) {
 		if (file == null) {
@@ -489,6 +525,18 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 			} catch (final IOException e) {
 				// the file stays, the version is checked again on the next refresh
 			}
+		}
+	}
+
+	/**
+	 * Replace the target atomically, or, if the file system cannot do that,
+	 * without.
+	 */
+	private static void moveToCache(final Path partial, final Path target) throws IOException {
+		try {
+			Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+		} catch (final AtomicMoveNotSupportedException e) {
+			Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING);
 		}
 	}
 

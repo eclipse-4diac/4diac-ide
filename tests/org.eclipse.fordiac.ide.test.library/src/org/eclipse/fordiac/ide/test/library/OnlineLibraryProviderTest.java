@@ -353,6 +353,49 @@ class OnlineLibraryProviderTest {
 	}
 
 	@Test
+	void doesNotUseTheCachedManifestOfAnotherSource() throws IOException {
+		try {
+			cacheManifestOfTest02();
+			// the same manifest could be a different one: a source is not told apart by its
+			// manifest
+			final CountingEndpoint other = new CountingEndpoint("Other endpoint", //$NON-NLS-1$
+					_ -> new DownloadResult<>(DownloadResult.Status.ERROR, FAILURE));
+			source.configure(other);
+
+			final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
+
+			assertEquals(1, other.requests.get(), "the manifest of the other source is requested"); //$NON-NLS-1$
+			assertEquals(List.of(MessageFormat.format(Messages.OnlineLibraryProvider_ManifestDownloadFailed,
+					"Other endpoint", TEST02, V1_1_0, FAILURE)), warnings(status), status::toString); //$NON-NLS-1$
+			assertTrue(catalogue.getLibrary(TEST02, V1_1_0).isEmpty(), "not offered by the other source"); //$NON-NLS-1$
+		} finally {
+			deleteCachedManifest(TEST02, V1_1_0);
+		}
+	}
+
+	@Test
+	void doesNotUseAManifestOfTheDownloadFolderThatNoSourceCached() throws IOException {
+		// e.g. left by an earlier version of the IDE: the source it came from is not
+		// known
+		final Path shared = cachedManifestPath(TEST02, V1_1_0);
+		Files.createDirectories(shared.getParent());
+		Files.copy(new MockDownloader().downloadManifest(TEST02, V1_1_0, null).result(), shared,
+				StandardCopyOption.REPLACE_EXISTING);
+		final CountingEndpoint endpoint = new CountingEndpoint(
+				_ -> new DownloadResult<>(DownloadResult.Status.ERROR, FAILURE));
+		source.configure(endpoint);
+		try {
+			final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
+
+			assertEquals(1, endpoint.requests.get(), "the manifest is requested from the source"); //$NON-NLS-1$
+			assertEquals(IStatus.WARNING, status.getSeverity(), status::toString);
+			assertTrue(catalogue.getLibrary(TEST02, V1_1_0).isEmpty(), "the manifest of unknown origin"); //$NON-NLS-1$
+		} finally {
+			deleteCachedManifest(TEST02, V1_1_0);
+		}
+	}
+
+	@Test
 	void describesAVersionOfSeveralSourcesByTheFirstOne() throws IOException {
 		final Path other = Files.createTempFile("fordiac-other-range", ".MF"); //$NON-NLS-1$ //$NON-NLS-2$
 		try {
@@ -442,7 +485,8 @@ class OnlineLibraryProviderTest {
 
 	/**
 	 * The manifest of test02 1.1.0 is downloaded by the source {@code ENDPOINT} to
-	 * the download folder, as a library source does, where the catalogue reads it.
+	 * the download folder, as a library source does, and moved to the cache of that
+	 * source.
 	 *
 	 * @return the cached manifest, the only manifest file in the download folder
 	 */
@@ -454,7 +498,8 @@ class OnlineLibraryProviderTest {
 		assertTrue(status.getSeverity() < IStatus.WARNING, status::toString);
 		assertEquals(1, seeding.requests.get(), "the manifest is downloaded"); //$NON-NLS-1$
 		final List<Path> manifests = LibraryTestFixtures.getCachedManifests(TEST02, V1_1_0);
-		assertEquals(List.of(cachedManifestPath(TEST02, V1_1_0)), manifests, "the downloaded manifest"); //$NON-NLS-1$
+		assertEquals(1, manifests.size(), "the manifest is cached for the source, the downloaded file is moved"); //$NON-NLS-1$
+		assertTrue(Files.notExists(cachedManifestPath(TEST02, V1_1_0)));
 		return manifests.getFirst();
 	}
 

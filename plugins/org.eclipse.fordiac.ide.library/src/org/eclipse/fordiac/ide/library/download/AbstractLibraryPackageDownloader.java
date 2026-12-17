@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Michael Oberlehner - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - tell library sources apart
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.download;
 
@@ -53,6 +54,7 @@ import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LibraryPackageId;
 import org.eclipse.fordiac.ide.library.Messages;
 import org.eclipse.fordiac.ide.library.download.DownloadResult.Status;
+import org.eclipse.fordiac.ide.library.internal.SourceIdentities;
 import org.osgi.framework.Version;
 import org.osgi.framework.VersionRange;
 
@@ -487,6 +489,10 @@ public abstract class AbstractLibraryPackageDownloader implements ILibraryPackag
 		if (baseUri == null) {
 			final DownloadResult<URI> configured = Objects.requireNonNull(getBaseUri());
 			baseUri = configured.status() == Status.OK ? checkBaseUri(configured.result()) : configured;
+			if (baseUri.status() == Status.OK) {
+				// tells this source apart from another one with the same name
+				SourceIdentities.register(this, baseUri.result());
+			}
 		}
 		return baseUri;
 	}
