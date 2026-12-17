@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Mario Kastner - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - resolve the new version before removing the linked one
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library;
 
@@ -146,13 +147,9 @@ public class LibraryChange {
 
 			switch (change.getType()) {
 			case REMOVE -> removeLibrary(linkedLibraries.get(change.getSymbolicName()), progress.split(1));
-			case ADD -> addLibrary(change.getSymbolicName(), change.getTargetVersion(), project, sources,
-					progress.split(1));
-			case UPDATE, DOWNGRADE -> {
-				final SubMonitor changeProgress = progress.split(1).setWorkRemaining(2);
-				removeLibrary(linkedLibraries.get(change.getSymbolicName()), changeProgress.split(1));
-				addLibrary(change.getSymbolicName(), change.getTargetVersion(), project, sources, changeProgress.split(1));
-			}
+			case ADD -> addLibrary(change, null, project, sources, progress.split(1));
+			case UPDATE, DOWNGRADE ->
+				addLibrary(change, linkedLibraries.get(change.getSymbolicName()), project, sources, progress.split(1));
 			default -> progress.worked(1);
 			}
 		}
@@ -165,14 +162,29 @@ public class LibraryChange {
 		}
 	}
 
-	private static void addLibrary(final String symbolicName, final String version, final IProject project,
+	/**
+	 * Links the target version of the change. A linked library that is replaced is
+	 * removed only after the new version is available, so a version that no source
+	 * offers leaves the linked library in place.
+	 */
+	private static void addLibrary(final LibraryChange change, final LinkedLibrary replaced, final IProject project,
 			final DownloadSources sources, final IProgressMonitor monitor) throws CoreException {
-		final java.net.URI libUri = LibraryManager.INSTANCE.getLibraryURI(project, symbolicName, new Version(version),
-				sources, monitor);
+		final SubMonitor progress = SubMonitor.convert(monitor, 2);
+		final java.net.URI libUri = LibraryManager.INSTANCE.getLibraryURI(project, change.getSymbolicName(),
+				new Version(change.getTargetVersion()), sources, progress.split(1));
 
-		if ((libUri != null) && !LibraryManager.INSTANCE.importLibrary(project, libUri, false, false)) {
-			throw new CoreException(Status
-					.error(MessageFormat.format("Error while importing Library {0} - {1}", symbolicName, version))); //$NON-NLS-1$
+		if (libUri == null) {
+			if (monitor.isCanceled()) {
+				return;
+			}
+			throw new CoreException(Status.error(MessageFormat.format(Messages.LibraryChange_NotAvailable,
+					change.getSymbolicName(), change.getTargetVersion())));
+		}
+
+		removeLibrary(replaced, progress.split(1));
+		if (!LibraryManager.INSTANCE.importLibrary(project, libUri, false, false)) {
+			throw new CoreException(Status.error(MessageFormat.format("Error while importing Library {0} - {1}", //$NON-NLS-1$
+					change.getSymbolicName(), change.getTargetVersion())));
 		}
 	}
 

@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Osoft e.U.
+ * Copyright (c) 2026 Osoft e.U., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Michael Oberlehner - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - tests for applying exactly the requested library versions
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.library;
 
@@ -16,13 +17,17 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -37,6 +42,7 @@ import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.fordiac.ide.library.LibraryChange;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LibraryMarkerFactory;
+import org.eclipse.fordiac.ide.library.LibraryRecord;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 import org.eclipse.fordiac.ide.library.model.util.VersionComparator;
@@ -70,6 +76,8 @@ class LibraryDownloadTest {
 	private static final String V1_0_0 = "1.0.0"; //$NON-NLS-1$
 	private static final String V1_1_0 = "1.1.0"; //$NON-NLS-1$
 	private static final String V1_5_0 = "1.5.0"; //$NON-NLS-1$
+	private static final String MOCK_SOURCE = "Mock"; //$NON-NLS-1$
+	private static final String TEST_STANDARD_LIBRARY = "teststdlib"; //$NON-NLS-1$
 
 	private static boolean previousAutoBuilding = true;
 	private static boolean previousMockDownloaderActive;
@@ -113,7 +121,7 @@ class LibraryDownloadTest {
 	@AfterEach
 	void cleanupAfterEach() {
 		assertAll("reset the test state", //$NON-NLS-1$
-				() -> LibraryTestFixtures.setMockDownloaderActive(true),
+				MockDownloader::resetHooks, () -> LibraryTestFixtures.setMockDownloaderActive(true),
 				() -> LibraryTestFixtures.resetProject(project), LibraryTestFixtures::removeFixtureLibraries);
 	}
 
@@ -155,6 +163,27 @@ class LibraryDownloadTest {
 		assertEquals(List.of(new Version(V1_5_0)), LibraryTestFixtures.getExtractedVersions(TEST01));
 		final IMarker[] markers = findManifestMarkers();
 		assertEquals(0, markers.length, () -> describe(markers));
+	}
+
+	@Test
+	void downloadsTheRequestedVersion() {
+		final URI uri = LibraryManager.INSTANCE.getLibraryURI(project, TEST01, new Version(V1_1_0),
+				new NullProgressMonitor());
+
+		assertNotNull(uri);
+		assertEquals(URI.create(LIB_LOC + TEST01 + "-" + V1_1_0), uri); //$NON-NLS-1$
+		assertEquals(List.of(new Version(V1_1_0)), LibraryTestFixtures.getExtractedVersions(TEST01));
+	}
+
+	@Test
+	void doesNotDownloadAnotherVersionThanTheRequestedOne() {
+		// the source offers test01, but not 1.2.0: its newest version is not what was
+		// requested
+		final URI uri = LibraryManager.INSTANCE.getLibraryURI(project, TEST01, new Version(1, 2, 0),
+				new NullProgressMonitor());
+
+		assertNull(uri);
+		assertTrue(LibraryTestFixtures.getExtractedVersions(TEST01).isEmpty(), "no other version is installed"); //$NON-NLS-1$
 	}
 
 	@Test
@@ -217,6 +246,198 @@ class LibraryDownloadTest {
 		LibraryAssert.assertLibraryLinked(project, TEST01, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
 		LibraryAssert.assertLibraryLinked(project, TEST02, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
 		assertEquals(1, MockDownloader.getRegistryInstances() - lookupsBefore);
+	}
+
+	@Test
+	void failsToApplyAVersionThatNoSourceOffers() {
+		// the source offers test01, but not 1.2.0: Apply must not report success
+		// without the library
+		final List<LibraryChange> changes = List.of(LibraryChange.createAdd(TEST01, "1.2.0")); //$NON-NLS-1$
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(exception.getMessage().contains(TEST01), exception::getMessage);
+		assertTrue(LibraryTestFixtures.getExtractedVersions(TEST01).isEmpty(), "no other version is installed"); //$NON-NLS-1$
+	}
+
+	@Test
+	void keepsTheLinkedVersionWhenAnUpdateTargetIsNotOffered() throws CoreException {
+		assertChangeKeepsLinkedVersion(V1_0_0, "1.2.0"); //$NON-NLS-1$
+	}
+
+	@Test
+	void keepsTheLinkedVersionWhenADowngradeTargetIsNotOffered() throws CoreException {
+		assertChangeKeepsLinkedVersion(V1_1_0, "0.9.0"); //$NON-NLS-1$
+	}
+
+	private void assertChangeKeepsLinkedVersion(final String linkedVersion, final String targetVersion)
+			throws CoreException {
+		LibraryChange.performChanges(List.of(LibraryChange.createAdd(TEST01, linkedVersion)), project,
+				new NullProgressMonitor());
+		LibraryAssert.assertLibraryLinked(project, TEST01, linkedVersion, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		// the linked version stays cached, as it does when a library is relinked in a
+		// real workspace
+		final List<LibraryChange> changes = List.of(LibraryChange.createChange(TEST01, linkedVersion, targetVersion));
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(exception.getMessage().contains(targetVersion), exception::getMessage);
+		LibraryAssert.assertLibraryLinked(project, TEST01, linkedVersion, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		assertEquals(List.of(new Version(linkedVersion)), LibraryTestFixtures.getExtractedVersions(TEST01));
+	}
+
+	@Test
+	void doesNotInstallFromALaterSourceWhenTheFirstListingSourceFails() {
+		// both sources list test01 1.1.0, the archive of the first one cannot be
+		// downloaded
+		MockDownloader.failArchives(MOCK_SOURCE);
+		final List<LibraryChange> changes = List.of(LibraryChange.createAdd(TEST01, V1_1_0));
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(exception.getMessage().contains(TEST01), exception::getMessage);
+		assertTrue(LibraryTestFixtures.getExtractedVersions(TEST01).isEmpty(), "no later source delivers the archive"); //$NON-NLS-1$
+		assertFalse(project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(TEST01).exists());
+	}
+
+	@Test
+	void installsFromALaterSourceIfTheFirstDoesNotListTheVersion() throws CoreException {
+		// a source that does not list the version is skipped, also if it would fail
+		MockDownloader.hideCatalogue(MOCK_SOURCE);
+
+		LibraryChange.performChanges(List.of(LibraryChange.createAdd(TEST01, V1_1_0)), project,
+				new NullProgressMonitor());
+
+		LibraryAssert.assertLibraryLinked(project, TEST01, V1_1_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		assertEquals(List.of(new Version(V1_1_0)), LibraryTestFixtures.getExtractedVersions(TEST01));
+	}
+
+	@Test
+	void builderStillUsesALaterSourceWhenTheFirstFails() throws Exception {
+		// resolving a range, as opposed to applying an exact version, falls through to
+		// the next source
+		MockDownloader.failArchives(MOCK_SOURCE);
+		final Manifest manifest = ManifestHelper.getContainerManifest(project);
+		ManifestHelper.addDependency(manifest, ManifestHelper.createRequired(TEST01, "[1.0.0-2.0.0)")); //$NON-NLS-1$
+		ManifestHelper.saveManifest(manifest);
+
+		buildProject();
+
+		LibraryAssert.assertLibraryLinked(project, TEST01, V1_5_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		final IMarker[] markers = findManifestMarkers();
+		assertEquals(0, markers.length, () -> describe(markers));
+	}
+
+	@Test
+	void updateLinksACachedVersionThatNoSourceOffers() throws Exception {
+		assertChangeLinksCachedVersion(V1_0_0, V1_1_0);
+	}
+
+	@Test
+	void downgradeLinksACachedVersionThatNoSourceOffers() throws Exception {
+		assertChangeLinksCachedVersion(V1_5_0, V1_1_0);
+	}
+
+	private void assertChangeLinksCachedVersion(final String linkedVersion, final String targetVersion)
+			throws Exception {
+		LibraryChange.performChanges(List.of(LibraryChange.createAdd(TEST01, linkedVersion)), project,
+				new NullProgressMonitor());
+		LibraryTestFixtures.extract(TEST01 + "-" + targetVersion); //$NON-NLS-1$
+		MockDownloader.hideCatalogue(MOCK_SOURCE);
+		MockDownloader.hideCatalogue(MockDownloaderProvider.FIXTURE_ENDPOINT);
+
+		LibraryChange.performChanges(List.of(LibraryChange.createChange(TEST01, linkedVersion, targetVersion)), project,
+				new NullProgressMonitor());
+
+		LibraryAssert.assertLibraryLinked(project, TEST01, targetVersion, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		assertEquals(Set.of(new Version(linkedVersion), new Version(targetVersion)),
+				Set.copyOf(LibraryTestFixtures.getExtractedVersions(TEST01)));
+	}
+
+	@Test
+	void doesNotLinkAnotherBundledStandardLibraryVersion() throws Exception {
+		withBundledStandardLibrary(() -> {
+			final URI uri = LibraryManager.INSTANCE.getLibraryURI(project, TEST_STANDARD_LIBRARY, new Version(V1_1_0),
+					new NullProgressMonitor());
+
+			assertNull(uri);
+		});
+	}
+
+	@Test
+	void linksTheRequestedBundledStandardLibraryVersion() throws Exception {
+		final int lookupsBefore = MockDownloader.getRegistryInstances();
+		withBundledStandardLibrary(() -> {
+			final URI uri = LibraryManager.INSTANCE.getLibraryURI(project, TEST_STANDARD_LIBRARY, new Version(V1_0_0),
+					new NullProgressMonitor());
+
+			assertEquals(bundledStandardLibraryUri(), uri);
+		});
+		assertEquals(lookupsBefore, MockDownloader.getRegistryInstances(), "a bundled library is not downloaded"); //$NON-NLS-1$
+	}
+
+	@Test
+	void doesNotTakeAnExternalVersionOfABundledStandardLibraryName() throws Exception {
+		// a source offers test01 1.1.0, but a library of this name is bundled as 1.0.0:
+		// the libraries of the distribution are not replaced by another version from a
+		// source, as before
+		withBundledStandardLibrary(TEST01, () -> {
+			final int lookupsBefore = MockDownloader.getRegistryInstances();
+
+			final URI uri = LibraryManager.INSTANCE.getLibraryURI(project, TEST01, new Version(V1_1_0),
+					new NullProgressMonitor());
+
+			assertNull(uri);
+			assertEquals(lookupsBefore, MockDownloader.getRegistryInstances(), "no source is asked"); //$NON-NLS-1$
+			assertEquals(List.of(), LibraryTestFixtures.getExtractedVersions(TEST01));
+		});
+	}
+
+	private static URI bundledStandardLibraryUri() {
+		return bundledStandardLibraryUri(TEST_STANDARD_LIBRARY);
+	}
+
+	private static URI bundledStandardLibraryUri(final String symbolicName) {
+		return URI.create("ECLIPSE_HOME/" + TypeLibraryTags.TYPE_LIBRARY + "/" + symbolicName); //$NON-NLS-1$ //$NON-NLS-2$
+	}
+
+	/**
+	 * Runs the action with a standard library of version 1.0.0 in the bundled
+	 * libraries.
+	 */
+	private static void withBundledStandardLibrary(final ThrowingRunnable action) throws Exception {
+		withBundledStandardLibrary(TEST_STANDARD_LIBRARY, action);
+	}
+
+	/**
+	 * Runs the action with a library of the given name and version 1.0.0 in the
+	 * bundled standard libraries.
+	 */
+	@SuppressWarnings("unchecked")
+	private static void withBundledStandardLibrary(final String symbolicName, final ThrowingRunnable action)
+			throws Exception {
+		final Field field = LibraryManager.class.getDeclaredField("stdlibraries"); //$NON-NLS-1$
+		field.setAccessible(true);
+		final Map<String, List<LibraryRecord>> standardLibraries = (Map<String, List<LibraryRecord>>) field
+				.get(LibraryManager.INSTANCE);
+		standardLibraries.put(symbolicName, List.of(new LibraryRecord(symbolicName, symbolicName, V1_0_0, "", //$NON-NLS-1$
+				Paths.get(symbolicName), bundledStandardLibraryUri(symbolicName))));
+		try {
+			action.run();
+		} finally {
+			standardLibraries.remove(symbolicName);
+		}
+	}
+
+	@FunctionalInterface
+	private interface ThrowingRunnable {
+		void run() throws Exception;
 	}
 
 	@SuppressWarnings("static-method")
