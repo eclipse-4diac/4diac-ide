@@ -41,6 +41,7 @@ import org.eclipse.fordiac.ide.model.helpers.PackageNameHelper
 import org.eclipse.fordiac.ide.model.libraryElement.AdapterFB
 import org.eclipse.fordiac.ide.model.libraryElement.AdapterType
 import org.eclipse.fordiac.ide.model.libraryElement.BlockFBNetworkElement
+import org.eclipse.fordiac.ide.model.libraryElement.CFBInstance
 import org.eclipse.fordiac.ide.model.libraryElement.CompositeFBType
 import org.eclipse.fordiac.ide.model.libraryElement.Connection
 import org.eclipse.fordiac.ide.model.libraryElement.Event
@@ -178,7 +179,8 @@ final class ForteNgExportUtil {
 			Event: '''«EVENT_EXPORT_PREFIX»«element.name»'''
 			case element.eContainmentFeature == LibraryElementPackage.Literals.
 				BASE_FB_TYPE__INTERNAL_CONST_VARS: '''«VARIABLE_EXPORT_PREFIX»const_«element.name»'''
-			VarDeclaration case element.FBType instanceof CompositeFBType:
+			VarDeclaration case element.FBType instanceof CompositeFBType ||
+				element.blockFBNetworkElement instanceof CFBInstance:
 				if (element.isInput || element.inOutVar)
 					'''«CONNECTION_EXPORT_PREFIX»if2in_«element.name».getValue()'''
 				else if (!element.inputConnections.empty && !element.inputConnections.first.negated)
