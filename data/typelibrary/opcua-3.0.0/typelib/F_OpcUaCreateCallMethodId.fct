@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Function Name="F_OpcUaCreateCallMethodId" Comment="Creates an OPC UA identifier for calling a method of a remote server">
+	<Identification Standard="61499-2" Description="Copyright (c) 2026 Meisterschulen am Ostbahnhof&#10;&#10;This program and the accompanying materials are made available under&#10;the terms of the Eclipse Public License 2.0 which accompanies this&#10;distribution, and is available at https://www.eclipse.org/legal/epl-2.0/&#10;&#10;AI Disclosure: This file was largely AI-generated. The AI-generated&#10;portions are made available under CC0-1.0 and not subject to the&#10;project&apos;s licence. The human contributor has reviewed and verified&#10;that the code is correct.&#10;&#10;SPDX-License-Identifier: EPL-2.0 and CC0-1.0&#10;Assisted-by: Anthropic Claude (claude-opus-5-5)">
+	</Identification>
+	<VersionInfo Organization="Meisterschulen am Ostbahnhof" Version="3.0" Author="Franz Höpfinger" Date="2026-12-17">
+	</VersionInfo>
+	<CompilerInfo packageName="eclipse4diac::opcua">
+	</CompilerInfo>
+	<InterfaceList>
+		<EventInputs>
+			<Event Name="REQ" Type="Event">
+				<With Var="instanceBrowseName"/>
+				<With Var="instanceNodeId"/>
+				<With Var="host"/>
+				<With Var="port"/>
+			</Event>
+		</EventInputs>
+		<EventOutputs>
+			<Event Name="CNF" Type="Event">
+				<With Var=""/>
+			</Event>
+		</EventOutputs>
+		<InputVars>
+			<VarDeclaration Name="instanceBrowseName" Type="WSTRING"/>
+			<VarDeclaration Name="instanceNodeId" Type="WSTRING"/>
+			<VarDeclaration Name="host" Type="WSTRING"/>
+			<VarDeclaration Name="port" Type="UINT"/>
+		</InputVars>
+		<OutputVars>
+			<VarDeclaration Name="" Type="WSTRING"/>
+		</OutputVars>
+	</InterfaceList>
+	<FunctionBody>
+		<ST><![CDATA[PACKAGE eclipse4diac::opcua;
+
+(* Creates an OPC UA identifier for calling a method of a remote server *)
+FUNCTION F_OpcUaCreateCallMethodId : WSTRING
+VAR_INPUT
+	instanceBrowseName : WSTRING;
+	instanceNodeId : WSTRING;
+	host : WSTRING;
+	port : UINT;
+END_VAR
+VAR
+	nodeIdPart : WSTRING;
+	pos : INT;
+END_VAR
+VAR CONSTANT
+	PREFIX : WSTRING := "opc_ua[CALL_METHOD;opc.tcp://";
+	SEPARATOR_HASH : WSTRING := "#;";
+	SEPARATOR_HOST : WSTRING := ":";
+	SUFFIX : WSTRING := "]";
+	NODEID_SEPARATOR : WSTRING := ",";
+	NODEID_TYPE : WSTRING := "s=";
+	NODEID_ASSIGN : WSTRING := "=";
+END_VAR
+pos := FIND(instanceNodeId, NODEID_ASSIGN);
+IF EQ(instanceNodeId, "") THEN
+	nodeIdPart := ""; (* browse path only, the comma must be omitted as well *)
+ELSIF GT(pos, 0) THEN
+	nodeIdPart := CONCAT(NODEID_SEPARATOR, instanceNodeId); (* full NodeId, e.g. 1:s=X or i=85 *)
+ELSE
+	nodeIdPart := CONCAT(NODEID_SEPARATOR, NODEID_TYPE, instanceNodeId); (* plain string identifier *)
+END_IF;
+F_OpcUaCreateCallMethodId := CONCAT(PREFIX, host, SEPARATOR_HOST, UINT_AS_WSTRING(port), SEPARATOR_HASH,
+	instanceBrowseName, nodeIdPart, SUFFIX);
+END_FUNCTION
+
+]]></ST>
+	</FunctionBody>
+	<Attribute Name="eclipse4diac::core::TypeHash" Value=""/>
+</Function>
