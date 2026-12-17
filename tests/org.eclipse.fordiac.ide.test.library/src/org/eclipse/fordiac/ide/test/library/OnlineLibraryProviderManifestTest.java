@@ -469,6 +469,50 @@ class OnlineLibraryProviderManifestTest {
 	}
 
 	@Test
+	void reportsAnArchiveWhoseManifestHasAParentSegmentInItsPath() throws Exception {
+		// the installation rejects the entry, so the version must not be offered with
+		// the folder ".." as its library folder
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveUnsafeEntryName,
+				(name, version) -> ordered("../" + LibraryManager.MANIFEST, manifestText(name, version))); //$NON-NLS-1$
+	}
+
+	@Test
+	void reportsAnArchiveWithAParentSegmentInTheNameOfAnotherEntry() throws Exception {
+		// the installation rejects the whole archive, wherever the entry is
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveUnsafeEntryName,
+				(name, version) -> ordered(name + "-" + version + "/" + LibraryManager.MANIFEST, //$NON-NLS-1$ //$NON-NLS-2$
+						manifestText(name, version), name + "-" + version + "/../other/a.txt", "a")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+	}
+
+	@Test
+	void reportsAnArchiveWithABackslashParentSegmentInTheNameOfAnEntry() throws Exception {
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveUnsafeEntryName,
+				(name, version) -> ordered(name + "-" + version + "/" + LibraryManager.MANIFEST, //$NON-NLS-1$ //$NON-NLS-2$
+						manifestText(name, version), name + "-" + version + "\\..\\a.txt", "a")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+	}
+
+	@Test
+	void reportsAnArchiveWithAnAbsoluteEntryName() throws Exception {
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveUnsafeEntryName,
+				(name, version) -> ordered(name + "-" + version + "/" + LibraryManager.MANIFEST, //$NON-NLS-1$ //$NON-NLS-2$
+						manifestText(name, version), "/" + name + "-" + version + "/a.txt", "a")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+	}
+
+	@Test
+	void reportsAnArchiveWithAnEntryNameWithADriveLetter() throws Exception {
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveUnsafeEntryName,
+				(name, version) -> ordered(name + "-" + version + "/" + LibraryManager.MANIFEST, //$NON-NLS-1$ //$NON-NLS-2$
+						manifestText(name, version), "C:/" + name + "-" + version + "/a.txt", "a")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+	}
+
+	@Test
+	void reportsAnArchiveWithAnEntryThatIsOnlyAParentSegment() throws Exception {
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveUnsafeEntryName,
+				(name, version) -> ordered(name + "-" + version + "/" + LibraryManager.MANIFEST, //$NON-NLS-1$ //$NON-NLS-2$
+						manifestText(name, version), "..", "a")); //$NON-NLS-1$ //$NON-NLS-2$
+	}
+
+	@Test
 	void readsAnArchiveWithoutEntriesOfFolders() throws Exception {
 		// the folder of the library is the folder of the first entry, also if no entry
 		// stands for the folder itself

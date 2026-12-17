@@ -33,6 +33,7 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 
 import org.eclipse.core.runtime.ILog;
+import org.eclipse.fordiac.ide.library.internal.ArchiveEntryNames;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 
@@ -208,7 +209,7 @@ final class LibraryArchiveInstaller {
 	private EntryPath resolveEntry(final ZipEntry entry) throws IOException {
 		// archives written on Windows may separate the names with a backslash
 		final String name = entry.getName().replace('\\', '/');
-		if (isUnsafeName(name)) {
+		if (ArchiveEntryNames.isUnsafe(name)) {
 			// the name may not lead into another folder, also not if the result is inside
 			// the target dir
 			throw new IOException("Entry is outside of the target dir: " + entry.getName()); //$NON-NLS-1$
@@ -277,25 +278,6 @@ final class LibraryArchiveInstaller {
 			}
 		}
 		LibraryPermission.setPathReadOnly(newFile);
-	}
-
-	/**
-	 * An entry name with a parent segment ({@code ..}) is never valid: after the
-	 * normalization it could name a folder of another library. The same holds for
-	 * an absolute name.
-	 *
-	 * @param name the entry name with slashes as separators
-	 */
-	private static boolean isUnsafeName(final String name) {
-		if (name.startsWith("/") || (name.length() > 1 && name.charAt(1) == ':')) { //$NON-NLS-1$
-			return true; // an absolute name is not relative to the library store either
-		}
-		for (final String segment : name.split("/")) { //$NON-NLS-1$
-			if ("..".equals(segment)) { //$NON-NLS-1$
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**

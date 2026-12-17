@@ -63,6 +63,7 @@ import org.eclipse.fordiac.ide.library.download.AbstractLibraryPackageDownloader
 import org.eclipse.fordiac.ide.library.download.DownloadResult;
 import org.eclipse.fordiac.ide.library.download.ILibraryPackageDownloader;
 import org.eclipse.fordiac.ide.library.download.LibraryPackageDownloaderProvider;
+import org.eclipse.fordiac.ide.library.internal.ArchiveEntryNames;
 import org.eclipse.fordiac.ide.library.internal.ArchiveLocks;
 import org.eclipse.fordiac.ide.library.internal.ReceivedBytes;
 import org.eclipse.fordiac.ide.library.internal.SourceIdentities;
@@ -844,6 +845,11 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 * the library version, but it has to be the manifest of the library version.
 	 *
 	 * <p>
+	 * An entry whose name the installation rejects, one with a parent segment
+	 * ({@code ..}) or an absolute name, makes the archive invalid wherever it lies
+	 * in the archive, so that its version is not offered.
+	 *
+	 * <p>
 	 * Known residual: the installation rejects an archive that has content in a
 	 * second top-level folder, but this reading does not check that, so a version
 	 * of such an archive can be offered and then fails when the change is applied,
@@ -851,7 +857,8 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 *
 	 * @param target where the manifest is cached
 	 * @return the cached manifest
-	 * @throws ArchiveContentException   if the archive is damaged, has no manifest,
+	 * @throws ArchiveContentException   if the archive is damaged, has an entry
+	 *                                   with an unsafe name, has no manifest,
 	 *                                   several manifests or its only manifest
 	 *                                   outside of the library folder, is above the
 	 *                                   limits, or has a manifest that is empty,
@@ -876,6 +883,10 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 			int exactNames = 0;
 			ZipEntry entry;
 			while ((entry = reader.nextEntry()) != null) {
+				if (ArchiveEntryNames.isUnsafe(entry.getName())) {
+					// the installation rejects the whole archive for such an entry
+					throw new ArchiveContentException(Messages.OnlineLibraryProvider_ArchiveUnsafeEntryName);
+				}
 				final List<String> segments = pathSegments(entry.getName());
 				if (libraryFolder == null && isContent(entry, segments)) {
 					libraryFolder = segments.getFirst();

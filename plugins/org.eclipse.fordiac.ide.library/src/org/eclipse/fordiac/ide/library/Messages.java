@@ -140,6 +140,7 @@ public class Messages extends NLS {
 	public static String OnlineLibraryProvider_ArchiveManifestOutsideLibraryFolder;
 	public static String OnlineLibraryProvider_ArchivesNotRead;
 	public static String OnlineLibraryProvider_ArchiveTooLarge;
+	public static String OnlineLibraryProvider_ArchiveUnsafeEntryName;
 	public static String OnlineLibraryProvider_ArchiveWithoutManifest;
 	public static String OnlineLibraryProvider_InvalidDependencyName;
 	public static String OnlineLibraryProvider_InvalidDependencyRange;
