@@ -94,6 +94,11 @@ class OnlineLibraryProviderManifestTest {
 	private static final String SOURCE = "Archives only"; //$NON-NLS-1$
 	private static final String OTHER_SOURCE = "Other archives only"; //$NON-NLS-1$
 	private static final String BROKEN_SOURCE = "Archives without manifest"; //$NON-NLS-1$
+	/**
+	 * the length of the end of central directory record of an archive without
+	 * comment
+	 */
+	private static final int END_RECORD_BYTES = 22;
 	private static final String LIMITED_SOURCE = "Archives with a small metadata limit"; //$NON-NLS-1$
 	private static final String PROJECT = "OnlineLibraryProviderManifestTest"; //$NON-NLS-1$
 	private static final String TEST01 = "test01"; //$NON-NLS-1$
@@ -1219,6 +1224,89 @@ class OnlineLibraryProviderManifestTest {
 							manifestText(library, version), ZipEntry.STORED);
 					return Arrays.copyOf(archive, archive.length / 2);
 				}));
+	}
+
+	@Test
+	void reportsAnArchiveWithoutCentralDirectory() throws Exception {
+		// all entries are intact, the archive ends where the central directory starts
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveDamaged,
+				name -> new ArchiveBytes(name, (library, version) -> {
+					final byte[] archive = archiveWithManifest(library, version);
+					return Arrays.copyOf(archive, centralDirectory(archive));
+				}));
+	}
+
+	@Test
+	void reportsAnArchiveWithATruncatedCentralDirectory() throws Exception {
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveDamaged,
+				name -> new ArchiveBytes(name, (library, version) -> {
+					final byte[] archive = archiveWithManifest(library, version);
+					final ByteBuffer buffer = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN);
+					final int size = buffer.getInt(archive.length - END_RECORD_BYTES + 12);
+					return Arrays.copyOf(archive, centralDirectory(archive) + size / 2);
+				}));
+	}
+
+	@Test
+	void reportsAnArchiveWhoseCentralDirectoryCountsOtherEntries() throws Exception {
+		// the entries of the archive can be read, but the end record counts two: the
+		// installation does not open this archive
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveDamaged,
+				name -> new ArchiveBytes(name, (library, version) -> {
+					final byte[] archive = archiveWithManifest(library, version);
+					ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN)
+							.putShort(archive.length - END_RECORD_BYTES + 10, (short) 2);
+					return archive;
+				}));
+	}
+
+	@Test
+	void reportsAnArchiveWithDataAfterTheEndRecord() throws Exception {
+		// stricter than the installation, which accepts such an archive
+		assertArchiveProblem(Messages.OnlineLibraryProvider_ArchiveDamaged,
+				name -> new ArchiveBytes(name, (library, version) -> {
+					final byte[] archive = archiveWithManifest(library, version);
+					return Arrays.copyOf(archive, archive.length + 4);
+				}));
+	}
+
+	@Test
+	void readsTheManifestOfAnArchiveWithAComment() throws Exception {
+		setReadArchives(true);
+		// the comment looks like the start of an end of central directory record
+		final byte[] comment = { 'P', 'K', 5, 6, 'c', 'o', 'm', 'm', 'e', 'n', 't' };
+		final ArchivesOnly source = new ArchiveBytes(unique(SOURCE), (library, version) -> {
+			final byte[] archive = archiveWithManifest(library, version);
+			final byte[] commented = Arrays.copyOf(archive, archive.length + comment.length);
+			ByteBuffer.wrap(commented).order(ByteOrder.LITTLE_ENDIAN).putShort(archive.length - END_RECORD_BYTES + 20,
+					(short) comment.length);
+			System.arraycopy(comment, 0, commented, archive.length, comment.length);
+			return commented;
+		});
+		final OnlineLibraryProvider catalogue = catalogue(source);
+
+		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
+
+		assertTrue(status.getSeverity() < IStatus.WARNING, status::toString);
+		assertTrue(catalogue.getLibrary(TEST02, new Version(V1_1_0)).isPresent());
+		assertCachedManifest();
+	}
+
+	/** an archive without comment: its last 22 bytes are the end record */
+	private static byte[] archiveWithManifest(final String library, final Version version) {
+		final byte[] archive = zip(library + "-" + version + "/" + LibraryManager.MANIFEST, //$NON-NLS-1$ //$NON-NLS-2$
+				manifestText(library, version), ZipEntry.STORED);
+		assertEquals(0x06054b50,
+				ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN).getInt(archive.length - END_RECORD_BYTES));
+		return archive;
+	}
+
+	/** the offset of the central directory of an archive without comment */
+	private static int centralDirectory(final byte[] archive) {
+		final int offset = ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN)
+				.getInt(archive.length - END_RECORD_BYTES + 16);
+		assertEquals(0x02014b50, ByteBuffer.wrap(archive).order(ByteOrder.LITTLE_ENDIAN).getInt(offset));
+		return offset;
 	}
 
 	@Test

@@ -108,6 +108,15 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 */
 	private static final int END_RECORD_SEARCH_BYTES = 22 + 0xFFFF;
 
+	/** The length of the end of central directory record without its comment */
+	private static final int END_RECORD_BYTES = 22;
+
+	/**
+	 * The number of entries in the end of central directory record of an archive
+	 * with more entries than the record can count (ZIP64)
+	 */
+	private static final int ZIP64_ENTRY_COUNT = 0xFFFF;
+
 	/**
 	 * The most entries of an archive that are read to find its manifest. The whole
 	 * archive is read, as a second manifest anywhere makes it ambiguous; this and
@@ -913,6 +922,7 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 			if (reader.entries() == 0) {
 				throw withoutEntries(archive);
 			}
+			checkEndRecord(archive, reader.entries());
 			if (exactNames == 0) {
 				throw new ArchiveContentException(Messages.OnlineLibraryProvider_ArchiveWithoutManifest);
 			}
@@ -1054,18 +1064,77 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 					return ZipSignature.RECORDS;
 				}
 			}
-			final ByteBuffer end = ByteBuffer.allocate((int) Math.min(size, END_RECORD_SEARCH_BYTES));
-			channel.position(size - end.capacity());
-			while (end.hasRemaining() && channel.read(end) >= 0) {
-				// read the end of the file
+			final ByteBuffer end = readEnd(channel, size);
+			return indexOfEndRecord(end.array(), end.position(), false) >= 0 ? ZipSignature.RECORDS : ZipSignature.NONE;
+		}
+	}
+
+	/**
+	 * Read the last {@value #END_RECORD_SEARCH_BYTES} bytes of a file, or the whole
+	 * file if it is shorter.
+	 */
+	private static ByteBuffer readEnd(final SeekableByteChannel channel, final long size) throws IOException {
+		final ByteBuffer end = ByteBuffer.allocate((int) Math.min(size, END_RECORD_SEARCH_BYTES));
+		channel.position(size - end.capacity());
+		while (end.hasRemaining() && channel.read(end) >= 0) {
+			// read the end of the file
+		}
+		return end;
+	}
+
+	/**
+	 * Find the last signature of the end of central directory record.
+	 *
+	 * @param length          the number of bytes of {@code bytes} that were read
+	 * @param commentEndsFile whether the record has to be the end of the file: the
+	 *                        length of its comment gives the end of the bytes. This
+	 *                        is stricter than the installation, which accepts data
+	 *                        after the record. A signature in the comment of the
+	 *                        archive is no record then.
+	 * @return the index of the signature, or -1 if there is none
+	 */
+	private static int indexOfEndRecord(final byte[] bytes, final int length, final boolean commentEndsFile) {
+		for (int i = length - Integer.BYTES; i >= 0; i--) {
+			if (bytes[i] == 'P' && bytes[i + 1] == 'K' && bytes[i + 2] == 5 && bytes[i + 3] == 6 && (!commentEndsFile
+					|| (i + END_RECORD_BYTES <= length && i + END_RECORD_BYTES + commentLength(bytes, i) == length))) {
+				return i;
 			}
-			final byte[] bytes = end.array();
-			for (int i = end.position() - Integer.BYTES; i >= 0; i--) {
-				if (bytes[i] == 'P' && bytes[i + 1] == 'K' && bytes[i + 2] == 5 && bytes[i + 3] == 6) {
-					return ZipSignature.RECORDS;
-				}
+		}
+		return -1;
+	}
+
+	private static int commentLength(final byte[] bytes, final int endRecord) {
+		return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getShort(endRecord + 20) & 0xFFFF;
+	}
+
+	/**
+	 * The archive was read entry by entry from its start. Check that it ends with
+	 * its central directory: its end of central directory record and its comment
+	 * have to end exactly at the end of the file, and its number of entries has to
+	 * be the one of the entries that were read. This is deliberately stricter than
+	 * the installation, which opens the archive with {@code ZipFile} and accepts
+	 * data after the end record, and corrects some wrong numbers of entries: such
+	 * an archive is not offered by the catalogue, although it could be installed.
+	 * This does not read the central directory itself, and not the number of an
+	 * archive with more than 65534 entries (ZIP64). Reads at most
+	 * {@value #END_RECORD_SEARCH_BYTES} bytes.
+	 *
+	 * @param entries the number of entries that were read
+	 * @throws ArchiveContentException if the archive is damaged
+	 * @throws IOException             if the file cannot be read
+	 */
+	private static void checkEndRecord(final Path archive, final int entries) throws IOException {
+		try (SeekableByteChannel channel = Files.newByteChannel(archive)) {
+			final ByteBuffer end = readEnd(channel, channel.size());
+			final int index = indexOfEndRecord(end.array(), end.position(), true);
+			if (index < 0) {
+				throw new ArchiveContentException(Messages.OnlineLibraryProvider_ArchiveDamaged);
 			}
-			return ZipSignature.NONE;
+			final int counted = ByteBuffer.wrap(end.array()).order(ByteOrder.LITTLE_ENDIAN).getShort(index + 10)
+					& 0xFFFF;
+			if (counted != ZIP64_ENTRY_COUNT && counted != entries) {
+				throw new ArchiveContentException(Messages.OnlineLibraryProvider_ArchiveDamaged);
+			}
 		}
 	}
 
