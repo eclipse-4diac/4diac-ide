@@ -70,6 +70,7 @@ import org.eclipse.equinox.p2.operations.IProfileChangeJob;
 import org.eclipse.fordiac.ide.library.download.DownloadResult;
 import org.eclipse.fordiac.ide.library.download.ILibraryPackageDownloader;
 import org.eclipse.fordiac.ide.library.download.LibraryPackageDownloaderProvider;
+import org.eclipse.fordiac.ide.library.internal.ArchiveLocks;
 import org.eclipse.fordiac.ide.library.internal.LibraryFolders;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.library.Required;
@@ -493,24 +494,25 @@ public enum LibraryManager {
 	 */
 	public java.net.URI extractLibrary(final Path path, final IProject project, final boolean autoImport,
 			final boolean resolve) throws IOException {
-		return extractLibrary(path, project, autoImport, resolve, null);
+		return finishExtraction(installArchive(path, null), project, autoImport, resolve);
 	}
 
 	/**
-	 * Extracts the archive like
-	 * {@link #extractLibrary(Path, IProject, boolean, boolean)}. The folder of
-	 * another installed library or version is not replaced.
+	 * Extract and check the archive and replace the installed library folder by it.
+	 * The folder of another installed library or version is not replaced. Imports
+	 * nothing, so that it can be done while the lock of the archive is held, see
+	 * {@link ArchiveLocks}.
 	 *
 	 * @param expected the library and version the archive has to contain, or
 	 *                 {@code null} if any library is accepted. An archive of
 	 *                 another library or version is rejected before the library
 	 *                 folder is changed.
+	 * @return {@link java.net.URI} of the extracted library folder
 	 * @throws IOException if an I/O error occurs, the archive is not the expected
 	 *                     library, or its folder holds another installed library or
 	 *                     version
 	 */
-	private java.net.URI extractLibrary(final Path path, final IProject project, final boolean autoImport,
-			final boolean resolve, final ExpectedLibrary expected) throws IOException {
+	private java.net.URI installArchive(final Path path, final ExpectedLibrary expected) throws IOException {
 		if (path == null) {
 			throw new FileNotFoundException("Archive path not provided"); //$NON-NLS-1$
 		}
@@ -523,7 +525,8 @@ public enum LibraryManager {
 
 		ILog.get().info("Extracting library at " + archive); //$NON-NLS-1$
 		final String folderName;
-		// the archive is extracted and checked without holding the lock
+		// the archive is extracted and checked without holding the lock of the
+		// libraries
 		try (LibraryArchiveInstaller.StagedLibrary staged = archiveInstaller.extract(archive)) {
 			folderName = staged.folderName();
 			final Path installedFolder = libraryPath.resolve(folderName);
@@ -547,9 +550,12 @@ public enum LibraryManager {
 				LibraryArchiveInstaller.deleteQuietly(backup);
 			}
 		}
-		checkLibChanges(SubMonitor.convert(null));
+		return URIUtil.append(workspaceLibraryURI, folderName);
+	}
 
-		final java.net.URI importURI = URIUtil.append(workspaceLibraryURI, folderName);
+	private java.net.URI finishExtraction(final java.net.URI importURI, final IProject project,
+			final boolean autoImport, final boolean resolve) {
+		checkLibChanges(SubMonitor.convert(null));
 
 		if (autoImport && project != null) {
 			// Parent's name because we want package-version name when importing
@@ -777,6 +783,10 @@ public enum LibraryManager {
 	 * empty.
 	 *
 	 * <p>
+	 * The archive is downloaded and extracted while holding the lock of the library
+	 * name, so that the catalogue does not use the same archive file at that time.
+	 *
+	 * <p>
 	 * See {@link ILibraryPackageDownloader#downloadLibrary} for more info
 	 *
 	 * @param symbolicName           symbolic name of library
@@ -838,10 +848,16 @@ public enum LibraryManager {
 				}
 			}
 			try {
-				dlResult = downloader.downloadLibrary(symbolicName, range, pref, step);
-				if (dlResult.status() == DownloadResult.Status.OK) {
-					return new DownloadResult<>(
-							extractLibrary(dlResult.result(), project, autoImport, resolve, expected));
+				final java.net.URI installed;
+				try (ArchiveLocks.Held archive = ArchiveLocks.lock(symbolicName, step)) {
+					dlResult = downloader.downloadLibrary(symbolicName, range, pref, step);
+					installed = dlResult.status() == DownloadResult.Status.OK
+							? installArchive(dlResult.result(), expected)
+							: null;
+				}
+				if (installed != null) {
+					// the import is done without holding the lock
+					return new DownloadResult<>(finishExtraction(installed, project, autoImport, resolve));
 				}
 				// ignore NO_CONFIG
 				if (dlResult.status() == DownloadResult.Status.NOT_FOUND
