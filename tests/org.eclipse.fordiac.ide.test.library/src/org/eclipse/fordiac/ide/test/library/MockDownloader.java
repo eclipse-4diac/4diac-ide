@@ -11,7 +11,7 @@
  *   Patrick Aigner - initial API and implementation and/or initial documentation
  *   Michael Oberlehner - fix version selection and provide fixture manifests
  *   Michael Oberlehner - count the instances created by the extension registry
- *   Andrii Kozhushko - test hooks for failing and cancelling sources
+ *   Andrii Kozhushko - test hooks for failing, cancelling and misdelivering sources
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.library;
 
@@ -67,6 +67,7 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 	private static final Set<String> HIDDEN_CATALOGUES = ConcurrentHashMap.newKeySet();
 	private static final Set<String> FAILING_ARCHIVES = ConcurrentHashMap.newKeySet();
 	private static final Set<String> CANCELLING_ARCHIVES = ConcurrentHashMap.newKeySet();
+	private static final Map<String, Path> DELIVERED_ARCHIVES = new ConcurrentHashMap<>();
 
 	private static final String BUNDLE_ID = "org.eclipse.fordiac.ide.test.library"; //$NON-NLS-1$
 	private static final String FORMAT_STRING = "data/%s-%s.zip"; //$NON-NLS-1$
@@ -145,13 +146,32 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 	}
 
 	/**
-	 * Undoes {@link #hideCatalogue}, {@link #failArchives} and
-	 * {@link #cancelArchives} for all sources.
+	 * Lets the source of the given name deliver another archive than the one it
+	 * lists for a library version, as a source that serves the wrong file.
+	 *
+	 * @param sourceName   the name of the source
+	 * @param symbolicName the symbolic name of the listed library
+	 * @param version      the listed version
+	 * @param archive      the archive that is delivered instead
+	 */
+	public static void deliverArchive(final String sourceName, final String symbolicName, final String version,
+			final Path archive) {
+		DELIVERED_ARCHIVES.put(deliveredKey(sourceName, symbolicName, version), archive);
+	}
+
+	/**
+	 * Undoes {@link #hideCatalogue}, {@link #failArchives}, {@link #cancelArchives}
+	 * and {@link #deliverArchive} for all sources.
 	 */
 	public static void resetHooks() {
 		HIDDEN_CATALOGUES.clear();
 		FAILING_ARCHIVES.clear();
 		CANCELLING_ARCHIVES.clear();
+		DELIVERED_ARCHIVES.clear();
+	}
+
+	private static String deliveredKey(final String sourceName, final String symbolicName, final String version) {
+		return sourceName + "/" + symbolicName + "-" + version; //$NON-NLS-1$ //$NON-NLS-2$
 	}
 
 	@Override
@@ -202,6 +222,10 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 			return new DownloadResult<>(DownloadResult.Status.ERROR,
 					MessageFormat.format(Messages.Archive_Not_Accessible, symbolicName + "-" + version, //$NON-NLS-1$
 							"download failed")); //$NON-NLS-1$
+		}
+		final Path delivered = DELIVERED_ARCHIVES.get(deliveredKey(getName(), symbolicName, version));
+		if (delivered != null) {
+			return new DownloadResult<>(delivered);
 		}
 		return findArchive(symbolicName, version);
 	}

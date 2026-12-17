@@ -55,6 +55,7 @@ public class Messages extends NLS {
 	public static String LibraryChange_Update_fullText;
 	public static String LibraryChange_Add_fullText;
 	public static String LibraryChange_NotAvailable;
+	public static String LibraryChange_NotInstalled;
 	public static String LibraryChange_ImportFailedRestored;
 	public static String LibraryChange_ImportFailedUnlinked;
 	public static String LibraryChange_ImportFailedIncomplete;
@@ -66,6 +67,8 @@ public class Messages extends NLS {
 	public static String LibraryExporter_ExportingTypes;
 	public static String LibraryExporter_ErrorFile;
 	public static String LibraryExporter_MissingTypeHashAttribute;
+
+	public static String LibraryManager_ArchiveReplacesLibrary;
 
 	public static String LibraryManager_BuildingDependencyGraph;
 
@@ -88,6 +91,8 @@ public class Messages extends NLS {
 	public static String LibraryManager_SetStandardLibrariesReadOnly;
 
 	public static String LibraryManager_UnresolvableDependencies;
+
+	public static String LibraryManager_UnexpectedArchive;
 
 	public static String LibraryManager_UnresolvedDependency;
 

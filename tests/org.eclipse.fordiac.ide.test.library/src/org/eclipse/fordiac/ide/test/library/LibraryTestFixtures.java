@@ -293,7 +293,12 @@ public final class LibraryTestFixtures {
 		manager.join(FordiacMarkerHelper.FAMILY_FORDIAC_MARKER, null);
 	}
 
-	private static Path getArchivePath(final String archive) throws IOException, URISyntaxException {
+	/**
+	 * Returns the path of a test archive in the {@code data} folder.
+	 *
+	 * @param archive archive name without folder and file extension
+	 */
+	public static Path getArchivePath(final String archive) throws IOException, URISyntaxException {
 		final Bundle bundle = Platform.getBundle(BUNDLE_ID);
 		final URL url = FileLocator.find(bundle,
 				new org.eclipse.core.runtime.Path(DATA_FOLDER + archive + LibraryManager.ZIP_SUFFIX));

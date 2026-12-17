@@ -251,16 +251,16 @@ public class LibraryChange {
 	 */
 	private static java.net.URI resolveTarget(final LibraryChange change, final IProject project,
 			final DownloadSources sources, final IProgressMonitor monitor) throws CoreException {
-		final java.net.URI libUri = LibraryManager.INSTANCE.getLibraryURI(project, change.getSymbolicName(),
+		final ResolveNode node = LibraryManager.INSTANCE.resolveRequestedVersion(project, change.getSymbolicName(),
 				new Version(change.getTargetVersion()), sources, monitor);
 
-		if (libUri == null) {
+		if (!node.isValid()) {
 			if (monitor.isCanceled()) {
 				throw new OperationCanceledException();
 			}
-			throw new CoreException(Status.error(MessageFormat.format(Messages.LibraryChange_NotAvailable,
-					change.getSymbolicName(), change.getTargetVersion())));
+			throw notAvailable(change, node.getError());
 		}
+		final java.net.URI libUri = node.getUri();
 		if (!LibraryManager.INSTANCE.isImportable(project, libUri)) {
 			throw importError(change);
 		}
@@ -399,6 +399,21 @@ public class LibraryChange {
 	 */
 	private static java.net.URI libraryUri(final LinkedLibrary linked) {
 		return linked.isValid() ? linked.getFolder().getRawLocationURI().resolve(".") : null; //$NON-NLS-1$
+	}
+
+	/**
+	 * @param cause the reason why the version could not be installed, as the
+	 *              sources reported it, or {@code null} or empty if no source
+	 *              offers the version
+	 */
+	private static CoreException notAvailable(final LibraryChange change, final String cause) {
+		if (cause == null || cause.isBlank()) {
+			return new CoreException(Status.error(MessageFormat.format(Messages.LibraryChange_NotAvailable,
+					change.getSymbolicName(), change.getTargetVersion())));
+		}
+		// the reports of the sources are separated by " | "
+		return new CoreException(Status.error(MessageFormat.format(Messages.LibraryChange_NotInstalled,
+				change.getSymbolicName(), change.getTargetVersion(), cause.replaceFirst("^\\s*\\|\\s*", "")))); //$NON-NLS-1$ //$NON-NLS-2$
 	}
 
 	private static CoreException importError(final LibraryChange change) {

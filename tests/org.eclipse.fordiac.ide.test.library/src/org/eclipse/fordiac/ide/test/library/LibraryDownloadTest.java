@@ -20,16 +20,22 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.lang.reflect.Field;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
 import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IMarker;
@@ -267,6 +273,7 @@ class LibraryDownloadTest {
 				() -> LibraryChange.performChanges(changes, project, monitor));
 
 		assertTrue(exception.getMessage().contains(TEST01), exception::getMessage);
+		assertTrue(exception.getMessage().contains("any library source"), exception::getMessage); //$NON-NLS-1$
 		assertTrue(LibraryTestFixtures.getExtractedVersions(TEST01).isEmpty(), "no other version is installed"); //$NON-NLS-1$
 	}
 
@@ -946,6 +953,127 @@ class LibraryDownloadTest {
 		assertTrue(exception.getMessage().contains(TEST01), exception::getMessage);
 		assertTrue(LibraryTestFixtures.getExtractedVersions(TEST01).isEmpty(), "no later source delivers the archive"); //$NON-NLS-1$
 		assertFalse(project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(TEST01).exists());
+	}
+
+	@Test
+	void refusesAnArchiveOfAnotherVersionForAnExactVersion() throws Exception {
+		// the source lists test02 1.1.0, but delivers the archive of test02 1.0.0
+		MockDownloader.deliverArchive(MOCK_SOURCE, TEST02, V1_1_0,
+				LibraryTestFixtures.getArchivePath(TEST02 + "-" + V1_0_0)); //$NON-NLS-1$
+
+		assertExactVersionRefused(TEST02, V1_1_0, "library test02 " + V1_0_0);
+	}
+
+	@Test
+	void refusesAnArchiveOfAnotherLibraryForAnExactVersion() throws Exception {
+		// the source lists test02 1.1.0, but delivers the archive of test03 1.0.0
+		MockDownloader.deliverArchive(MOCK_SOURCE, TEST02, V1_1_0,
+				LibraryTestFixtures.getArchivePath(TEST03 + "-" + V1_0_0)); //$NON-NLS-1$
+
+		assertExactVersionRefused(TEST02, V1_1_0, "library test03 " + V1_0_0);
+	}
+
+	@Test
+	void doesNotReplaceTheFolderOfAnotherLibrary() throws Exception {
+		assertFolderOfAnotherLibraryIsNotReplaced(TEST01 + "-" + V1_0_0); //$NON-NLS-1$
+	}
+
+	@Test
+	void doesNotReplaceTheFolderOfAnotherLibraryWithAnotherCase() throws Exception {
+		final String folder = TEST01 + "-" + V1_0_0; //$NON-NLS-1$
+		LibraryTestFixtures.extract(folder);
+		final java.nio.file.Path libraries = Paths
+				.get(ResourcesPlugin.getWorkspace().getRoot().getLocation().toOSString())
+				.resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY);
+		// on a file system that is not case-sensitive (Windows, macOS by default) the
+		// folder in upper case is the installed one, on others it does not exist
+		final java.nio.file.Path upperCase = libraries.resolve(folder.toUpperCase(Locale.ROOT));
+		assumeTrue(!Files.notExists(upperCase) && Files.isSameFile(libraries.resolve(folder), upperCase),
+				"the file system is case-sensitive"); //$NON-NLS-1$
+
+		assertFolderOfAnotherLibraryIsNotReplaced(folder.toUpperCase(Locale.ROOT));
+	}
+
+	/**
+	 * test01 1.0.0 is installed. The source lists test02 1.1.0 and delivers an
+	 * archive of it whose folder is named {@code archiveFolder}.
+	 */
+	private void assertFolderOfAnotherLibraryIsNotReplaced(final String archiveFolder) throws Exception {
+		LibraryTestFixtures.extract(TEST01 + "-" + V1_0_0); //$NON-NLS-1$
+		final java.nio.file.Path installedManifest = Paths
+				.get(ResourcesPlugin.getWorkspace().getRoot().getLocation().toOSString())
+				.resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY).resolve(TEST01 + "-" + V1_0_0) //$NON-NLS-1$
+				.resolve(LibraryManager.MANIFEST);
+		final String manifestBefore = Files.readString(installedManifest);
+		final java.nio.file.Path delivered = renameArchiveFolder(TEST02_ARCHIVE, archiveFolder);
+		try {
+			MockDownloader.deliverArchive(MOCK_SOURCE, TEST02, V1_1_0, delivered);
+
+			assertNull(LibraryManager.INSTANCE.getLibraryURI(project, TEST02, new Version(V1_1_0),
+					new NullProgressMonitor()));
+			final List<LibraryChange> changes = List.of(LibraryChange.createAdd(TEST02, V1_1_0));
+			final NullProgressMonitor monitor = new NullProgressMonitor();
+			assertThrows(CoreException.class, () -> LibraryChange.performChanges(changes, project, monitor));
+		} finally {
+			Files.deleteIfExists(delivered);
+		}
+
+		assertEquals(manifestBefore, Files.readString(installedManifest));
+		assertEquals(List.of(new Version(V1_0_0)), LibraryTestFixtures.getExtractedVersions(TEST01));
+		assertTrue(LibraryTestFixtures.getExtractedVersions(TEST02).isEmpty(), "test02 is not installed"); //$NON-NLS-1$
+		assertFalse(project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(TEST02).exists());
+	}
+
+	/**
+	 * Copies a test archive into a new temporary one whose entries are in another
+	 * folder.
+	 */
+	private static java.nio.file.Path renameArchiveFolder(final String archive, final String folder) throws Exception {
+		final java.nio.file.Path renamed = Files.createTempFile(folder, ".zip"); //$NON-NLS-1$
+		try (ZipFile source = new ZipFile(LibraryTestFixtures.getArchivePath(archive).toFile());
+				ZipOutputStream target = new ZipOutputStream(Files.newOutputStream(renamed))) {
+			for (final ZipEntry entry : Collections.list(source.entries())) {
+				final String name = folder + entry.getName().substring(entry.getName().indexOf('/'));
+				target.putNextEntry(new ZipEntry(name));
+				if (!entry.isDirectory()) {
+					source.getInputStream(entry).transferTo(target);
+				}
+				target.closeEntry();
+			}
+		}
+		return renamed;
+	}
+
+	private void assertExactVersionRefused(final String symbolicName, final String version, final String delivered) {
+		assertNull(LibraryManager.INSTANCE.getLibraryURI(project, symbolicName, new Version(version),
+				new NullProgressMonitor()));
+		assertTrue(LibraryTestFixtures.getExtractedVersions(symbolicName).isEmpty(), "no version is installed"); //$NON-NLS-1$
+		assertTrue(LibraryTestFixtures.getExtractedVersions(TEST03).isEmpty(), "no other library is installed"); //$NON-NLS-1$
+
+		final List<LibraryChange> changes = List.of(LibraryChange.createAdd(symbolicName, version));
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		// the message names the archive that was delivered
+		assertTrue(exception.getMessage().contains(symbolicName), exception::getMessage);
+		assertTrue(exception.getMessage().contains(delivered), exception::getMessage);
+		assertFalse(project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(symbolicName).exists());
+	}
+
+	@Test
+	void namesTheCauseWhenAListedVersionCannotBeDownloaded() {
+		MockDownloader.failArchives(MOCK_SOURCE);
+		final List<LibraryChange> changes = List.of(LibraryChange.createAdd(TEST01, V1_1_0));
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		// the source lists the version: it is not "not available", the download failed
+		assertTrue(exception.getMessage().contains(MOCK_SOURCE), exception::getMessage);
+		assertTrue(exception.getMessage().contains("download failed"), exception::getMessage); //$NON-NLS-1$
+		assertFalse(exception.getMessage().contains("any library source"), exception::getMessage); //$NON-NLS-1$
 	}
 
 	@Test

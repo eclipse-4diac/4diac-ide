@@ -68,6 +68,7 @@ import org.eclipse.equinox.p2.operations.IProfileChangeJob;
 import org.eclipse.fordiac.ide.library.download.DownloadResult;
 import org.eclipse.fordiac.ide.library.download.ILibraryPackageDownloader;
 import org.eclipse.fordiac.ide.library.download.LibraryPackageDownloaderProvider;
+import org.eclipse.fordiac.ide.library.internal.LibraryFolders;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.library.Required;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
@@ -266,6 +267,41 @@ public enum LibraryManager {
 		}
 	}
 
+	/**
+	 * The identity a downloaded archive has to have: the library and version that
+	 * was requested.
+	 */
+	private record ExpectedLibrary(String symbolicName, Version version) {
+
+		void check(final LibraryRecord actual) throws IOException {
+			if (!symbolicName.equals(actual.symbolicName()) || !version.equals(actual.version())) {
+				throw new IOException(MessageFormat.format(Messages.LibraryManager_UnexpectedArchive,
+						actual.symbolicName(), actual.version(), symbolicName, version));
+			}
+		}
+	}
+
+	/**
+	 * Checks that the folder of the record does not hold another library or
+	 * version: its content would be replaced, although other projects can link it.
+	 *
+	 * @throws IOException if the folder holds another library or version
+	 */
+	private void checkNotReplacingAnother(final LibraryRecord record) throws IOException {
+		for (final List<LibraryRecord> installedLibraries : libraries.values()) {
+			for (final LibraryRecord installed : installedLibraries) {
+				// a folder that was deleted can still be listed, it holds nothing to replace
+				if (Files.isDirectory(installed.path()) && LibraryFolders.isSameFolder(installed.path(), record.path())
+						&& !(installed.symbolicName().equals(record.symbolicName())
+								&& installed.version().equals(record.version()))) {
+					throw new IOException(MessageFormat.format(Messages.LibraryManager_ArchiveReplacesLibrary,
+							installed.symbolicName(), installed.version(), record.path().getFileName(),
+							record.symbolicName(), record.version()));
+				}
+			}
+		}
+	}
+
 	private static LibraryRecord newRecord(final Manifest manifest, final Path path, final java.net.URI baseUri) {
 		return new LibraryRecord(manifest.getProduct().getSymbolicName(), manifest.getProduct().getName(),
 				manifest.getProduct().getVersionInfo().getVersion(), manifest.getProduct().getComment(), path,
@@ -358,6 +394,22 @@ public enum LibraryManager {
 	 */
 	public java.net.URI extractLibrary(final Path path, final IProject project, final boolean autoImport,
 			final boolean resolve) throws IOException {
+		return extractLibrary(path, project, autoImport, resolve, null);
+	}
+
+	/**
+	 * Extracts the archive like
+	 * {@link #extractLibrary(Path, IProject, boolean, boolean)}.
+	 *
+	 * @param expected the library and version the archive has to contain, or
+	 *                 {@code null} if any library is accepted. An archive of
+	 *                 another library or version is rejected before the library
+	 *                 folder is changed.
+	 * @throws IOException if an I/O error occurs or the archive is not the expected
+	 *                     library
+	 */
+	private java.net.URI extractLibrary(final Path path, final IProject project, final boolean autoImport,
+			final boolean resolve, final ExpectedLibrary expected) throws IOException {
 		if (path == null) {
 			throw new FileNotFoundException("Archive path not provided"); //$NON-NLS-1$
 		}
@@ -380,8 +432,14 @@ public enum LibraryManager {
 			// arrive after
 			// the dependency is resolved.
 			final LibraryRecord record = newRecord(staged.manifest(), installedFolder, workspaceLibraryURI);
+			if (expected != null) {
+				expected.check(record);
+			}
 			final Path backup;
 			synchronized (libraries) {
+				if (expected != null) {
+					checkNotReplacingAnother(record);
+				}
 				backup = archiveInstaller.replaceFolder(staged.folder(), installedFolder);
 				removeLibrary(installedFolder);
 				libraries.computeIfAbsent(record.symbolicName(), _ -> new ArrayList<>()).add(record);
@@ -640,7 +698,10 @@ public enum LibraryManager {
 	 *                               result is an error and no later source is
 	 *                               tried. Sources that do not list such a version
 	 *                               are skipped. If {@code false}, a failing source
-	 *                               is followed by the next one.
+	 *                               is followed by the next one. If the range is a
+	 *                               single preferred version, an archive of another
+	 *                               library or version is rejected before the
+	 *                               library folder is changed.
 	 * @param downloadSources        the library sources of the current operation
 	 * @param progress               SubMonitor for progress report
 	 * @return {@link java.net.URI} of the extracted library folder encapsulated in
@@ -664,6 +725,10 @@ public enum LibraryManager {
 		}
 		final VersionRange range = (versionRange == null || versionRange.isEmpty()) ? ALL_RANGE : versionRange;
 		final Version pref = (preferred != null && range.includes(preferred)) ? preferred : null;
+		// the archive of an explicitly requested version has to contain this version
+		final ExpectedLibrary expected = firstListingSourceOnly && pref != null
+				? new ExpectedLibrary(symbolicName, pref)
+				: null;
 		progress.setWorkRemaining(downloaders.size());
 		for (final var downloader : downloaders) {
 			final SubMonitor step = progress.split(1);
@@ -676,7 +741,8 @@ public enum LibraryManager {
 			try {
 				dlResult = downloader.downloadLibrary(symbolicName, range, pref, step);
 				if (dlResult.status() == DownloadResult.Status.OK) {
-					return new DownloadResult<>(extractLibrary(dlResult.result(), project, autoImport, resolve));
+					return new DownloadResult<>(
+							extractLibrary(dlResult.result(), project, autoImport, resolve, expected));
 				}
 				// ignore NO_CONFIG
 				if (dlResult.status() == DownloadResult.Status.NOT_FOUND
@@ -1018,18 +1084,33 @@ public enum LibraryManager {
 
 	java.net.URI getLibraryURI(final IProject project, final String symbolicName, final Version version,
 			final DownloadSources sources, final IProgressMonitor progress) {
-		// A requested version must not be replaced by another one, neither by a
-		// download nor by a version that is already in the library folder: both the
-		// lookup and the download are restricted to this version.
-		final VersionRange range = version != null
-				? new VersionRange(VersionRange.LEFT_CLOSED, version, version, VersionRange.RIGHT_CLOSED)
-				: ALL_RANGE;
-		final ResolveNode node = resolveDependency(project, symbolicName, range, version, version != null,
-				SubMonitor.convert(progress), Collections.emptyMap(), sources);
+		final ResolveNode node = resolveRequestedVersion(project, symbolicName, version, sources, progress);
 		if (node.isValid()) {
 			return node.getUri();
 		}
 		return null;
+	}
+
+	/**
+	 * Resolves the requested version of a library, see
+	 * {@link #getLibraryURI(IProject, String, Version, IProgressMonitor)}.
+	 *
+	 * @param version the requested version
+	 * @return the resolved library. If it is not valid, its error is the reason why
+	 *         a source could not provide the version, or empty if no source offers
+	 *         it
+	 */
+	ResolveNode resolveRequestedVersion(final IProject project, final String symbolicName, final Version version,
+			final DownloadSources sources, final IProgressMonitor progress) {
+		// A requested version must not be replaced by another one, neither by a
+		// download nor by a version that is already in the library folder: both the
+		// lookup and the download are restricted to this version, and an archive that
+		// does not contain it is rejected before the library folder is changed.
+		final VersionRange range = version != null
+				? new VersionRange(VersionRange.LEFT_CLOSED, version, version, VersionRange.RIGHT_CLOSED)
+				: ALL_RANGE;
+		return resolveDependency(project, symbolicName, range, version, version != null, SubMonitor.convert(progress),
+				Collections.emptyMap(), sources);
 	}
 
 	/**
@@ -1070,7 +1151,8 @@ public enum LibraryManager {
 			if (rec != null) {
 				return new ResolveNode(rec);
 			}
-			return new ResolveNode(symbolicName, Messages.ErrorMarkerStandardLibNotAvailable);
+			// a bundled library is not downloaded: there is no cause to report
+			return new ResolveNode(symbolicName, exactVersion ? "" : Messages.ErrorMarkerStandardLibNotAvailable); //$NON-NLS-1$
 		}
 		if (usePref) {
 			rec = getLibraryRecord(libraries, symbolicName, prefVersion);
@@ -1090,7 +1172,8 @@ public enum LibraryManager {
 
 		if (dlResult.status() == DownloadResult.Status.OK) {
 			rec = getLibraryRecord(libraries, symbolicName, dlResult.result());
-			if (rec != null) {
+			// another install can have replaced the folder after the check of the archive
+			if (rec != null && (!exactVersion || rec.version().equals(prefVersion))) {
 				return new ResolveNode(rec);
 			}
 		} else {
@@ -1104,7 +1187,9 @@ public enum LibraryManager {
 			}
 		}
 
-		return new ResolveNode(symbolicName, Messages.ErrorMarkerLibNotAvailable + dlResult.message());
+		// the error of a requested version is the cause only, it is not a marker text
+		return new ResolveNode(symbolicName,
+				exactVersion ? dlResult.message() : Messages.ErrorMarkerLibNotAvailable + dlResult.message());
 	}
 
 	private static boolean isProvidedByReference(final Map<String, List<Version>> referenced, final String symbolicName,
