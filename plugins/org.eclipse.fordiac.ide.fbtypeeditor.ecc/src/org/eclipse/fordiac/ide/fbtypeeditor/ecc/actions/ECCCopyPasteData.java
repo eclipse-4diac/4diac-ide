@@ -17,12 +17,23 @@ import java.util.List;
 
 import org.eclipse.fordiac.ide.model.libraryElement.BasicFBType;
 import org.eclipse.fordiac.ide.model.libraryElement.ECState;
+import org.eclipse.fordiac.ide.model.libraryElement.Event;
+import org.eclipse.fordiac.ide.model.libraryElement.Position;
 
-public record ECCCopyPasteData(List<ECState> states, BasicFBType sourceType) {
+public record ECCCopyPasteData(List<ECState> states, List<TransitionCopyData> transitions, BasicFBType sourceType) {
 
-	public static final ECCCopyPasteData EMPTY = new ECCCopyPasteData(List.of(), null);
+	public static final ECCCopyPasteData EMPTY = new ECCCopyPasteData(List.of(), List.of(), null);
+
+	public ECCCopyPasteData {
+		states = (states != null) ? List.copyOf(states) : List.of();
+		transitions = (transitions != null) ? List.copyOf(transitions) : List.of();
+	}
 
 	public boolean isEmpty() {
-		return states == null || states.isEmpty();
+		return states.isEmpty();
+	}
+
+	public record TransitionCopyData(int sourceIndex, int destIndex, Event conditionEvent, String conditionExpression,
+			String comment, Position position) {
 	}
 }
