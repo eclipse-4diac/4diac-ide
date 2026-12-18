@@ -13,14 +13,20 @@
  *******************************************************************************/
 package org.eclipse.fordiac.ide.fbtypeeditor.ecc.actions;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.fordiac.ide.fbtypeeditor.ecc.Messages;
+import org.eclipse.fordiac.ide.fbtypeeditor.ecc.actions.ECCCopyPasteData.TransitionCopyData;
 import org.eclipse.fordiac.ide.fbtypeeditor.ecc.editparts.ECStateEditPart;
 import org.eclipse.fordiac.ide.model.libraryElement.BasicFBType;
 import org.eclipse.fordiac.ide.model.libraryElement.ECC;
 import org.eclipse.fordiac.ide.model.libraryElement.ECState;
+import org.eclipse.fordiac.ide.model.libraryElement.ECTransition;
+import org.eclipse.fordiac.ide.model.libraryElement.Position;
 import org.eclipse.fordiac.ide.ui.FordiacClipboard;
 import org.eclipse.gef.ui.actions.ActionRegistry;
 import org.eclipse.gef.ui.actions.SelectionAction;
@@ -52,9 +58,34 @@ public class CopyECCAction extends SelectionAction {
 		if (selected.isEmpty()) {
 			return;
 		}
-		final BasicFBType sourceType = selected.get(0).getECC().getBasicFBType();
-		final List<ECState> copies = selected.stream().map(EcoreUtil::copy).toList();
-		FordiacClipboard.INSTANCE.setGraphicalContents(new ECCCopyPasteData(copies, sourceType));
+		final ECC ecc = selected.get(0).getECC();
+		if (ecc == null) {
+			return;
+		}
+		final BasicFBType sourceType = ecc.getBasicFBType();
+
+		final Map<ECState, Integer> stateToIndex = new HashMap<>();
+		final List<ECState> copies = new ArrayList<>(selected.size());
+		for (int i = 0; i < selected.size(); i++) {
+			final ECState state = selected.get(i);
+			stateToIndex.put(state, Integer.valueOf(i));
+			copies.add(EcoreUtil.copy(state));
+		}
+
+		final List<TransitionCopyData> transitions = new ArrayList<>();
+		for (final ECTransition transition : ecc.getECTransition()) {
+			final Integer sourceIndex = stateToIndex.get(transition.getSource());
+			final Integer destIndex = stateToIndex.get(transition.getDestination());
+			if ((sourceIndex != null) && (destIndex != null)) {
+				final Position posCopy = (transition.getPosition() != null) ? EcoreUtil.copy(transition.getPosition())
+						: null;
+				transitions.add(new TransitionCopyData(sourceIndex.intValue(), destIndex.intValue(),
+						transition.getConditionEvent(), transition.getConditionExpression(), transition.getComment(),
+						posCopy));
+			}
+		}
+
+		FordiacClipboard.INSTANCE.setGraphicalContents(new ECCCopyPasteData(copies, transitions, sourceType));
 
 		final ActionRegistry registry = getWorkbenchPart().getAdapter(ActionRegistry.class);
 		if ((registry != null)
