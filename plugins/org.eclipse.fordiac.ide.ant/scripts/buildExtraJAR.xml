@@ -10,8 +10,8 @@
       <property name="version.suffix" value="_3.1.0"/>
       <eclipse.convertPath resourcepath="/" property="workspace_loc"/>
       <property name="target.home" value="${workspace_loc}/.metadata/.plugins/org.eclipse.pde.core/.bundle_pool"/>
-      <property name="ant.build.javac.source" value="21"/>
-      <property name="ant.build.javac.target" value="21"/>
+      <property name="ant.build.javac.source" value="25"/>
+      <property name="ant.build.javac.target" value="25"/>
    </target>
 
    <target name="properties" if="eclipse.running">

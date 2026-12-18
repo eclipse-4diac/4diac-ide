@@ -42,10 +42,10 @@ public class CheckSystem extends AbstractMarkerCheckTask {
 					systemPathString));
 		}
 
-		buildProject(systemFile.getProject());
+		final var buildAborted = buildProject(systemFile.getProject());
 		final var markers = findProblemMarkers(systemFile, IResource.DEPTH_ZERO);
 		reportAndFail("checkSystem", systemFile.getProject(), systemFile.getFullPath().toPortableString(), //$NON-NLS-1$
-				markers);
+				markers, buildAborted);
 	}
 
 	private IFile getSystemFile() {
