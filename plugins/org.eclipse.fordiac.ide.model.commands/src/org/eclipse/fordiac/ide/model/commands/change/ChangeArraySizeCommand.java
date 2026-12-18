@@ -42,11 +42,6 @@ public class ChangeArraySizeCommand extends AbstractChangeInterfaceElementComman
 	}
 
 	@Override
-	public boolean canExecute() {
-		return super.canExecute() && !isSubAppPinAndConnected();
-	}
-
-	@Override
 	protected void doExecute() {
 		final VarDeclaration variable = getInterfaceElement();
 		oldArraySize = getArraySize(variable);

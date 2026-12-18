@@ -18,7 +18,6 @@ import java.util.Set;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.fordiac.ide.model.commands.ScopedCommand;
 import org.eclipse.fordiac.ide.model.libraryElement.IInterfaceElement;
-import org.eclipse.fordiac.ide.model.libraryElement.SubApp;
 import org.eclipse.gef.commands.Command;
 
 public abstract class AbstractChangeInterfaceElementCommand extends Command implements ScopedCommand {
@@ -51,12 +50,6 @@ public abstract class AbstractChangeInterfaceElementCommand extends Command impl
 
 	public IInterfaceElement getInterfaceElement() {
 		return interfaceElement;
-	}
-
-	protected boolean isSubAppPinAndConnected() {
-		return interfaceElement.getBlockFBNetworkElement() instanceof SubApp
-				&& (!interfaceElement.getInputConnections().isEmpty()
-						|| !interfaceElement.getOutputConnections().isEmpty());
 	}
 
 	@Override
