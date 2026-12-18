@@ -31,12 +31,13 @@ public class StringMatcher {
 		if (search == null || element == null) {
 			return false;
 		}
+		if (config.regex() && pattern != null) {
+			final var matcher = pattern.matcher(element);
+			return config.exactMatch() ? matcher.matches() : matcher.find();
+		}
 		if (!config.caseSensitive()) {
 			element = element.toLowerCase();
 			search = search.toLowerCase();
-		}
-		if (config.regex() && pattern != null) {
-			return pattern.matcher(element).find();
 		}
 		if (config.wholeWord()) {
 			final String searchString = search;
@@ -49,18 +50,13 @@ public class StringMatcher {
 	}
 
 	public static Pattern createPattern(final MatcherConfig config) {
-		String query = config.value();
+		final String query = config.value();
 		if (!config.regex() || query == null) {
 			return null;
 		}
-		if (!config.caseSensitive()) {
-			query = query.toLowerCase();
-		}
-		if (config.exactMatch()) {
-			query = "^" + query + "$"; //$NON-NLS-1$ //$NON-NLS-2$
-		}
+		final int flags = config.caseSensitive() ? 0 : Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
 		try {
-			return Pattern.compile(query);
+			return Pattern.compile(query, flags);
 		} catch (final PatternSyntaxException exception) {
 			return null;
 		}
