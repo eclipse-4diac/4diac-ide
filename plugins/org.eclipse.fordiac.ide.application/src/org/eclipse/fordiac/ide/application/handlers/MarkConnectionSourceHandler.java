@@ -48,9 +48,12 @@ public class MarkConnectionSourceHandler extends AbstractMarkerHandler {
 
 		if (UtilityMarkerHelper.getMarkedElement(getMarkerId(),
 				conTarget) instanceof final IInterfaceElement connectionSource) {
-			final var cmd = new ConEndpointMarkerCommandWrapper(CreateSubAppCrossingConnectionsCommand
-					.createProcessBorderCrossingConnection(connectionSource, conTarget), connectionSource);
-			HandlerHelper.getCommandStack(editor).execute(cmd);
+			final var createCmd = CreateSubAppCrossingConnectionsCommand
+					.createProcessBorderCrossingConnection(connectionSource, conTarget);
+			if (createCmd != null) {
+				final var cmd = new ConEndpointMarkerCommandWrapper(createCmd, connectionSource);
+				HandlerHelper.getCommandStack(editor).execute(cmd);
+			}
 		}
 		return null;
 
@@ -91,7 +94,7 @@ public class MarkConnectionSourceHandler extends AbstractMarkerHandler {
 
 		@Override
 		public boolean canExecute() {
-			return cmd.canExecute();
+			return cmd != null && cmd.canExecute();
 		}
 
 		@Override
