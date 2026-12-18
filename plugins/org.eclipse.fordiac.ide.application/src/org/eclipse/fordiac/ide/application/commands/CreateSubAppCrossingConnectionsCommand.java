@@ -105,6 +105,9 @@ public class CreateSubAppCrossingConnectionsCommand extends Command implements S
 		}
 
 		final FBNetwork match = findMostSpecificMatch(source, destination, sourceNetworks, destinationNetworks);
+		if (match == null) {
+			return null;
+		}
 		if (checkSwap && isSwapNeeded(source, destination, sourceNetworks, destinationNetworks)) {
 			return new CreateSubAppCrossingConnectionsCommand(destination, source, destinationNetworks, sourceNetworks,
 					match);
@@ -211,7 +214,7 @@ public class CreateSubAppCrossingConnectionsCommand extends Command implements S
 
 		int sourceIndex = sourceNetworks.size() - 1;
 		int destinationIndex = destinationNetworks.size() - 1;
-		FBNetwork match = sourceNetworks.get(0);
+		FBNetwork match = null;
 
 		// breaks when the networks don't match anymore
 		while ((sourceIndex >= 0) && (destinationIndex >= 0)
@@ -265,7 +268,9 @@ public class CreateSubAppCrossingConnectionsCommand extends Command implements S
 		int i = 0;
 
 		while (network != match) {
-			final SubApp subapp = (SubApp) network.eContainer();
+			if (!(network.eContainer() instanceof final SubApp subapp)) {
+				break;
+			}
 
 			final IInterfaceElement existingConnection = existingConnection(ie, subapp, oppositePin, isRightPath);
 
@@ -284,6 +289,9 @@ public class CreateSubAppCrossingConnectionsCommand extends Command implements S
 			}
 
 			i++;
+			if (i >= networks.size()) {
+				break;
+			}
 			network = networks.get(i);
 		}
 		return ie;
