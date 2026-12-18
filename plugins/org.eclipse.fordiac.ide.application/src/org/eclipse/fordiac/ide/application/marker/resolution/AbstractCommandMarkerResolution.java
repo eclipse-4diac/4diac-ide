@@ -202,7 +202,15 @@ public abstract class AbstractCommandMarkerResolution<T extends EObject> extends
 	}
 
 	private static void commit(final LibraryElementInfo info, final IProgressMonitor monitor) throws CoreException {
-		info.commands().execute();
+		if (info.commands().isEmpty()) {
+			return;
+		}
+		final CommandStack commandStack = Adapters.adapt(info.editor().orElse(null), CommandStack.class);
+		if (commandStack != null) {
+			commandStack.execute(info.commands());
+		} else {
+			info.commands().execute();
+		}
 		if (info.needsSave()) {
 			if (info.editor().isPresent()) {
 				LibraryElementProvider.INSTANCE.saveLibraryElement(info.editor().get().getEditorInput(), monitor);
