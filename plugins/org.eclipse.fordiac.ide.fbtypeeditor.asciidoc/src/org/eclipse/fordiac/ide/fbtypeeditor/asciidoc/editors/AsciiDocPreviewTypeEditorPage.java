@@ -17,12 +17,10 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.StringWriter;
 
-import org.eclipse.core.resources.IContainer;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IMarker;
 import org.eclipse.core.runtime.IProgressMonitor;
-import org.eclipse.core.runtime.Path;
 import org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.Messages;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElement;
 import org.eclipse.fordiac.ide.model.typelibrary.DocumentationAssetHelper;
@@ -142,15 +140,9 @@ public class AsciiDocPreviewTypeEditorPage extends EditorPart implements ITypeEd
 		if (!(input instanceof final IFileEditorInput fileEI)) {
 			return null;
 		}
-		final IFolder assetsFolder = getAssetsFolder(fileEI.getFile());
+		final IFolder assetsFolder = DocumentationAssetHelper.getDocumentationAssetFolder(fileEI.getFile());
 		final IFile docFile = assetsFolder.getFile("type.adoc"); //$NON-NLS-1$
 		return new FileEditorInput(docFile);
-	}
-
-	private static IFolder getAssetsFolder(final IFile file) {
-		final IContainer parent = file.getParent();
-		final String assetFolderName = DocumentationAssetHelper.getDocumentationAssetFolderName(file.getName());
-		return parent.getFolder(new Path(assetFolderName));
 	}
 
 	private void refreshHtml() {
