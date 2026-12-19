@@ -333,6 +333,10 @@ public class SearchHelper {
 
 		private Stream<? extends EObject> getInstanceElementChildren(final BlockFBNetworkElement elem) {
 			Stream<? extends EObject> children = elem.getAttributes().stream();
+			if (elem instanceof final TypedSubApp typedSubApp) {
+				// instance attributes set on elements inside the typed subapp instance
+				children = Stream.concat(children, typedSubApp.getOverrideAttributes().stream());
+			}
 
 			final List<PinConfig> pinCfgs = getInstancePinConfigs(elem);
 			children = Stream.concat(children, getFilteredInterfaceChildren(elem.getInterface(), pinCfgs));
