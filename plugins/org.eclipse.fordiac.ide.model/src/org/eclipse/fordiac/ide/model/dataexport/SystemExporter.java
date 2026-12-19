@@ -166,8 +166,8 @@ public class SystemExporter extends AbstractTypeExporter {
 			addNameTypeCommentAttribute(device, device.getTypeEntry());
 			addXYAttributes(device);
 			addParamsConfig(device.getVarDeclarations());
-			addDeviceAttributes(device);
 			addResources(device.getResource());
+			addDeviceAttributes(device);
 			addEndElement();
 		}
 	}

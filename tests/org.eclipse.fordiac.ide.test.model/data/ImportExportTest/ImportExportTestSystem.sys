@@ -39,8 +39,6 @@
 		<Parameter Name="DEVICE_ID" Value="DINT#17">
 			<Attribute Name="IntegerAttribute" Value="21"/>
 		</Parameter>
-		<Attribute Name="Profile" Type="STRING" Value="FixtureProfile"/>
-		<Attribute Name="IntegerAttribute" Value="22"/>
 		<Resource Name="TestResourceInstance" Type="TestResource" Comment="Fixture resource" x="0" y="0">
 			<Parameter Name="RESOURCE_ID" Value="DINT#23"/>
 			<FBNetwork>
@@ -60,6 +58,8 @@
 			</FBNetwork>
 			<Attribute Name="IntegerAttribute" Value="23"/>
 		</Resource>
+		<Attribute Name="Profile" Type="STRING" Value="FixtureProfile"/>
+		<Attribute Name="IntegerAttribute" Value="22"/>
 	</Device>
 	<Segment Name="TestSegmentInstance" Type="TestSegment" Comment="Fixture segment" x="400" y="200" dx1="160">
 		<Attribute Name="Color" Type="STRING" Value="127,0,0"/>
