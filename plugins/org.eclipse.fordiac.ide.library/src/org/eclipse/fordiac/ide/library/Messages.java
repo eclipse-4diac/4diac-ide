@@ -93,6 +93,8 @@ public class Messages extends NLS {
 	public static String LibraryManager_UnresolvableDependencies;
 
 	public static String LibraryManager_UnexpectedArchive;
+	public static String LibraryManager_UnexpectedDependencies;
+	public static String LibraryManager_NoDependencies;
 
 	public static String LibraryManager_UnresolvedDependency;
 

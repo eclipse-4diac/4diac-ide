@@ -33,6 +33,7 @@ import org.eclipse.core.runtime.SubMonitor;
 import org.eclipse.fordiac.ide.library.LibraryManager.DownloadSources;
 import org.eclipse.fordiac.ide.library.model.util.VersionComparator;
 import org.osgi.framework.Version;
+import org.osgi.framework.VersionRange;
 
 public class LibraryChange {
 
@@ -44,6 +45,7 @@ public class LibraryChange {
 	private final String currentVersion;
 	private String targetVersion;
 	private ChangeType type;
+	private Map<String, VersionRange> plannedDependencies;
 
 	public static LibraryChange createChange(final String symbolicName, final String currentVersion,
 			final String targetVersion) {
@@ -95,6 +97,28 @@ public class LibraryChange {
 		this.type = type;
 	}
 
+	/**
+	 * Returns the dependencies the plan showed for the target version.
+	 *
+	 * @return the dependencies by symbolic name of the required library, or
+	 *         {@code null} if they are not checked when the change is applied
+	 */
+	public Map<String, VersionRange> getPlannedDependencies() {
+		return plannedDependencies;
+	}
+
+	/**
+	 * Sets the dependencies the plan showed for the target version. A version is
+	 * only installed by {@link #performChanges} if it declares these dependencies,
+	 * so that the user installs what was shown.
+	 *
+	 * @param plannedDependencies the dependencies by symbolic name of the required
+	 *                            library, or {@code null} if they are not checked
+	 */
+	public void setPlannedDependencies(final Map<String, VersionRange> plannedDependencies) {
+		this.plannedDependencies = plannedDependencies;
+	}
+
 	public ChangeType getType() {
 		return this.type;
 	}
@@ -140,23 +164,31 @@ public class LibraryChange {
 	 * Applies the changes to the linked libraries of the project.
 	 *
 	 * <p>
-	 * All target versions are resolved (downloaded and extracted into the workspace
-	 * library folder if needed) and checked for importability before any linked
-	 * library of the project is changed. If a target cannot be obtained or fails
-	 * the import check, no linked library is removed or replaced. If the operation
-	 * is cancelled before linking starts, it throws an
-	 * {@link OperationCanceledException} and changes nothing. The deletion of a
+	 * All target versions are resolved and checked for importability before any
+	 * linked library of the project is changed. A target is the version in the
+	 * workspace library folder, otherwise the version that the first library source
+	 * listing it delivers: it is downloaded and extracted into the workspace
+	 * library folder, if the archive contains this library and version. The
+	 * downloaded archive, or the installed version, has to declare the dependencies
+	 * the plan showed (see {@link #setPlannedDependencies}). If a target cannot be
+	 * obtained or fails the import check (the library folder and the 4diac nature
+	 * of the project), no link of the project is removed or replaced. The error of
+	 * a target that cannot be obtained names the cause, if one is reported; the
+	 * error of the import check names none. Versions that were installed into the
+	 * workspace library folder for other changes of the plan stay there, unlinked.
+	 * If the operation is cancelled before linking starts, it throws an
+	 * {@link OperationCanceledException} and changes no link. The deletion of a
 	 * link honours a cancel as well, so a cancel while linking can stop the
 	 * operation with the earlier changes applied.
 	 *
 	 * <p>
 	 * Linking itself is not transactional: if creating the links of a library
-	 * fails, the changes applied before it remain. Only the link of that library is
-	 * put back as it was: a link that was created for it is removed, and the
-	 * replaced version is linked again. If that fails too, the library is left
-	 * without a link, or, if a link cannot even be removed, in a state the user has
-	 * to check. If a replaced link was removed or changed, the error says which of
-	 * these happened.
+	 * fails, for example because of an I/O error, the changes applied before it
+	 * remain. Only the link of that library is put back as it was: a link that was
+	 * created for it is removed, and the replaced version is linked again. If that
+	 * fails too, the library is left without a link, or, if a link cannot even be
+	 * removed, in a state the user has to check. If a replaced link was removed or
+	 * changed, the error says which of these happened.
 	 *
 	 * @param changes the changes in the order they are applied
 	 * @param project the project to change
@@ -252,7 +284,7 @@ public class LibraryChange {
 	private static java.net.URI resolveTarget(final LibraryChange change, final IProject project,
 			final DownloadSources sources, final IProgressMonitor monitor) throws CoreException {
 		final ResolveNode node = LibraryManager.INSTANCE.resolveRequestedVersion(project, change.getSymbolicName(),
-				new Version(change.getTargetVersion()), sources, monitor);
+				new Version(change.getTargetVersion()), sources, change.getPlannedDependencies(), monitor);
 
 		if (!node.isValid()) {
 			if (monitor.isCanceled()) {

@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -47,6 +48,7 @@ import org.eclipse.core.resources.IResourceChangeListener;
 import org.eclipse.core.resources.IncrementalProjectBuilder;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
@@ -54,9 +56,12 @@ import org.eclipse.fordiac.ide.library.LibraryChange;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LibraryMarkerFactory;
 import org.eclipse.fordiac.ide.library.LibraryRecord;
+import org.eclipse.fordiac.ide.library.download.DownloadResult;
+import org.eclipse.fordiac.ide.library.download.LibraryPackageDownloaderProvider;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 import org.eclipse.fordiac.ide.library.model.util.VersionComparator;
+import org.eclipse.fordiac.ide.library.provider.ILibraryProvider.LibraryDescriptor;
 import org.eclipse.fordiac.ide.library.provider.OnlineLibraryProvider;
 import org.eclipse.fordiac.ide.model.errormarker.FordiacErrorMarker;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryManager;
@@ -937,6 +942,172 @@ class LibraryDownloadTest {
 				}
 			}
 		}
+	}
+
+	@Test
+	void refusesAnArchiveWithOtherDependenciesThanPlanned() throws Exception {
+		linkTest01AndTest03();
+		// the plan showed test02 1.1.0 with the dependencies of test02 1.0.0
+		final LibraryChange add = LibraryChange.createAdd(TEST02, V1_1_0);
+		add.setPlannedDependencies(Map.of(TEST01, VersionComparator.parseVersionRange(V1_0_0)));
+		final List<LibraryChange> changes = List.of(LibraryChange.createChange(TEST01, V1_0_0, V1_1_0),
+				LibraryChange.createRemove(TEST03, V1_0_0), add);
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(
+				exception.getMessage().contains(TEST02) && exception.getMessage().contains("planned version requires"), //$NON-NLS-1$
+				exception::getMessage);
+		assertTrue(LibraryTestFixtures.getExtractedVersions(TEST02).isEmpty(), "the archive is not installed"); //$NON-NLS-1$
+		assertPlanNotApplied();
+	}
+
+	@Test
+	void refusesAnArchiveThatRequiresMoreThanPlanned() {
+		final LibraryChange add = LibraryChange.createAdd(TEST02, V1_1_0);
+		add.setPlannedDependencies(Map.of());
+		final List<LibraryChange> changes = List.of(add);
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(exception.getMessage().contains("requires test01 [1.0.0-2.0.0)") //$NON-NLS-1$
+				&& exception.getMessage().contains("requires no libraries"), exception::getMessage); //$NON-NLS-1$
+		assertTrue(LibraryTestFixtures.getExtractedVersions(TEST02).isEmpty(), "the archive is not installed"); //$NON-NLS-1$
+	}
+
+	@Test
+	void appliesAnArchiveWithThePlannedDependencies() throws CoreException {
+		final LibraryChange add = LibraryChange.createAdd(TEST02, V1_1_0);
+		add.setPlannedDependencies(Map.of(TEST01, VersionComparator.parseVersionRange("[1.0.0-2.0.0)"))); //$NON-NLS-1$
+
+		LibraryChange.performChanges(List.of(add), project, new NullProgressMonitor());
+
+		LibraryAssert.assertLibraryLinked(project, TEST02, V1_1_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+	}
+
+	@Test
+	void appliesARepublishedVersionAfterTheNextLookup() throws Exception {
+		// the source published test02 1.1.0 again: the catalogue first read a manifest
+		// with another dependency than the archive has
+		final java.nio.file.Path download = LibraryTestFixtures.getDownloadFolder().resolve(TEST02_ARCHIVE)
+				.resolve(LibraryManager.MANIFEST);
+		final String manifest = Files
+				.readString(new MockDownloader().downloadManifest(TEST02, new Version(V1_1_0), null).result());
+		final AtomicReference<String> range = new AtomicReference<>("[1.0.0-1.0.0]"); //$NON-NLS-1$
+		final MockDownloaderProvider source = new MockDownloaderProvider(List.of());
+		source.configure(new MockEndpoint("Endpoint") { //$NON-NLS-1$
+			@Override
+			public DownloadResult<java.nio.file.Path> downloadManifest(final String symbolicName, final Version version,
+					final IProgressMonitor monitor) {
+				if (!TEST02.equals(symbolicName) || !new Version(V1_1_0).equals(version)) {
+					return super.downloadManifest(symbolicName, version, monitor);
+				}
+				try {
+					Files.createDirectories(download.getParent());
+					Files.writeString(download, manifest.replace("[1.0.0-2.0.0)", range.get())); //$NON-NLS-1$
+				} catch (final java.io.IOException e) {
+					return new DownloadResult<>(DownloadResult.Status.ERROR, e.getMessage());
+				}
+				return new DownloadResult<>(download);
+			}
+		});
+		final OnlineLibraryProvider catalogue = new OnlineLibraryProvider(
+				new LibraryPackageDownloaderProvider(List.of(source)));
+		try {
+			catalogue.refresh(new NullProgressMonitor(), true);
+			range.set("[1.0.0-2.0.0)"); //$NON-NLS-1$
+			final LibraryChange add = LibraryChange.createAdd(TEST02, V1_1_0);
+			add.setPlannedDependencies(catalogue.getLibrary(TEST02, new Version(V1_1_0)).orElseThrow().dependencies());
+			assertThrows(CoreException.class,
+					() -> LibraryChange.performChanges(List.of(add), project, new NullProgressMonitor()));
+
+			catalogue.refresh(new NullProgressMonitor(), true);
+			add.setPlannedDependencies(catalogue.getLibrary(TEST02, new Version(V1_1_0)).orElseThrow().dependencies());
+			LibraryChange.performChanges(List.of(add), project, new NullProgressMonitor());
+
+			LibraryAssert.assertLibraryLinked(project, TEST02, V1_1_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		} finally {
+			LibraryTestFixtures.deleteCachedManifests(TEST02, new Version(V1_1_0));
+		}
+	}
+
+	@Test
+	void appliesAnInstalledVersionWithARequirementWithoutName() throws Exception {
+		LibraryTestFixtures.extract(TEST02_ARCHIVE);
+		final LibraryRecord installed = LibraryManager.INSTANCE.getExtractedLibraries().get(TEST02).getFirst();
+		final java.nio.file.Path manifest = installed.path().resolve(LibraryManager.MANIFEST);
+		// installed libraries are read-only
+		assertTrue(manifest.toFile().setWritable(true));
+		Files.writeString(manifest, Files.readString(manifest).replace("</Dependencies>", //$NON-NLS-1$
+				"<Required Version=\"1.0.0\"/></Dependencies>")); //$NON-NLS-1$
+		final LibraryChange add = LibraryChange.createAdd(TEST02, V1_1_0);
+		add.setPlannedDependencies(LibraryDescriptor.fromRecord(installed, true).dependencies());
+
+		LibraryChange.performChanges(List.of(add), project, new NullProgressMonitor());
+
+		LibraryAssert.assertLibraryLinked(project, TEST02, V1_1_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+	}
+
+	@Test
+	void refusesAnInstalledVersionWithOtherDependenciesThanPlanned() throws Exception {
+		LibraryTestFixtures.extract(TEST02_ARCHIVE);
+		final LibraryChange add = LibraryChange.createAdd(TEST02, V1_1_0);
+		add.setPlannedDependencies(Map.of(TEST01, VersionComparator.parseVersionRange(V1_0_0)));
+		final List<LibraryChange> changes = List.of(add);
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(
+				exception.getMessage().contains(TEST02) && exception.getMessage().contains("planned version requires"), //$NON-NLS-1$
+				exception::getMessage);
+		assertFalse(project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(TEST02).exists());
+	}
+
+	@Test
+	void appliesAnInstalledVersionWithThePlannedDependencies() throws Exception {
+		LibraryTestFixtures.extract(TEST02_ARCHIVE);
+		final LibraryChange add = LibraryChange.createAdd(TEST02, V1_1_0);
+		add.setPlannedDependencies(Map.of(TEST01, VersionComparator.parseVersionRange("[1.0.0-2.0.0)"))); //$NON-NLS-1$
+
+		LibraryChange.performChanges(List.of(add), project, new NullProgressMonitor());
+
+		LibraryAssert.assertLibraryLinked(project, TEST02, V1_1_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+	}
+
+	@Test
+	void doesNotCheckTheDependenciesOfAChangeWithoutPlan() throws CoreException {
+		// a change that nobody planned has no planned dependencies: nothing is compared
+		final LibraryChange add = LibraryChange.createAdd(TEST02, V1_1_0);
+		assertNull(add.getPlannedDependencies());
+
+		LibraryChange.performChanges(List.of(add), project, new NullProgressMonitor());
+
+		LibraryAssert.assertLibraryLinked(project, TEST02, V1_1_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+	}
+
+	@Test
+	void keepsTheLinkAndSubstitutesNoVersionWhenTheSelectedVersionBecomesUnavailable() throws Exception {
+		LibraryChange.performChanges(List.of(LibraryChange.createAdd(TEST01, V1_0_0)), project,
+				new NullProgressMonitor());
+		// the plan offered test01 1.1.0, but no source lists it when it is applied
+		MockDownloader.hideCatalogue(MOCK_SOURCE);
+		MockDownloader.hideCatalogue(MockDownloaderProvider.FIXTURE_ENDPOINT);
+		final List<LibraryChange> changes = List.of(LibraryChange.createChange(TEST01, V1_0_0, V1_1_0));
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(exception.getMessage().contains(TEST01) && exception.getMessage().contains(V1_1_0),
+				exception::getMessage);
+		LibraryAssert.assertLibraryLinked(project, TEST01, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		assertEquals(List.of(new Version(V1_0_0)), LibraryTestFixtures.getExtractedVersions(TEST01));
 	}
 
 	@Test

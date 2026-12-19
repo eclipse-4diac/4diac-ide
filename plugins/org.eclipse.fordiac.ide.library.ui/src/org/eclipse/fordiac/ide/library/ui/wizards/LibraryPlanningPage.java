@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -256,6 +257,21 @@ public class LibraryPlanningPage extends WizardPage {
 					.orElse(onlineLibraryProvider.getLibrary(n.getSymbolicName(), version)
 							.orElse(new LibraryDescriptor(n.getSymbolicName(), version, Map.of())));
 		}).toList();
+	}
+
+	/**
+	 * Returns the dependencies the plan shows for a library version: those of the
+	 * descriptor {@link #getPlannedLinkedLibraries} uses.
+	 *
+	 * @param symbolicName symbolic name of the library
+	 * @param version      the version
+	 * @return the dependencies, or empty if neither the installed libraries nor the
+	 *         online catalogue know the version
+	 */
+	public Optional<Map<String, VersionRange>> getPlannedDependencies(final String symbolicName,
+			final Version version) {
+		return offlineLibraryProvider.getLibrary(symbolicName, version)
+				.or(() -> onlineLibraryProvider.getLibrary(symbolicName, version)).map(LibraryDescriptor::dependencies);
 	}
 
 	private List<LibContainer> createViewerInput() {
