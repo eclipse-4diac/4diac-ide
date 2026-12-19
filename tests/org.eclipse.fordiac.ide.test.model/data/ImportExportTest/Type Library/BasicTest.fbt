@@ -32,15 +32,15 @@
 		<OutputVars>
 			<VarDeclaration Name="DO1" Type="BOOL"/>
 		</OutputVars>
+		<InOutVars>
+			<VarDeclaration Name="STATE" Type="DINT" InitialValue="DINT#0"/>
+		</InOutVars>
 		<Plugs>
 			<AdapterDeclaration Name="EVENT" Type="EventAdapter" Comment="Event/data adapter">
 				<Attribute Name="AdapterAttribute" Type="STRING" Value="AdapterValue"/>
 				<Parameter Name="REQD" Value="WSTRING#'request'"/>
 			</AdapterDeclaration>
 		</Plugs>
-		<InOutVars>
-			<VarDeclaration Name="STATE" Type="DINT" InitialValue="DINT#0"/>
-		</InOutVars>
 	</InterfaceList>
 	<BasicFB>
 		<InternalVars>
