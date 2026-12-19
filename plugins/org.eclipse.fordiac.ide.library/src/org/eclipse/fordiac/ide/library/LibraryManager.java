@@ -472,8 +472,10 @@ public enum LibraryManager {
 	 * <p>
 	 * The archive has to contain one library folder with a
 	 * {@link #LIB_TYPELIB_FOLDER_NAME} folder and a valid {@link #MANIFEST}. An
-	 * installed library in the same folder is only replaced by a complete library,
-	 * it stays as it was if the extraction or the replacement of the folder fails.
+	 * installed library in the same folder is only replaced by a complete library
+	 * of the same name and version, it stays as it was if the extraction or the
+	 * replacement of the folder fails. An archive whose folder holds another
+	 * installed library or version is rejected: projects can link that folder.
 	 *
 	 * <p>
 	 * See {@link #importLibrary} for automatic import into the given
@@ -486,7 +488,8 @@ public enum LibraryManager {
 	 * @param resolve    define if dependencies should get resolved on import
 	 *                   (irrelevant if {@code autoImport} is false)
 	 * @return {@link java.net.URI} of the extracted library folder
-	 * @throws IOException if an I/O error occurs
+	 * @throws IOException if an I/O error occurs or the folder of the archive holds
+	 *                     another installed library or version
 	 */
 	public java.net.URI extractLibrary(final Path path, final IProject project, final boolean autoImport,
 			final boolean resolve) throws IOException {
@@ -495,14 +498,16 @@ public enum LibraryManager {
 
 	/**
 	 * Extracts the archive like
-	 * {@link #extractLibrary(Path, IProject, boolean, boolean)}.
+	 * {@link #extractLibrary(Path, IProject, boolean, boolean)}. The folder of
+	 * another installed library or version is not replaced.
 	 *
 	 * @param expected the library and version the archive has to contain, or
 	 *                 {@code null} if any library is accepted. An archive of
 	 *                 another library or version is rejected before the library
 	 *                 folder is changed.
-	 * @throws IOException if an I/O error occurs or the archive is not the expected
-	 *                     library
+	 * @throws IOException if an I/O error occurs, the archive is not the expected
+	 *                     library, or its folder holds another installed library or
+	 *                     version
 	 */
 	private java.net.URI extractLibrary(final Path path, final IProject project, final boolean autoImport,
 			final boolean resolve, final ExpectedLibrary expected) throws IOException {
@@ -533,9 +538,7 @@ public enum LibraryManager {
 			}
 			final Path backup;
 			synchronized (libraries) {
-				if (expected != null) {
-					checkNotReplacingAnother(record);
-				}
+				checkNotReplacingAnother(record);
 				backup = archiveInstaller.replaceFolder(staged.folder(), installedFolder);
 				removeLibrary(installedFolder);
 				libraries.computeIfAbsent(record.symbolicName(), _ -> new ArrayList<>()).add(record);

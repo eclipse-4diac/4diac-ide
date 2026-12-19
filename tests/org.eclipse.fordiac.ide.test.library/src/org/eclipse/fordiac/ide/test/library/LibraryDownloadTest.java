@@ -1165,6 +1165,33 @@ class LibraryDownloadTest {
 		assertFolderOfAnotherLibraryIsNotReplaced(folder.toUpperCase(Locale.ROOT));
 	}
 
+	@Test
+	void aDownloadWithoutARequestedVersionDoesNotReplaceTheFolderOfAnotherLibrary() throws Exception {
+		LibraryTestFixtures.extract(TEST01 + "-" + V1_0_0); //$NON-NLS-1$
+		final java.nio.file.Path installedManifest = Paths
+				.get(ResourcesPlugin.getWorkspace().getRoot().getLocation().toOSString())
+				.resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY).resolve(TEST01 + "-" + V1_0_0) //$NON-NLS-1$
+				.resolve(LibraryManager.MANIFEST);
+		final String manifestBefore = Files.readString(installedManifest);
+		// the source delivers the archive of test02 in the folder of test01 1.0.0
+		final java.nio.file.Path delivered = renameArchiveFolder(TEST02_ARCHIVE, TEST01 + "-" + V1_0_0); //$NON-NLS-1$
+		try {
+			MockDownloader.deliverArchive(MOCK_SOURCE, TEST02, V1_1_0, delivered);
+
+			// no version is requested: the download is not restricted to one version. The
+			// next source delivers test02 in a folder of its own
+			final java.net.URI installed = LibraryManager.INSTANCE.getLibraryURI(project, TEST02, null,
+					new NullProgressMonitor());
+			assertNotNull(installed);
+			assertTrue(installed.toString().endsWith(TEST02 + "-" + V1_1_0), installed::toString); //$NON-NLS-1$
+		} finally {
+			Files.deleteIfExists(delivered);
+		}
+
+		assertEquals(manifestBefore, Files.readString(installedManifest));
+		assertEquals(List.of(new Version(V1_0_0)), LibraryTestFixtures.getExtractedVersions(TEST01));
+	}
+
 	/**
 	 * test01 1.0.0 is installed. The source lists test02 1.1.0 and delivers an
 	 * archive of it whose folder is named {@code archiveFolder}.
