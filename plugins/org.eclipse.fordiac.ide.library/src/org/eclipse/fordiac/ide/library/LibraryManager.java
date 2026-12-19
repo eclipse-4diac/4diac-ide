@@ -476,7 +476,12 @@ public enum LibraryManager {
 	 * installed library in the same folder is only replaced by a complete library
 	 * of the same name and version, it stays as it was if the extraction or the
 	 * replacement of the folder fails. An archive whose folder holds another
-	 * installed library or version is rejected: projects can link that folder.
+	 * installed library or version is rejected: projects can link that folder. An
+	 * archive with more than 100000 entries, or with more than 4 GiB of content
+	 * (the system properties
+	 * {@code org.eclipse.fordiac.ide.library.maxExtractedEntries} and
+	 * {@code org.eclipse.fordiac.ide.library.maxExtractedBytes} set other limits),
+	 * is rejected like a damaged archive.
 	 *
 	 * <p>
 	 * See {@link #importLibrary} for automatic import into the given

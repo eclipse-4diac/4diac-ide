@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Andrii Kozhushko - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - limit the extraction of library archives
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library;
 
@@ -50,6 +51,34 @@ final class LibraryArchiveInstaller {
 	private static final String STAGING_DIRECTORY = ".staging"; //$NON-NLS-1$
 	private static final String MACOS_METADATA_FOLDER = "__MACOSX"; //$NON-NLS-1$
 	private static final int BUFFER_SIZE = 1024;
+
+	/**
+	 * Name of the system property with the most entries of an archive that are
+	 * extracted; 100000 by default. A value that is not a positive number is
+	 * ignored.
+	 *
+	 * <p>
+	 * The online catalogue reads archives with stricter limits of its own (50000
+	 * entries and 256 MiB of content, see {@code OnlineLibraryProvider}), as it
+	 * only reads them to find the manifest. A library above the limits of the
+	 * catalogue can still be installed.
+	 */
+	static final String MAX_ENTRIES_PROPERTY = "org.eclipse.fordiac.ide.library.maxExtractedEntries"; //$NON-NLS-1$
+
+	/**
+	 * Name of the system property with the most bytes that are extracted from an
+	 * archive, the uncompressed size of all its entries; 4 GiB by default. A value
+	 * that is not a positive number is ignored.
+	 *
+	 * <p>
+	 * The limit of the size of a downloaded archive, see
+	 * {@code AbstractLibraryPackageDownloader.MAX_ARCHIVE_BYTES_PROPERTY}, counts
+	 * the compressed bytes of the archive file and is a different quantity.
+	 */
+	static final String MAX_EXTRACTED_BYTES_PROPERTY = "org.eclipse.fordiac.ide.library.maxExtractedBytes"; //$NON-NLS-1$
+
+	private static final int DEFAULT_MAX_ENTRIES = 100_000;
+	private static final long DEFAULT_MAX_EXTRACTED_BYTES = 4L * 1024 * 1024 * 1024;
 
 	/** Moves a folder. Replaceable, so that a test can let a move fail. */
 	@FunctionalInterface
@@ -125,8 +154,11 @@ final class LibraryArchiveInstaller {
 	 * Extract the library folder of the archive into a new staging folder and check
 	 * it. The installed libraries are not changed.
 	 *
-	 * @throws IOException if the archive cannot be read or is not one library
-	 *                     folder that can be listed and imported as a library
+	 * @throws IOException if the archive cannot be read, has more entries than
+	 *                     {@link #MAX_ENTRIES_PROPERTY} or more bytes of content
+	 *                     than {@link #MAX_EXTRACTED_BYTES_PROPERTY} allows, or is
+	 *                     not one library folder that can be listed and imported as
+	 *                     a library
 	 */
 	StagedLibrary extract(final Path archive) throws IOException {
 		Files.createDirectories(stagingRoot);
@@ -151,6 +183,12 @@ final class LibraryArchiveInstaller {
 		final Map<String, Integer> names;
 		final int size;
 		try (ZipFile zipFile = new ZipFile(archive.toFile())) {
+			final long maxEntries = maxEntries();
+			if (zipFile.size() > maxEntries) {
+				throw new IOException(
+						"Archive has more than " + maxEntries + " entries, the limit set by the system property " //$NON-NLS-1$ //$NON-NLS-2$
+								+ MAX_ENTRIES_PROPERTY + ": " + archive.getFileName()); //$NON-NLS-1$
+			}
 			names = zipFile.stream().collect(Collectors.toMap(ZipEntry::getName, name -> 1, Integer::sum));
 			size = zipFile.size();
 		}
@@ -158,6 +196,8 @@ final class LibraryArchiveInstaller {
 				ZipInputStream zipInputStream = new ZipInputStream(inputStream)) {
 			Path stagedFolder = null;
 			int count = 0;
+			long extracted = 0;
+			final long maxExtracted = maxExtractedBytes();
 			ZipEntry entry;
 			while ((entry = zipInputStream.getNextEntry()) != null) {
 				final int left = names.getOrDefault(entry.getName(), 0);
@@ -168,6 +208,9 @@ final class LibraryArchiveInstaller {
 				count++;
 				final EntryPath entryPath = resolveEntry(entry);
 				if (entryPath == null) {
+					// the stream reads the entry to its end, although it is not extracted
+					extracted += copyContent(zipInputStream, OutputStream.nullOutputStream(), buffer,
+							maxExtracted - extracted, maxExtracted, archive);
 					continue;
 				}
 				if (stagedFolder == null) {
@@ -184,7 +227,8 @@ final class LibraryArchiveInstaller {
 					throw new IOException("Entry is not inside the library folder " + stagedFolder.getFileName() //$NON-NLS-1$
 							+ ": " + entry.getName()); //$NON-NLS-1$
 				}
-				writeEntry(zipInputStream, entry, stagedFolder.resolve(entryPath.inLibrary()), buffer);
+				extracted += writeEntry(zipInputStream, entry, stagedFolder.resolve(entryPath.inLibrary()), buffer,
+						maxExtracted - extracted, maxExtracted, archive);
 			}
 			if (count != size) {
 				throw new IOException("Archive is incomplete: " + archive.getFileName()); //$NON-NLS-1$
@@ -259,25 +303,69 @@ final class LibraryArchiveInstaller {
 		return manifest;
 	}
 
-	private static void writeEntry(final ZipInputStream zipInputStream, final ZipEntry entry, final Path newFile,
-			final byte[] buffer) throws IOException {
+	/**
+	 * @return the limit of the entries extracted from an archive, the default if
+	 *         the property is not a positive number
+	 */
+	private static long maxEntries() {
+		return limit(MAX_ENTRIES_PROPERTY, DEFAULT_MAX_ENTRIES);
+	}
+
+	/**
+	 * @return the limit of the bytes extracted from an archive, the default if the
+	 *         property is not a positive number
+	 */
+	private static long maxExtractedBytes() {
+		return limit(MAX_EXTRACTED_BYTES_PROPERTY, DEFAULT_MAX_EXTRACTED_BYTES);
+	}
+
+	private static long limit(final String property, final long defaultValue) {
+		final long value = Long.getLong(property, defaultValue).longValue();
+		return value > 0 ? value : defaultValue;
+	}
+
+	/**
+	 * Write an entry.
+	 *
+	 * @param allowance the bytes that may still be extracted from the archive
+	 * @param limit     the limit of the bytes of the archive, for the error
+	 * @return the number of bytes of the content of the entry
+	 * @throws IOException if the entry is larger than the allowance
+	 */
+	private static long writeEntry(final ZipInputStream zipInputStream, final ZipEntry entry, final Path newFile,
+			final byte[] buffer, final long allowance, final long limit, final Path archive) throws IOException {
 		if (isDirectoryEntry(entry)) {
 			if (!Files.isDirectory(newFile)) {
 				Files.createDirectories(newFile);
 			}
-			return;
+			return copyContent(zipInputStream, OutputStream.nullOutputStream(), buffer, allowance, limit, archive);
 		}
 		final Path parent = newFile.getParent();
 		if (!Files.isDirectory(parent)) {
 			Files.createDirectories(parent);
 		}
+		final long written;
 		try (OutputStream fileOutputStream = Files.newOutputStream(newFile)) {
-			int len;
-			while ((len = zipInputStream.read(buffer)) > 0) {
-				fileOutputStream.write(buffer, 0, len);
-			}
+			written = copyContent(zipInputStream, fileOutputStream, buffer, allowance, limit, archive);
 		}
 		LibraryPermission.setPathReadOnly(newFile);
+		return written;
+	}
+
+	private static long copyContent(final ZipInputStream zipInputStream, final OutputStream target, final byte[] buffer,
+			final long allowance, final long limit, final Path archive) throws IOException {
+		long copied = 0;
+		int len;
+		while ((len = zipInputStream.read(buffer)) > 0) {
+			copied += len;
+			if (copied > allowance) {
+				throw new IOException("Archive has more than " + limit //$NON-NLS-1$
+						+ " bytes of content, the limit set by the system property " + MAX_EXTRACTED_BYTES_PROPERTY //$NON-NLS-1$
+						+ ": " + archive.getFileName()); //$NON-NLS-1$
+			}
+			target.write(buffer, 0, len);
+		}
+		return copied;
 	}
 
 	/**
