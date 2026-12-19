@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 Primetals Technologies Austria GmbH
+ * Copyright (c) 2024 Primetals Technologies Austria GmbH, MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -10,6 +10,8 @@
  * Contributors:
  *   Patrick Aigner
  *     - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko
+ *     - preference to read manifests from archives
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.ui;
 
@@ -66,6 +68,7 @@ public class Messages extends NLS {
 
 	public static String LibrarySourceBuilder_version;
 
+	public static String PreferenceDownloadArchive;
 	public static String PreferenceForceLoad;
 	public static String PreferenceLoadingGroup;
 
