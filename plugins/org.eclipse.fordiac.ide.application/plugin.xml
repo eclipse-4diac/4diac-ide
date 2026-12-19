@@ -1713,7 +1713,7 @@
 
       <command commandId="org.eclipse.fordiac.ide.application.commands.changeType"
                label="%commands_changeType_label">
-        <visibleWhen checkEnabled="false">
+        <visibleWhen checkEnabled="true">
           <test property="org.eclipse.fordiac.ide.application.utilities.isViewer" />
         </visibleWhen>
       </command>

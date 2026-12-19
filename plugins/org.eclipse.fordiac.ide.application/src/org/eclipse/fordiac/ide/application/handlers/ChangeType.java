@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Alois Zoitl - initial API and implementation and/or initial documentation
+ *   Pushkar Kulkarni - added handler enablement check
  *******************************************************************************/
 package org.eclipse.fordiac.ide.application.handlers;
 
@@ -19,13 +20,15 @@ import org.eclipse.core.runtime.Status;
 import org.eclipse.fordiac.ide.application.editparts.AbstractBlockFBNElementEditPart;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.StructuredSelection;
+import org.eclipse.ui.ISources;
 import org.eclipse.ui.handlers.HandlerUtil;
 
 public class ChangeType extends AbstractHandler {
 
 	@Override
 	public Object execute(final ExecutionEvent event) throws ExecutionException {
-		final AbstractBlockFBNElementEditPart element = getSelectedFBElementEditPart(event);
+		final AbstractBlockFBNElementEditPart element = getSelectedFBElementEditPart(
+				HandlerUtil.getCurrentSelection(event));
 		if (null != element) {
 			element.performDirectEdit();
 			return Status.OK_STATUS;
@@ -33,9 +36,16 @@ public class ChangeType extends AbstractHandler {
 		return Status.CANCEL_STATUS;
 	}
 
-	private static AbstractBlockFBNElementEditPart getSelectedFBElementEditPart(final ExecutionEvent event) {
-		final ISelection selection = HandlerUtil.getCurrentSelection(event);
+	@Override
+	public void setEnabled(final Object evaluationContext) {
+		final Object selection = HandlerUtil.getVariable(evaluationContext,
+				ISources.ACTIVE_CURRENT_SELECTION_NAME);
+		setBaseEnabled(selection instanceof final ISelection isel && getSelectedFBElementEditPart(isel) != null);
+	}
+
+	private static AbstractBlockFBNElementEditPart getSelectedFBElementEditPart(final ISelection selection) {
 		if (selection instanceof final StructuredSelection structSel
+				&& structSel.size() == 1
 				&& structSel.getFirstElement() instanceof final AbstractBlockFBNElementEditPart fbnElEP) {
 			return fbnElEP;
 		}
