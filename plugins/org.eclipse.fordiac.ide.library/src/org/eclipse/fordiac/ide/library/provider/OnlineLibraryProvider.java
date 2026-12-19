@@ -41,6 +41,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
@@ -61,6 +62,7 @@ import org.eclipse.fordiac.ide.library.download.DownloadResult;
 import org.eclipse.fordiac.ide.library.download.ILibraryPackageDownloader;
 import org.eclipse.fordiac.ide.library.download.LibraryPackageDownloaderProvider;
 import org.eclipse.fordiac.ide.library.internal.ArchiveLocks;
+import org.eclipse.fordiac.ide.library.internal.ReceivedBytes;
 import org.eclipse.fordiac.ide.library.internal.SourceIdentities;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.library.Required;
@@ -135,8 +137,9 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 *
 	 * <p>
 	 * Not remembered are a failed download, a downloaded file that is no ZIP
-	 * archive and errors while reading the archive file. A manifest above the
-	 * metadata limit is remembered: the limit is a setting of the session. At most
+	 * archive and errors while reading the archive file. An archive above the size
+	 * limit of the downloads and a manifest above the metadata limit are
+	 * remembered: the limits are settings of the session. At most
 	 * {@value #MAX_ARCHIVE_PROBLEMS} problems are remembered, the one that was not
 	 * used for the longest time is forgotten first, and the archive is downloaded
 	 * again if it is needed again.
@@ -248,6 +251,10 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 					status.add(Status.warning(MessageFormat.format(Messages.OnlineLibraryProvider_ManifestsNotFound,
 							downloader.getName(), Integer.valueOf(lookup.missing().get()))));
 				}
+				if (lookup.budget().deferred() > 0) {
+					status.add(Status.warning(MessageFormat.format(Messages.OnlineLibraryProvider_ArchivesNotRead,
+							downloader.getName(), Integer.valueOf(lookup.budget().deferred()))));
+				}
 				status.add(Status.info(downloader.getName() + ": OK")); //$NON-NLS-1$
 				sourceConfigured = true;
 			}
@@ -316,15 +323,66 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 * @param status       collects the problems
 	 * @param monitor      the progress monitor
 	 * @param missing      number of versions whose manifest was not found
+	 * @param budget       the archives that may still be downloaded from the source
+	 *                     in this refresh
 	 * @param claimed      the library versions offered by an earlier source of the
 	 *                     refresh, as library name, line feed and version
 	 */
 	private record ManifestLookup(ILibraryPackageDownloader downloader, String sourceKey, boolean readArchives,
-			MultiStatus status, IProgressMonitor monitor, AtomicInteger missing, Set<String> claimed) {
+			MultiStatus status, IProgressMonitor monitor, AtomicInteger missing, ArchiveBudget budget,
+			Set<String> claimed) {
 		ManifestLookup(final ILibraryPackageDownloader downloader, final boolean readArchives, final MultiStatus status,
 				final IProgressMonitor monitor, final Set<String> claimed) {
 			this(downloader, SourceIdentities.of(downloader), readArchives, status, monitor, new AtomicInteger(),
+					new ArchiveBudget(AbstractLibraryPackageDownloader.maxArchiveReadsPerRefresh(),
+							AbstractLibraryPackageDownloader.maxArchiveBytes()),
 					claimed);
+		}
+	}
+
+	/**
+	 * The archives that are downloaded from one source in one refresh to read their
+	 * manifests: not more than a number of archives, and no more once the bytes
+	 * received for them, also by failed downloads, add up to a limit. A source that
+	 * offers many versions without a manifest, or archives that cannot be read,
+	 * would otherwise cost a download of each of them in every refresh. The
+	 * versions that are left are offered after later refreshes, as the manifests
+	 * that were read are cached.
+	 */
+	private static final class ArchiveBudget {
+		private final int maxArchives;
+		private final long maxBytes;
+		private int archives;
+		private long bytes;
+		private int deferred;
+
+		ArchiveBudget(final int maxArchives, final long maxBytes) {
+			this.maxArchives = maxArchives;
+			this.maxBytes = maxBytes;
+		}
+
+		/**
+		 * Take one archive from the budget.
+		 *
+		 * @return {@code true} if the archive may be downloaded, {@code false} if the
+		 *         budget is used up, the version is counted as deferred
+		 */
+		boolean take() {
+			if (archives >= maxArchives || bytes >= maxBytes) {
+				deferred++;
+				return false;
+			}
+			archives++;
+			return true;
+		}
+
+		void add(final long size) {
+			bytes += size;
+		}
+
+		/** @return the number of versions whose archive was not downloaded */
+		int deferred() {
+			return deferred;
 		}
 	}
 
@@ -675,14 +733,16 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 * folder once it was read, whatever the outcome (also if the operation is
 	 * cancelled); the installation downloads it again. The caller holds the lock of
 	 * the library name, see {@link ArchiveLocks}. A problem with the content of the
-	 * archive, or a manifest above the metadata limit, is remembered for the
-	 * session, see {@link #ARCHIVE_PROBLEMS}; after a failed download or a file
-	 * that is no ZIP archive, the next refresh downloads the archive again.
+	 * archive, or an archive or a manifest above its size limit, is remembered for
+	 * the session, see {@link #ARCHIVE_PROBLEMS}; after any other failed download
+	 * or a file that is no ZIP archive, the next refresh downloads the archive
+	 * again. Not more archives are downloaded from a source in one refresh than its
+	 * {@link ArchiveBudget} allows, a remembered problem uses none.
 	 *
 	 * @param cache where the manifest is kept
-	 * @return the cached manifest, or {@code null} if it could not be read (the
-	 *         problem is added to the status as a warning, the version is not
-	 *         offered)
+	 * @return the cached manifest, or {@code null} if it could not be read or the
+	 *         budget is used up (a problem is added to the status as a warning, the
+	 *         version is not offered)
 	 */
 	private static Path readManifestFromArchive(final ManifestLookup lookup, final String symbolicName,
 			final Version version, final Path cache) {
@@ -693,16 +753,28 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 			lookup.status().add(Status.warning(knownProblem));
 			return null;
 		}
+		if (!lookup.budget().take()) {
+			// summarized in one warning for the source
+			return null;
+		}
+		final AtomicLong received = ReceivedBytes.start(lookup.downloader());
 		final DownloadResult<Path> archive = lookup.downloader().downloadLibrary(symbolicName,
 				new VersionRange(VersionRange.LEFT_CLOSED, version, version, VersionRange.RIGHT_CLOSED), version,
 				lookup.monitor());
 		if (archive.status() != DownloadResult.Status.OK || archive.result() == null) {
 			// a downloader that reports success without a file is as good as a failure
-			lookup.status()
-					.add(Status.warning(MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed,
-							source, symbolicName, version, archive.message())));
+			final String message = MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveDownloadFailed, source,
+					symbolicName, version, archive.message());
+			lookup.budget().add(received.get());
+			if (received.get() > AbstractLibraryPackageDownloader.maxArchiveBytes()) {
+				// the archive would use up the budget of every refresh, and the versions after
+				// it would never be read
+				ARCHIVE_PROBLEMS.put(key, message);
+			}
+			lookup.status().add(Status.warning(message));
 			return null;
 		}
+		lookup.budget().add(sizeOf(archive.result()));
 		try {
 			return extractManifest(archive.result(), symbolicName, version, cache, lookup.monitor());
 		} catch (final ArchiveContentException e) {
@@ -731,6 +803,15 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 			// the archive was downloaded only to read its manifest, the installation
 			// downloads it again
 			deleteDownload(archive.result());
+		}
+	}
+
+	private static long sizeOf(final Path file) {
+		try {
+			return Files.size(file);
+		} catch (final IOException e) {
+			// not counted
+			return 0;
 		}
 	}
 

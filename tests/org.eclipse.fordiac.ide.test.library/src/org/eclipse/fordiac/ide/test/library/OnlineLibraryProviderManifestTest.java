@@ -38,7 +38,10 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -62,6 +65,7 @@ import org.eclipse.fordiac.ide.library.download.AbstractLibraryPackageDownloader
 import org.eclipse.fordiac.ide.library.download.DownloadResult;
 import org.eclipse.fordiac.ide.library.download.ILibraryPackageDownloader;
 import org.eclipse.fordiac.ide.library.download.LibraryPackageDownloaderProvider;
+import org.eclipse.fordiac.ide.library.internal.ReceivedBytes;
 import org.eclipse.fordiac.ide.library.model.util.VersionComparator;
 import org.eclipse.fordiac.ide.library.preferences.LibraryPreferenceConstants;
 import org.eclipse.fordiac.ide.library.provider.OnlineLibraryProvider;
@@ -745,9 +749,10 @@ class OnlineLibraryProviderManifestTest {
 		};
 		final OnlineLibraryProvider catalogue = catalogue(source);
 
-		catalogue.refresh(new NullProgressMonitor(), true);
+		// more archives than the budget of one refresh
+		refreshWithArchiveReads(catalogue, "2000"); //$NON-NLS-1$
 		assertEquals(1001, source.archiveDownloads.get());
-		catalogue.refresh(new NullProgressMonitor(), true);
+		refreshWithArchiveReads(catalogue, "2000"); //$NON-NLS-1$
 
 		// the memory is bounded: the problem of the version that was remembered first
 		// is forgotten
@@ -930,6 +935,193 @@ class OnlineLibraryProviderManifestTest {
 		assertEquals(3, source.archiveDownloads.get());
 		assertEquals(Map.of(TEST01, VersionComparator.parseVersionRange("[1.0.0-2.0.0)")), //$NON-NLS-1$
 				catalogue.getLibrary(TEST02, new Version(V1_1_0)).orElseThrow().dependencies());
+	}
+
+	@Test
+	void readsAtMostTheArchiveBudgetOfASourceInOneRefresh() throws Exception {
+		setReadArchives(true);
+		final String name = unique(SOURCE);
+		final ArchivesOnly source = new ArchivesOnly(name);
+		final OnlineLibraryProvider catalogue = catalogue(source);
+
+		final IStatus status = refreshWithArchiveReads(catalogue, "2"); //$NON-NLS-1$
+
+		// the third version is not offered yet, its archive is not downloaded
+		assertEquals(2, source.archiveDownloads.get());
+		assertWarning(status, notReadFromArchives(name, 1));
+		assertEquals(2, offeredVersions(catalogue));
+	}
+
+	@Test
+	void offersTheDeferredVersionsOnTheNextRefresh() throws Exception {
+		setReadArchives(true);
+		final String name = unique(SOURCE);
+		final ArchivesOnly source = new ArchivesOnly(name);
+		final OnlineLibraryProvider catalogue = catalogue(source);
+		refreshWithArchiveReads(catalogue, "2"); //$NON-NLS-1$
+
+		// the manifests that were read are cached, the archive of the rest is read now
+		final IStatus status = refreshWithArchiveReads(catalogue, "2"); //$NON-NLS-1$
+
+		assertTrue(status.getSeverity() < IStatus.WARNING, status::toString);
+		assertEquals(3, source.archiveDownloads.get());
+		assertEquals(3, offeredVersions(catalogue));
+	}
+
+	@Test
+	void stopsReadingArchivesOnceTheirSizesReachTheArchiveLimit() throws Exception {
+		setReadArchives(true);
+		final String name = unique(SOURCE);
+		final ArchivesOnly source = new ArchivesOnly(name);
+		final OnlineLibraryProvider catalogue = catalogue(source);
+
+		// every archive of the test data is larger than one byte
+		final IStatus status = refreshWithLimit(catalogue, AbstractLibraryPackageDownloader.MAX_ARCHIVE_BYTES_PROPERTY,
+				"1"); //$NON-NLS-1$
+
+		assertEquals(1, source.archiveDownloads.get());
+		assertWarning(status, notReadFromArchives(name, 2));
+		assertEquals(1, offeredVersions(catalogue));
+	}
+
+	@Test
+	void chargesTheBytesOfAFailedDownload() throws Exception {
+		setReadArchives(true);
+		final String name = unique(BROKEN_SOURCE);
+		// every download breaks off after 60 bytes, the limit is 100 bytes
+		final ArchivesOnly source = new BrokenDownloads(name, 3, 60);
+		final OnlineLibraryProvider catalogue = catalogue(source);
+
+		final IStatus status = refreshWithArchiveBytes(catalogue, "100"); //$NON-NLS-1$
+
+		assertEquals(2, source.archiveDownloads.get());
+		assertWarning(status, notReadFromArchives(name, 1));
+		// a download that broke off is not remembered
+		refreshWithArchiveBytes(catalogue, "100"); //$NON-NLS-1$
+		assertEquals(4, source.archiveDownloads.get());
+	}
+
+	@Test
+	void aFailedDownloadWithoutDataDoesNotEndTheReading() throws Exception {
+		setReadArchives(true);
+		final ArchivesOnly source = new BrokenDownloads(unique(BROKEN_SOURCE), 2, 0);
+		final OnlineLibraryProvider catalogue = catalogue(source);
+
+		refreshWithArchiveBytes(catalogue, "100"); //$NON-NLS-1$
+
+		// the version after the two failures is read
+		assertEquals(3, source.archiveDownloads.get());
+		assertEquals(1, offeredVersions(catalogue));
+	}
+
+	@Test
+	void readsTheVersionsAfterAnArchiveAboveTheLimitOnTheNextRefresh() throws Exception {
+		setReadArchives(true);
+		final String name = unique(BROKEN_SOURCE);
+		final ArchivesOnly source = new BrokenDownloads(name, 1, 101);
+		final OnlineLibraryProvider catalogue = catalogue(source);
+
+		final IStatus status = refreshWithArchiveBytes(catalogue, "100"); //$NON-NLS-1$
+
+		assertEquals(1, source.archiveDownloads.get());
+		assertWarning(status, notReadFromArchives(name, 2));
+
+		// the archive above the limit is remembered, the others are read with the
+		// default limit
+		catalogue.refresh(new NullProgressMonitor(), true);
+		assertEquals(3, source.archiveDownloads.get());
+		assertEquals(2, offeredVersions(catalogue));
+	}
+
+	@Test
+	void aCancelledDownloadIsNotRemembered() throws Exception {
+		setReadArchives(true);
+		final AtomicBoolean cancel = new AtomicBoolean(true);
+		final ArchivesOnly source = new BrokenDownloads(unique(BROKEN_SOURCE), 1, 101) {
+			@Override
+			public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
+					final Version preferredVersion, final IProgressMonitor monitor) throws OperationCanceledException {
+				final DownloadResult<Path> result = super.downloadLibrary(symbolicName, range, preferredVersion,
+						monitor);
+				if (cancel.getAndSet(false)) {
+					throw new OperationCanceledException();
+				}
+				return result;
+			}
+		};
+		final OnlineLibraryProvider catalogue = catalogue(source);
+		assertThrows(OperationCanceledException.class, () -> refreshWithArchiveBytes(catalogue, "100")); //$NON-NLS-1$
+
+		catalogue.refresh(new NullProgressMonitor(), true);
+
+		assertEquals(4, source.archiveDownloads.get());
+		assertEquals(3, offeredVersions(catalogue));
+	}
+
+	@Test
+	void cataloguesSharingADownloaderCountTheirOwnDownloads() throws Exception {
+		setReadArchives(true);
+		final String name = unique(BROKEN_SOURCE);
+		// the three downloads of a refresh just reach the limit, the bytes of one more
+		// download would keep the last one from being made
+		final ArchivesOnly source = new BrokenDownloads(name, 3, 40);
+		final OnlineLibraryProvider first = catalogue(source);
+		final OnlineLibraryProvider second = catalogue(source);
+		final String property = AbstractLibraryPackageDownloader.MAX_ARCHIVE_BYTES_PROPERTY;
+		final String previousLimit = System.getProperty(property);
+		System.setProperty(property, "100"); //$NON-NLS-1$
+		try {
+			final var concurrent = CompletableFuture.supplyAsync(() -> first.refresh(new NullProgressMonitor(), true));
+			final IStatus status = second.refresh(new NullProgressMonitor(), true);
+
+			assertFalse(warnings(status).contains(notReadFromArchives(name, 1)), status::toString);
+			assertFalse(warnings(concurrent.get()).contains(notReadFromArchives(name, 1)));
+			assertEquals(6, source.archiveDownloads.get());
+		} finally {
+			if (previousLimit == null) {
+				System.clearProperty(property);
+			} else {
+				System.setProperty(property, previousLimit);
+			}
+		}
+	}
+
+	@Test
+	void aRememberedArchiveProblemUsesNoBudget() throws Exception {
+		setReadArchives(true);
+		final String name = unique(BROKEN_SOURCE);
+		final ArchivesOnly source = new ArchivesWith(name,
+				(library, version) -> ordered(library + "-" + version + "/typelib/", "")); //$NON-NLS-1$ //$NON-NLS-2$
+		final OnlineLibraryProvider catalogue = catalogue(source);
+		catalogue.refresh(new NullProgressMonitor(), true);
+		assertEquals(3, source.archiveDownloads.get());
+
+		final IStatus status = refreshWithArchiveReads(catalogue, "1"); //$NON-NLS-1$
+
+		assertEquals(3, source.archiveDownloads.get());
+		assertWarning(status, MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveWithoutManifest, name, TEST02,
+				new Version(V1_1_0)));
+		assertTrue(warnings(status).stream().noneMatch(warning -> warning.equals(notReadFromArchives(name, 1))),
+				status::toString);
+	}
+
+	@Test
+	void theBudgetOfOneSourceDoesNotLimitAnother() throws Exception {
+		setReadArchives(true);
+		final String first = unique(SOURCE);
+		final String second = unique(OTHER_SOURCE);
+		final ArchivesOnly firstSource = new ArchivesOnly(first, Map.of(TEST01, List.of(V1_0_0, V1_1_0)));
+		final ArchivesOnly secondSource = new ArchivesOnly(second, Map.of(TEST02, List.of(V1_1_0)));
+		final OnlineLibraryProvider catalogue = new ArchiveReadingProvider(new LibraryPackageDownloaderProvider(
+				List.of(new MockDownloaderProvider(List.of(firstSource, secondSource)))));
+
+		final IStatus status = refreshWithArchiveReads(catalogue, "1"); //$NON-NLS-1$
+
+		assertEquals(1, firstSource.archiveDownloads.get());
+		assertEquals(1, secondSource.archiveDownloads.get());
+		assertWarning(status, notReadFromArchives(first, 1));
+		assertTrue(warnings(status).stream().noneMatch(warning -> warning.startsWith(second)), status::toString);
+		assertTrue(catalogue.getLibrary(TEST02, new Version(V1_1_0)).isPresent());
 	}
 
 	private static String tooLargeWarning(final String source) {
@@ -1447,6 +1639,40 @@ class OnlineLibraryProviderManifestTest {
 		return archive;
 	}
 
+	private static String notReadFromArchives(final String source, final int versions) {
+		return MessageFormat.format(Messages.OnlineLibraryProvider_ArchivesNotRead, source, Integer.valueOf(versions));
+	}
+
+	private static long offeredVersions(final OnlineLibraryProvider catalogue) {
+		return Stream.of(new Version(V1_0_0), new Version(V1_1_0))
+				.flatMap(version -> Stream.of(TEST01, TEST02).map(library -> catalogue.getLibrary(library, version)))
+				.filter(Optional::isPresent).count();
+	}
+
+	private static IStatus refreshWithArchiveReads(final OnlineLibraryProvider catalogue, final String reads) {
+		return refreshWithLimit(catalogue, AbstractLibraryPackageDownloader.MAX_ARCHIVE_READS_PER_REFRESH_PROPERTY,
+				reads);
+	}
+
+	private static IStatus refreshWithArchiveBytes(final OnlineLibraryProvider catalogue, final String bytes) {
+		return refreshWithLimit(catalogue, AbstractLibraryPackageDownloader.MAX_ARCHIVE_BYTES_PROPERTY, bytes);
+	}
+
+	private static IStatus refreshWithLimit(final OnlineLibraryProvider catalogue, final String property,
+			final String limit) {
+		final String previousLimit = System.getProperty(property);
+		System.setProperty(property, limit);
+		try {
+			return catalogue.refresh(new NullProgressMonitor(), true);
+		} finally {
+			if (previousLimit == null) {
+				System.clearProperty(property);
+			} else {
+				System.setProperty(property, previousLimit);
+			}
+		}
+	}
+
 	private static IStatus refreshWithMetadataLimit(final OnlineLibraryProvider catalogue, final String limit) {
 		final String previousLimit = System.getProperty(AbstractLibraryPackageDownloader.MAX_METADATA_BYTES_PROPERTY);
 		System.setProperty(AbstractLibraryPackageDownloader.MAX_METADATA_BYTES_PROPERTY, limit);
@@ -1623,6 +1849,30 @@ class OnlineLibraryProviderManifestTest {
 				return super.downloadManifest(symbolicName, version, monitor);
 			}
 			return new DownloadResult<>(DownloadResult.Status.NOT_FOUND, "404 Not Found"); //$NON-NLS-1$
+		}
+	}
+
+	/** The first downloads fail after the given number of bytes. */
+	private static class BrokenDownloads extends ArchivesOnly {
+		private final int failures;
+		private final long bytes;
+
+		BrokenDownloads(final String name, final int failures, final long bytes) {
+			super(name);
+			this.failures = failures;
+			this.bytes = bytes;
+		}
+
+		@Override
+		public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
+				final Version preferredVersion, final IProgressMonitor monitor) throws OperationCanceledException {
+			// repeated refreshes go on failing if all versions fail
+			if (failures == versionCount() || archiveDownloads.get() < failures) {
+				archiveDownloads.incrementAndGet();
+				ReceivedBytes.of(this).addAndGet(bytes);
+				return new DownloadResult<>(DownloadResult.Status.ERROR, "broken download"); //$NON-NLS-1$
+			}
+			return super.downloadLibrary(symbolicName, range, preferredVersion, monitor);
 		}
 	}
 
