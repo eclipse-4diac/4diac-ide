@@ -61,12 +61,12 @@
 		<Attribute Name="Profile" Type="STRING" Value="FixtureProfile"/>
 		<Attribute Name="IntegerAttribute" Value="22"/>
 	</Device>
+	<Mapping From="TestApplication.Mapped" To="TestDeviceInstance.TestResourceInstance"/>
+	<Mapping From="TestApplication.Mapped2" To="TestDeviceInstance.TestResourceInstance"/>
 	<Segment Name="TestSegmentInstance" Type="TestSegment" Comment="Fixture segment" x="400" y="200" dx1="160">
 		<Attribute Name="Color" Type="STRING" Value="127,0,0"/>
 		<Attribute Name="IntegerAttribute" Value="24"/>
 	</Segment>
-	<Mapping From="TestApplication.Mapped" To="TestDeviceInstance.TestResourceInstance"/>
-	<Mapping From="TestApplication.Mapped2" To="TestDeviceInstance.TestResourceInstance"/>
 	<Link SegmentName="TestSegmentInstance" CommResource="TestDeviceInstance" Comment="Fixture link">
 		<Attribute Name="IntegerAttribute" Value="25"/>
 	</Link>
