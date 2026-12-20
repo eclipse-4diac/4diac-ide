@@ -1579,7 +1579,7 @@ class LibraryDownloadTest {
 	}
 
 	private static OnlineLibraryProvider catalogueOf(final SharedFileSource source) {
-		return new OnlineLibraryProviderManifestTest.ArchiveReadingProvider(
+		return new OnlineLibraryProvider(
 				new LibraryPackageDownloaderProvider(List.of(new MockDownloaderProvider(List.of(source)))));
 	}
 

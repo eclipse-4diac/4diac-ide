@@ -150,7 +150,7 @@ class OnlineLibraryProviderManifestTest {
 		final ArchivesOnly first = new ArchivesOnly(SOURCE);
 		final ArchivesOnly second = new ArchivesOnly(OTHER_SOURCE,
 				Map.of(TEST01, List.of("1.5.0"), TEST02, List.of(V1_0_0))); //$NON-NLS-1$
-		final OnlineLibraryProvider catalogue = new ArchiveReadingProvider(
+		final OnlineLibraryProvider catalogue = new OnlineLibraryProvider(
 				new LibraryPackageDownloaderProvider(List.of(new MockDownloaderProvider(List.of(first, second)))));
 
 		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
@@ -172,7 +172,7 @@ class OnlineLibraryProviderManifestTest {
 		setReadArchives(false);
 		final ArchivesOnly first = new ArchivesOnly(SOURCE);
 		final ArchivesOnly second = new ArchivesOnly(OTHER_SOURCE);
-		final OnlineLibraryProvider catalogue = new ArchiveReadingProvider(
+		final OnlineLibraryProvider catalogue = new OnlineLibraryProvider(
 				new LibraryPackageDownloaderProvider(List.of(new MockDownloaderProvider(List.of(first, second)))));
 
 		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
@@ -191,7 +191,7 @@ class OnlineLibraryProviderManifestTest {
 		final ArchivesOnly first = new ArchivesWith(unique(SOURCE),
 				(name, version) -> ordered(name + "-" + version + "/typelib/", "")); //$NON-NLS-1$ //$NON-NLS-2$
 		final ArchivesOnly second = new ArchivesOnly(unique(OTHER_SOURCE));
-		final OnlineLibraryProvider catalogue = new ArchiveReadingProvider(
+		final OnlineLibraryProvider catalogue = new OnlineLibraryProvider(
 				new LibraryPackageDownloaderProvider(List.of(new MockDownloaderProvider(List.of(first, second)))));
 
 		final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
@@ -222,7 +222,7 @@ class OnlineLibraryProviderManifestTest {
 							LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST, false, testProject),
 					"a project without project settings"); //$NON-NLS-1$
 			final ArchivesOnly source = new ArchivesOnly();
-			final OnlineLibraryProvider catalogue = new ArchiveReadingProvider(downloaders(source), testProject);
+			final OnlineLibraryProvider catalogue = new OnlineLibraryProvider(downloaders(source), testProject);
 
 			final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
 
@@ -234,20 +234,6 @@ class OnlineLibraryProviderManifestTest {
 		} finally {
 			testProject.delete(true, true, null);
 		}
-	}
-
-	@Test
-	void theArchivesAreNotReadWhileTheFallbackIsUnavailable() throws Exception {
-		setReadArchives(true);
-		final ArchivesOnly source = new ArchivesOnly();
-		final OnlineLibraryProvider catalogue = new OnlineLibraryProvider(downloaders(source));
-
-		catalogue.refresh(new NullProgressMonitor(), true);
-
-		assertEquals(0, source.archiveDownloads.get(), "the preference does not enable the fallback"); //$NON-NLS-1$
-		assertNoVersionOffered(catalogue);
-		new ArchiveReadingProvider(downloaders(source)).refresh(new NullProgressMonitor(), true);
-		assertEquals(3, source.archiveDownloads.get());
 	}
 
 	@Test
@@ -686,7 +672,7 @@ class OnlineLibraryProviderManifestTest {
 			});
 			assertEquals(first.getName(), second.getName());
 
-			final OnlineLibraryProvider damagedCatalogue = new ArchiveReadingProvider(downloaders(first));
+			final OnlineLibraryProvider damagedCatalogue = new OnlineLibraryProvider(downloaders(first));
 			final IStatus damagedStatus = damagedCatalogue.refresh(new NullProgressMonitor(), true);
 			assertWarning(damagedStatus, MessageFormat.format(Messages.OnlineLibraryProvider_ArchiveWithoutManifest,
 					first.getName(), TEST02, version));
@@ -694,7 +680,7 @@ class OnlineLibraryProviderManifestTest {
 
 			// the other address has an archive of its own: the problem of the first one is
 			// not its problem
-			final OnlineLibraryProvider catalogue = new ArchiveReadingProvider(downloaders(second));
+			final OnlineLibraryProvider catalogue = new OnlineLibraryProvider(downloaders(second));
 			final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
 
 			assertTrue(status.getSeverity() < IStatus.WARNING, status::toString);
@@ -1112,7 +1098,7 @@ class OnlineLibraryProviderManifestTest {
 		final String second = unique(OTHER_SOURCE);
 		final ArchivesOnly firstSource = new ArchivesOnly(first, Map.of(TEST01, List.of(V1_0_0, V1_1_0)));
 		final ArchivesOnly secondSource = new ArchivesOnly(second, Map.of(TEST02, List.of(V1_1_0)));
-		final OnlineLibraryProvider catalogue = new ArchiveReadingProvider(new LibraryPackageDownloaderProvider(
+		final OnlineLibraryProvider catalogue = new OnlineLibraryProvider(new LibraryPackageDownloaderProvider(
 				List.of(new MockDownloaderProvider(List.of(firstSource, secondSource)))));
 
 		final IStatus status = refreshWithArchiveReads(catalogue, "1"); //$NON-NLS-1$
@@ -1157,6 +1143,12 @@ class OnlineLibraryProviderManifestTest {
 	@Test
 	void theProjectSettingKeepsTheArchivesIfTheWorkspaceSettingReadsThem() throws Exception {
 		assertProjectSetting(true, true, false, false);
+	}
+
+	/** the property page does not store a box that is not ticked */
+	@Test
+	void aProjectWithItsOwnSettingsKeepsTheArchivesIfItDoesNotStoreTheOption() throws Exception {
+		assertProjectSetting(true, true, null, false);
 	}
 
 	@Test
@@ -1698,17 +1690,19 @@ class OnlineLibraryProviderManifestTest {
 	}
 
 	private static void assertProjectSetting(final boolean workspaceValue, final boolean projectSettingsActive,
-			final boolean projectValue, final boolean readsArchives) throws Exception {
+			final Boolean projectValue, final boolean readsArchives) throws Exception {
 		assertProjectSetting(workspaceValue, projectSettingsActive, projectValue, readsArchives, false);
 	}
 
 	/**
+	 * @param projectValue  the value stored in the project, or {@code null} if none
+	 *                      is stored
 	 * @param sharedSources whether the catalogue reuses the sources of another
 	 *                      catalogue, as Manage Libraries does when it is opened
 	 *                      from the manifest editor
 	 */
 	private static void assertProjectSetting(final boolean workspaceValue, final boolean projectSettingsActive,
-			final boolean projectValue, final boolean readsArchives, final boolean sharedSources) throws Exception {
+			final Boolean projectValue, final boolean readsArchives, final boolean sharedSources) throws Exception {
 		setReadArchives(workspaceValue);
 		// a project of its own, no project of the workspace is touched
 		final IProject testProject = ResourcesPlugin.getWorkspace().getRoot().getProject(PROJECT + System.nanoTime());
@@ -1718,13 +1712,16 @@ class OnlineLibraryProviderManifestTest {
 			final org.osgi.service.prefs.Preferences node = new ProjectScope(testProject)
 					.getNode(LibraryPreferenceConstants.LIBRARY_PREFERENCES_ID);
 			node.putBoolean(PreferenceProvider.PROJECT_STORE_ACTIVE, projectSettingsActive);
-			node.putBoolean(LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST, projectValue);
+			if (projectValue != null) {
+				node.putBoolean(LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST,
+						projectValue.booleanValue());
+			}
 			node.flush();
 			final ArchivesOnly source = new ArchivesOnly();
 
 			final OnlineLibraryProvider catalogue = sharedSources
-					? new ArchiveReadingProvider(new ArchiveReadingProvider(downloaders(source)), testProject)
-					: new ArchiveReadingProvider(downloaders(source), testProject);
+					? new OnlineLibraryProvider(new OnlineLibraryProvider(downloaders(source)), testProject)
+					: new OnlineLibraryProvider(downloaders(source), testProject);
 			final IStatus status = catalogue.refresh(new NullProgressMonitor(), true);
 
 			if (readsArchives) {
@@ -1739,31 +1736,8 @@ class OnlineLibraryProviderManifestTest {
 		}
 	}
 
-	/**
-	 * A catalogue that reads archives, which the production catalogue does not
-	 * allow yet
-	 */
-	static class ArchiveReadingProvider extends OnlineLibraryProvider {
-		ArchiveReadingProvider(final LibraryPackageDownloaderProvider downloaders) {
-			super(downloaders);
-		}
-
-		ArchiveReadingProvider(final LibraryPackageDownloaderProvider downloaders, final IProject project) {
-			super(downloaders, project);
-		}
-
-		ArchiveReadingProvider(final OnlineLibraryProvider sharedSources, final IProject project) {
-			super(sharedSources, project);
-		}
-
-		@Override
-		protected boolean isArchiveFallbackAvailable() {
-			return true;
-		}
-	}
-
 	private static OnlineLibraryProvider catalogue(final ILibraryPackageDownloader endpoint) {
-		return new ArchiveReadingProvider(downloaders(endpoint));
+		return new OnlineLibraryProvider(downloaders(endpoint));
 	}
 
 	private static LibraryPackageDownloaderProvider downloaders(final ILibraryPackageDownloader endpoint) {

@@ -48,12 +48,14 @@ import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.ProjectScope;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.MultiStatus;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Status;
+import org.eclipse.core.runtime.preferences.IEclipsePreferences;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LibraryPackageId;
 import org.eclipse.fordiac.ide.library.Messages;
@@ -226,8 +228,7 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 		lastSources = sources;
 		status.merge(sources.status());
 		// a project can only switch off what the workspace setting enables
-		final boolean readArchives = isArchiveFallbackAvailable() && isReadingArchives(null)
-				&& (project == null || isReadingArchives(project));
+		final boolean readArchives = isReadingArchives(null) && (project == null || isReadingArchives(project));
 
 		for (final ILibraryPackageDownloader downloader : sources.downloaders()) {
 			final DownloadResult<Map<String, List<String>>> downloadResult;
@@ -278,22 +279,22 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	}
 
 	/**
-	 * @return whether the manifest may be read from an archive when the preference
-	 *         asks for it. Not available yet: the protections for this mode follow
-	 *         in a later change.
-	 */
-	protected boolean isArchiveFallbackAvailable() {
-		return false;
-	}
-
-	/**
 	 * @param project the project, or {@code null} for the workspace setting
 	 * @return whether reading the manifest from the archive is enabled for the
 	 *         project, if it has project settings, otherwise in the workspace
 	 */
 	private static boolean isReadingArchives(final IProject project) {
+		if (project != null) {
+			final IEclipsePreferences settings = new ProjectScope(project)
+					.getNode(LibraryPreferenceConstants.LIBRARY_PREFERENCES_ID);
+			if (settings.getBoolean(PreferenceProvider.PROJECT_STORE_ACTIVE, false)) {
+				// The property page does not store a box that is not ticked. The preferences
+				// service would return the workspace setting then.
+				return settings.getBoolean(LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST, false);
+			}
+		}
 		return PreferenceProvider.getBoolean(LibraryPreferenceConstants.LIBRARY_PREFERENCES_ID,
-				LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST, false, project);
+				LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST, false, null);
 	}
 
 	private LibraryPackageDownloaderProvider.Result lookUpSources() {

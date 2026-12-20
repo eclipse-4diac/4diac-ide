@@ -10,6 +10,8 @@
  * Contributors:
  *   Patrick Aigner
  *     - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko
+ *     - preference to read manifests from archives
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.ui;
 
@@ -66,6 +68,8 @@ public class Messages extends NLS {
 
 	public static String LibrarySourceBuilder_version;
 
+	public static String PreferenceDownloadArchive;
+	public static String PreferenceDownloadArchiveTooltip;
 	public static String PreferenceForceLoad;
 	public static String PreferenceLoadingGroup;
 
