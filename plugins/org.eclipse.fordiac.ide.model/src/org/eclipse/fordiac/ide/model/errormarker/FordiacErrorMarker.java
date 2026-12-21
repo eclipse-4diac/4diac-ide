@@ -142,7 +142,7 @@ public final class FordiacErrorMarker {
 	 * @see Diagnostic#getData()
 	 */
 	public static String[] getData(final IMarker marker) {
-		return marker.getAttribute(DATA, "").split("\u0000"); //$NON-NLS-1$ //$NON-NLS-2$
+		return marker.getAttribute(DATA, "").split("\u0000", -1); //$NON-NLS-1$ //$NON-NLS-2$
 	}
 
 	/**
@@ -154,7 +154,7 @@ public final class FordiacErrorMarker {
 	 */
 	public static URI getTargetUri(final IMarker marker) {
 		final String targetUriAttribute = marker.getAttribute(TARGET_URI, null);
-		if (targetUriAttribute != null) {
+		if (targetUriAttribute != null && !targetUriAttribute.isBlank()) {
 			return URI.createURI(targetUriAttribute);
 		}
 		return null;
@@ -169,7 +169,7 @@ public final class FordiacErrorMarker {
 	 */
 	public static EClass getTargetType(final IMarker marker) {
 		final String targetTypeAttribute = marker.getAttribute(TARGET_TYPE, null);
-		if (targetTypeAttribute != null) {
+		if (targetTypeAttribute != null && !targetTypeAttribute.isBlank()) {
 			final URI targetTypeUri = URI.createURI(targetTypeAttribute);
 			final EPackage ePackage = EPackage.Registry.INSTANCE.getEPackage(targetTypeUri.trimFragment().toString());
 			if (ePackage != null) {
@@ -191,7 +191,7 @@ public final class FordiacErrorMarker {
 	 */
 	public static EStructuralFeature getTargetFeature(final IMarker marker) {
 		final String targetFeatureAttribute = marker.getAttribute(TARGET_FEATURE, null);
-		if (targetFeatureAttribute != null) {
+		if (targetFeatureAttribute != null && !targetFeatureAttribute.isBlank()) {
 			final URI targetFeatureUri = URI.createURI(targetFeatureAttribute);
 			final EPackage ePackage = EPackage.Registry.INSTANCE
 					.getEPackage(targetFeatureUri.trimFragment().toString());
