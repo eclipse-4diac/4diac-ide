@@ -65,12 +65,7 @@ public abstract class AbstractMarkerCheckTask extends Task {
 	}
 
 	protected static OperationCanceledException buildProject(final IProject project) {
-		OperationCanceledException buildAborted = null;
-		try {
-			Import4diacProject.runFullBuild(project);
-		} catch (final OperationCanceledException e) {
-			buildAborted = e;
-		}
+		final var buildAborted = Import4diacProject.runFullBuild(project);
 		Import4diacProject.waitBuilderJobsComplete();
 		return buildAborted;
 	}
@@ -99,14 +94,16 @@ public abstract class AbstractMarkerCheckTask extends Task {
 		final long warnings = countSeverity(diagnostics, DiagnosticSeverity.WARNING);
 		final long infos = countSeverity(diagnostics, DiagnosticSeverity.INFO);
 
-		final String json = GSON.toJson(
-				new CheckOutput(task, project.getName(), system, errors == 0, errors, warnings, infos, diagnostics));
-
-		log(json, Project.MSG_INFO);
-		writeReport(json);
+		publishReport(new CheckOutput(task, project.getName(), system, errors == 0, errors, warnings, infos, diagnostics));
 
 		if (errors != 0) {
 			throw new BuildException(task + " failed with " + errors + " error(s)"); //$NON-NLS-1$ //$NON-NLS-2$
+		}
+	}
+
+	protected final void reportSuccess(final String task, final IProject project) {
+		if (reportFile != null) {
+			publishReport(new CheckOutput(task, project.getName(), null, true, 0, 0, 0, List.of()));
 		}
 	}
 
@@ -130,7 +127,9 @@ public abstract class AbstractMarkerCheckTask extends Task {
 		};
 	}
 
-	private void writeReport(final String json) {
+	private void publishReport(final CheckOutput report) {
+		final String json = GSON.toJson(report);
+		log(json, Project.MSG_INFO);
 		if (reportFile == null) {
 			return;
 		}
