@@ -268,48 +268,48 @@
        </colorDefinition>
        <colorDefinition
              categoryId="org.eclipse.fordiac.ide.themeCategory"
-             id="org.eclipse.fordiac.ide.ui.NatTableWarningCellBackground"
-             label="NatTable Warning Cell Background Color"
+             id="org.eclipse.fordiac.ide.ui.WarningCellBackground"
+             label="Warning Cell Background Color"
              value="244, 200, 45"
              isEditable="false">
              <!-- the label does not need to be translatable --> 
        </colorDefinition>
        <colorDefinition
              categoryId="org.eclipse.fordiac.ide.themeCategory"
-             id="org.eclipse.fordiac.ide.ui.NatTableWarningCellSelectionBackground"
-             label="NatTable Warning Cell Selection Background Color"
+             id="org.eclipse.fordiac.ide.ui.WarningCellSelectionBackground"
+             label="Warning Cell Selection Background Color"
              value="255, 235, 130"
              isEditable="false">
              <!-- the label does not need to be translatable --> 
        </colorDefinition>
        <colorDefinition
              categoryId="org.eclipse.fordiac.ide.themeCategory"
-             id="org.eclipse.fordiac.ide.ui.NatTableWarningCellForeground"
-             label="NatTable Warning Cell Foreground Color"
+             id="org.eclipse.fordiac.ide.ui.WarningCellForeground"
+             label="Warning Cell Foreground Color"
              value="0, 0, 0"
              isEditable="false">
              <!-- the label does not need to be translatable --> 
        </colorDefinition>
        <colorDefinition
              categoryId="org.eclipse.fordiac.ide.themeCategory"
-             id="org.eclipse.fordiac.ide.ui.NatTableErrorCellBackground"
-             label="NatTable Error Cell Background Color"
+             id="org.eclipse.fordiac.ide.ui.ErrorCellBackground"
+             label="Error Cell Background Color"
              value="255, 0, 128"
              isEditable="false">
              <!-- the label does not need to be translatable --> 
        </colorDefinition>
        <colorDefinition
              categoryId="org.eclipse.fordiac.ide.themeCategory"
-             id="org.eclipse.fordiac.ide.ui.NatTableErrorCellSelectionBackground"
-             label="NatTable Error Cell Selection Background Color"
+             id="org.eclipse.fordiac.ide.ui.ErrorCellSelectionBackground"
+             label="Error Cell Selection Background Color"
              value="255, 120, 185"
              isEditable="false">
              <!-- the label does not need to be translatable --> 
        </colorDefinition>
        <colorDefinition
              categoryId="org.eclipse.fordiac.ide.themeCategory"
-             id="org.eclipse.fordiac.ide.ui.NatTableErrorCellForeground"
-             label="NatTable Error Cell Foreground Color"
+             id="org.eclipse.fordiac.ide.ui.ErrorCellForeground"
+             label="Error Cell Foreground Color"
              value="0, 0, 0"
              isEditable="false">
              <!-- the label does not need to be translatable --> 

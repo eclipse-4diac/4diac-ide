@@ -39,12 +39,12 @@ final class FordiacNatTableConfiguration extends ModernNatTableThemeConfiguratio
 
 	private static final String DEFAULT_BG = "org.eclipse.fordiac.ide.ui.NatTableDefaultBackground"; //$NON-NLS-1$
 	private static final String DEFAULT_CELL_FG = "org.eclipse.fordiac.ide.ui.NatTableDefaultCellForeground"; //$NON-NLS-1$
-	private static final String ERROR_CELL_BG = "org.eclipse.fordiac.ide.ui.NatTableErrorCellBackground"; //$NON-NLS-1$
-	private static final String ERROR_CELL_SELECT_BG = "org.eclipse.fordiac.ide.ui.NatTableErrorCellSelectionBackground"; //$NON-NLS-1$
-	private static final String ERROR_CELL_FG = "org.eclipse.fordiac.ide.ui.NatTableErrorCellForeground"; //$NON-NLS-1$
-	private static final String WARNING_CELL_BG = "org.eclipse.fordiac.ide.ui.NatTableWarningCellBackground"; //$NON-NLS-1$
-	private static final String WARNING_CELL_SELECT_BG = "org.eclipse.fordiac.ide.ui.NatTableWarningCellSelectionBackground"; //$NON-NLS-1$
-	private static final String WARNING_CELL_FG = "org.eclipse.fordiac.ide.ui.NatTableWarningCellForeground"; //$NON-NLS-1$
+	private static final String ERROR_CELL_BG = "org.eclipse.fordiac.ide.ui.ErrorCellBackground"; //$NON-NLS-1$
+	private static final String ERROR_CELL_SELECT_BG = "org.eclipse.fordiac.ide.ui.ErrorCellSelectionBackground"; //$NON-NLS-1$
+	private static final String ERROR_CELL_FG = "org.eclipse.fordiac.ide.ui.ErrorCellForeground"; //$NON-NLS-1$
+	private static final String WARNING_CELL_BG = "org.eclipse.fordiac.ide.ui.WarningCellBackground"; //$NON-NLS-1$
+	private static final String WARNING_CELL_SELECT_BG = "org.eclipse.fordiac.ide.ui.WarningCellSelectionBackground"; //$NON-NLS-1$
+	private static final String WARNING_CELL_FG = "org.eclipse.fordiac.ide.ui.WarningCellForeground"; //$NON-NLS-1$
 
 	private final Color defaultCellFgColor;
 	private final Color errorCellBgColor;
