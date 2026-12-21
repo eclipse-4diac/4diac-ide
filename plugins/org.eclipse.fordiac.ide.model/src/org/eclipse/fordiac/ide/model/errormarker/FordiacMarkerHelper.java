@@ -164,7 +164,7 @@ public final class FordiacMarkerHelper {
 				getLocation(object), // [1] LOCATION
 				getTargetUriString(null, object), // [2] TARGET_URI
 				EcoreUtil.getURI(object.eClass()).toString(), // [3] TARGET_TYPE
-				feature != null ? EcoreUtil.getURI(feature).toString() : null // [4] TARGET_FEATURE
+				feature != null ? EcoreUtil.getURI(feature).toString() : "" // [4] TARGET_FEATURE //$NON-NLS-1$
 		), Stream.of(data)).toArray();
 	}
 
@@ -185,7 +185,8 @@ public final class FordiacMarkerHelper {
 	public static EStructuralFeature getDiagnosticFeature(final Diagnostic diagnostic) {
 		final List<?> data = diagnostic.getData();
 
-		if (data == null || data.size() <= 4 || !(data.get(4) instanceof final String featureUri)) {
+		if (data == null || data.size() <= 4 || !(data.get(4) instanceof final String featureUri)
+				|| featureUri.isBlank()) {
 			return null;
 		}
 
