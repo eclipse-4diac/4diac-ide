@@ -49,6 +49,10 @@ public class FordiacMarkerResolutionGenerator implements IMarkerResolutionGenera
 			new IMarkerResolution[] { new ChangePackageNameMarkerResolution(marker) };
 		case LibraryElementValidator.IINTERFACE_ELEMENT__VALIDATE_UNUSED ->
 			new IMarkerResolution[] { new DeleteInterfaceMarkerResolution(marker) };
+		case LibraryElementValidator.CONNECTION__VALIDATE_TYPE_MISMATCH ->
+			ChangeUntypedSubAppPinTypeMarkerResolution.isApplicableMarker(marker)
+					? new IMarkerResolution[] { new ChangeUntypedSubAppPinTypeMarkerResolution(marker) }
+					: new IMarkerResolution[0];
 		default -> new IMarkerResolution[0];
 		};
 	}
@@ -64,6 +68,8 @@ public class FordiacMarkerResolutionGenerator implements IMarkerResolutionGenera
 				LibraryElementValidator.LIBRARY_ELEMENT__VALIDATE_PACKAGE,
 				LibraryElementValidator.IINTERFACE_ELEMENT__VALIDATE_UNUSED ->
 			true;
+		case LibraryElementValidator.CONNECTION__VALIDATE_TYPE_MISMATCH ->
+			ChangeUntypedSubAppPinTypeMarkerResolution.isApplicableMarker(marker);
 		default -> false;
 		};
 	}

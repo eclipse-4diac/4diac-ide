@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FBType Name="FixedEndpoints">
+	<Identification Standard="61499-1" Description="Copyright (c) 2026 Martin Erich Jobst&#10; &#10;This program and the accompanying materials are made&#10;available under the terms of the Eclipse Public License 2.0&#10;which is available at https://www.eclipse.org/legal/epl-2.0/&#10;&#10;SPDX-License-Identifier: EPL-2.0">
+	</Identification>
+	<VersionInfo Version="1.0" Author="Martin Jobst" Date="2026-12-21">
+	</VersionInfo>
+	<CompilerInfo>
+	</CompilerInfo>
+	<InterfaceList>
+		<EventInputs>
+			<Event Name="REQ" Type="Event">
+				<With Var="badIn"/>
+				<With Var="goodIn"/>
+				<With Var="intIn"/>
+				<With Var="intArrayIn"/>
+				<With Var="intInOut"/>
+				<With Var="dintInOut"/>
+			</Event>
+		</EventInputs>
+		<EventOutputs>
+			<Event Name="CNF" Type="Event">
+				<With Var="badOut"/>
+				<With Var="goodOut"/>
+				<With Var="intOut"/>
+				<With Var="lintOut"/>
+				<With Var="anyIntOut"/>
+				<With Var="intInOut"/>
+				<With Var="dintInOut"/>
+			</Event>
+		</EventOutputs>
+		<InputVars>
+			<VarDeclaration Name="badIn" Type="BOOL"/>
+			<VarDeclaration Name="goodIn" Type="DINT"/>
+			<VarDeclaration Name="intIn" Type="INT"/>
+			<VarDeclaration Name="intArrayIn" Type="INT" ArraySize="0..3"/>
+		</InputVars>
+		<OutputVars>
+			<VarDeclaration Name="badOut" Type="BOOL"/>
+			<VarDeclaration Name="goodOut" Type="DINT"/>
+			<VarDeclaration Name="intOut" Type="INT"/>
+			<VarDeclaration Name="lintOut" Type="LINT"/>
+			<VarDeclaration Name="anyIntOut" Type="ANY_INT"/>
+		</OutputVars>
+		<InOutVars>
+			<VarDeclaration Name="intInOut" Type="INT"/>
+			<VarDeclaration Name="dintInOut" Type="DINT"/>
+		</InOutVars>
+	</InterfaceList>
+</FBType>

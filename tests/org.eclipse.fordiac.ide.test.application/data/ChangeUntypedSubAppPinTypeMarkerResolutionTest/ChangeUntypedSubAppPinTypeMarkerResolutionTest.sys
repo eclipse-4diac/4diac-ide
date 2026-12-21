@@ -1,0 +1,587 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<System Name="ChangeUntypedSubAppPinTypeMarkerResolutionTest">
+	<Identification Standard="61499-1" Description="Copyright (c) 2026 Martin Erich Jobst&#10; &#10;This program and the accompanying materials are made&#10;available under the terms of the Eclipse Public License 2.0&#10;which is available at https://www.eclipse.org/legal/epl-2.0/&#10;&#10;SPDX-License-Identifier: EPL-2.0">
+	</Identification>
+	<VersionInfo Version="1.0" Author="Martin Jobst" Date="2026-12-21">
+	</VersionInfo>
+	<CompilerInfo>
+	</CompilerInfo>
+	<Application Name="LeftSibling">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<OutputVars>
+						<VarDeclaration Name="pin" Type="DINT"/>
+					</OutputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork>
+					<SubApp Name="failed" x="0" y="0">
+						<SubAppInterfaceList>
+							<OutputVars>
+								<VarDeclaration Name="pin" Type="DINT"/>
+							</OutputVars>
+						</SubAppInterfaceList>
+						<SubAppNetwork>
+							<FB Name="endpoint" Type="FixedEndpoints" x="0" y="0">
+							</FB>
+							<DataConnections>
+								<Connection Source="endpoint.badOut" Destination="pin"/>
+								<Connection Source="endpoint.lintOut" Destination="pin"/>
+							</DataConnections>
+						</SubAppNetwork>
+						<Attribute Name="width" Type="LREAL" Value="3000"/>
+						<Attribute Name="height" Type="LREAL" Value="1700"/>
+					</SubApp>
+					<SubApp Name="successful" x="0" y="300">
+						<SubAppInterfaceList>
+							<OutputVars>
+								<VarDeclaration Name="pin" Type="DINT"/>
+							</OutputVars>
+						</SubAppInterfaceList>
+						<SubAppNetwork>
+							<FB Name="endpoint" Type="FixedEndpoints" x="0" y="0">
+							</FB>
+							<DataConnections>
+								<Connection Source="endpoint.goodOut" Destination="pin"/>
+							</DataConnections>
+						</SubAppNetwork>
+						<Attribute Name="width" Type="LREAL" Value="3000"/>
+						<Attribute Name="height" Type="LREAL" Value="1700"/>
+					</SubApp>
+					<DataConnections>
+						<Connection Source="failed.pin" Destination="pin"/>
+						<Connection Source="successful.pin" Destination="pin"/>
+					</DataConnections>
+				</SubAppNetwork>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="destination" Type="FixedEndpoints" x="300" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="root.pin" Destination="destination.intIn"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="RightSibling">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<InputVars>
+						<VarDeclaration Name="pin" Type="BOOL"/>
+					</InputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork>
+					<SubApp Name="failed" x="0" y="0">
+						<SubAppInterfaceList>
+							<InputVars>
+								<VarDeclaration Name="pin" Type="BOOL"/>
+							</InputVars>
+						</SubAppInterfaceList>
+						<SubAppNetwork>
+							<FB Name="endpoint" Type="FixedEndpoints" x="0" y="0">
+							</FB>
+							<DataConnections>
+								<Connection Source="pin" Destination="endpoint.badIn"/>
+								<Connection Source="pin" Destination="endpoint.intIn"/>
+							</DataConnections>
+						</SubAppNetwork>
+						<Attribute Name="width" Type="LREAL" Value="3000"/>
+						<Attribute Name="height" Type="LREAL" Value="1700"/>
+					</SubApp>
+					<SubApp Name="successful" x="0" y="300">
+						<SubAppInterfaceList>
+							<InputVars>
+								<VarDeclaration Name="pin" Type="BOOL"/>
+							</InputVars>
+						</SubAppInterfaceList>
+						<SubAppNetwork>
+							<FB Name="endpoint" Type="FixedEndpoints" x="0" y="0">
+							</FB>
+							<DataConnections>
+								<Connection Source="pin" Destination="endpoint.goodIn"/>
+							</DataConnections>
+						</SubAppNetwork>
+						<Attribute Name="width" Type="LREAL" Value="3000"/>
+						<Attribute Name="height" Type="LREAL" Value="1700"/>
+					</SubApp>
+					<DataConnections>
+						<Connection Source="pin" Destination="failed.pin"/>
+						<Connection Source="pin" Destination="successful.pin"/>
+					</DataConnections>
+				</SubAppNetwork>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="source" Type="FixedEndpoints" x="0" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="source.goodOut" Destination="root.pin"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="LeftRollback">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<OutputVars>
+						<VarDeclaration Name="pin" Type="DINT"/>
+					</OutputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork>
+					<SubApp Name="child" x="0" y="0">
+						<SubAppInterfaceList>
+							<OutputVars>
+								<VarDeclaration Name="pin" Type="DINT"/>
+							</OutputVars>
+						</SubAppInterfaceList>
+						<SubAppNetwork>
+							<FB Name="endpoint" Type="FixedEndpoints" x="0" y="0">
+							</FB>
+							<DataConnections>
+								<Connection Source="endpoint.badOut" Destination="pin"/>
+								<Connection Source="endpoint.lintOut" Destination="pin"/>
+							</DataConnections>
+						</SubAppNetwork>
+						<Attribute Name="width" Type="LREAL" Value="3000"/>
+						<Attribute Name="height" Type="LREAL" Value="1700"/>
+					</SubApp>
+					<DataConnections>
+						<Connection Source="child.pin" Destination="pin"/>
+					</DataConnections>
+				</SubAppNetwork>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="RightRollback">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<InputVars>
+						<VarDeclaration Name="pin" Type="DINT"/>
+					</InputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork>
+					<SubApp Name="child" x="0" y="0">
+						<SubAppInterfaceList>
+							<InputVars>
+								<VarDeclaration Name="pin" Type="DINT"/>
+							</InputVars>
+						</SubAppInterfaceList>
+						<SubAppNetwork>
+							<FB Name="endpoint" Type="FixedEndpoints" x="0" y="0">
+							</FB>
+							<DataConnections>
+								<Connection Source="pin" Destination="endpoint.badIn"/>
+								<Connection Source="pin" Destination="endpoint.intIn"/>
+							</DataConnections>
+						</SubAppNetwork>
+						<Attribute Name="width" Type="LREAL" Value="3000"/>
+						<Attribute Name="height" Type="LREAL" Value="1700"/>
+					</SubApp>
+					<DataConnections>
+						<Connection Source="pin" Destination="child.pin"/>
+					</DataConnections>
+				</SubAppNetwork>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="LeftSimple">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<OutputVars>
+						<VarDeclaration Name="pin" Type="DINT"/>
+						<VarDeclaration Name="boundedPin" Type="BOOL" ArraySize="0..3"/>
+					</OutputVars>
+					<InOutVars>
+						<VarDeclaration Name="inout" Type="BOOL"/>
+						<VarDeclaration Name="inoutExpression" Type="BOOL" ArraySize="0..1+2"/>
+						<VarDeclaration Name="inoutSymbolic" Type="BOOL" ArraySize="0..LIMIT"/>
+					</InOutVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork>
+					<SubApp Name="child" x="0" y="0">
+						<SubAppInterfaceList>
+							<OutputVars>
+								<VarDeclaration Name="pin" Type="DINT"/>
+							</OutputVars>
+						</SubAppInterfaceList>
+						<SubAppNetwork>
+							<FB Name="source" Type="FixedEndpoints" x="0" y="0">
+							</FB>
+							<DataConnections>
+								<Connection Source="source.intOut" Destination="pin"/>
+							</DataConnections>
+						</SubAppNetwork>
+						<Attribute Name="width" Type="LREAL" Value="3000"/>
+						<Attribute Name="height" Type="LREAL" Value="1700"/>
+					</SubApp>
+					<DataConnections>
+						<Connection Source="child.pin" Destination="pin"/>
+					</DataConnections>
+				</SubAppNetwork>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="destination" Type="FixedEndpoints" x="300" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="root.pin" Destination="destination.intIn"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="RightSimple">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<InputVars>
+						<VarDeclaration Name="pin" Type="BOOL"/>
+					</InputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork>
+					<SubApp Name="child" x="0" y="0">
+						<SubAppInterfaceList>
+							<InputVars>
+								<VarDeclaration Name="pin" Type="BOOL"/>
+							</InputVars>
+						</SubAppInterfaceList>
+						<SubAppNetwork>
+							<FB Name="destination" Type="FixedEndpoints" x="0" y="0">
+							</FB>
+							<DataConnections>
+								<Connection Source="pin" Destination="destination.goodIn"/>
+							</DataConnections>
+						</SubAppNetwork>
+						<Attribute Name="width" Type="LREAL" Value="3000"/>
+						<Attribute Name="height" Type="LREAL" Value="1700"/>
+					</SubApp>
+					<DataConnections>
+						<Connection Source="pin" Destination="child.pin"/>
+					</DataConnections>
+				</SubAppNetwork>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="source" Type="FixedEndpoints" x="0" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="source.goodOut" Destination="root.pin"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="RightInOutHeuristic">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<InputVars>
+						<VarDeclaration Name="pin" Type="BOOL"/>
+					</InputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork>
+					<SubApp Name="child" x="0" y="0">
+						<SubAppInterfaceList>
+							<InputVars>
+								<VarDeclaration Name="pin" Type="BOOL"/>
+							</InputVars>
+						</SubAppInterfaceList>
+						<SubAppNetwork>
+							<FB Name="destination" Type="FixedEndpoints" x="0" y="0">
+							</FB>
+							<DataConnections>
+								<Connection Source="pin" Destination="destination.intIn"/>
+							</DataConnections>
+						</SubAppNetwork>
+						<Attribute Name="width" Type="LREAL" Value="3000"/>
+						<Attribute Name="height" Type="LREAL" Value="1700"/>
+					</SubApp>
+					<DataConnections>
+						<Connection Source="pin" Destination="child.pin"/>
+					</DataConnections>
+				</SubAppNetwork>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="source" Type="FixedEndpoints" x="0" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="source.dintInOut" Destination="root.pin"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="ArrayMismatch">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<OutputVars>
+						<VarDeclaration Name="output" Type="BOOL" ArraySize="0..3"/>
+					</OutputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork/>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="destination" Type="FixedEndpoints" x="300" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="root.output" Destination="destination.intArrayIn"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="ArrayScalarToArray">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<OutputVars>
+						<VarDeclaration Name="output" Type="BOOL"/>
+					</OutputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork/>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="destination" Type="FixedEndpoints" x="300" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="root.output" Destination="destination.intArrayIn"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="ArrayArrayToScalar">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<OutputVars>
+						<VarDeclaration Name="output" Type="BOOL" ArraySize="0..3"/>
+					</OutputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork/>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="destination" Type="FixedEndpoints" x="300" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="root.output" Destination="destination.intIn"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="ArrayRankChange">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<OutputVars>
+						<VarDeclaration Name="output" Type="BOOL" ArraySize="0..3,0..1"/>
+					</OutputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork/>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="destination" Type="FixedEndpoints" x="300" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="root.output" Destination="destination.intArrayIn"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="BulkCompatibleMarkers">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<OutputVars>
+						<VarDeclaration Name="pin" Type="BOOL"/>
+					</OutputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork/>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="first" Type="FixedEndpoints" x="300" y="0">
+			</FB>
+			<FB Name="second" Type="FixedEndpoints" x="300" y="300">
+			</FB>
+			<DataConnections>
+				<Connection Source="root.pin" Destination="first.intIn"/>
+				<Connection Source="root.pin" Destination="second.intIn"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="BulkConflictingMarkers">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<OutputVars>
+						<VarDeclaration Name="pin" Type="DINT"/>
+					</OutputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork/>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="first" Type="FixedEndpoints" x="300" y="0">
+			</FB>
+			<FB Name="second" Type="FixedEndpoints" x="300" y="300">
+			</FB>
+			<DataConnections>
+				<Connection Source="root.pin" Destination="first.badIn"/>
+				<Connection Source="root.pin" Destination="second.intIn"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="MixedRejectedAllowedMarkers">
+		<SubAppNetwork>
+			<FB Name="source" Type="FixedEndpoints" x="0" y="0">
+			</FB>
+			<SubApp Name="root" x="300" y="0">
+				<SubAppInterfaceList>
+					<InputVars>
+						<VarDeclaration Name="rejectedPin" Type="BOOL"/>
+						<VarDeclaration Name="allowedPin" Type="BOOL"/>
+					</InputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork/>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<DataConnections>
+				<Connection Source="source.anyIntOut" Destination="root.rejectedPin"/>
+				<Connection Source="source.goodOut" Destination="root.allowedPin"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="GenericSourceMismatch">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<OutputVars>
+						<VarDeclaration Name="genericOut" Type="BOOL"/>
+					</OutputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork>
+					<FB Name="source" Type="FixedEndpoints" x="0" y="0">
+					</FB>
+					<DataConnections>
+						<Connection Source="source.anyIntOut" Destination="genericOut"/>
+					</DataConnections>
+				</SubAppNetwork>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="destination" Type="FixedEndpoints" x="300" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="root.genericOut" Destination="destination.intIn"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="GenericToGenericMismatch">
+		<SubAppNetwork>
+			<SubApp Name="root" x="300" y="0">
+				<SubAppInterfaceList>
+					<InputVars>
+						<VarDeclaration Name="pin" Type="ANY_INT"/>
+					</InputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork/>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="source" Type="FixedEndpoints" x="0" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="source.anyIntOut" Destination="root.pin"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="InOutMismatch">
+		<SubAppNetwork>
+			<FB Name="definer" Type="FixedEndpoints" x="0" y="0">
+			</FB>
+			<SubApp Name="root" x="300" y="0">
+				<SubAppInterfaceList>
+					<InOutVars>
+						<VarDeclaration Name="inout" Type="DINT"/>
+					</InOutVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork>
+				</SubAppNetwork>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<DataConnections>
+				<Connection Source="definer.intInOut" Destination="root.inout"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="InOutSourceMismatch">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<InOutVars>
+						<VarDeclaration Name="inout" Type="DINT"/>
+					</InOutVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork>
+				</SubAppNetwork>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="destination" Type="FixedEndpoints" x="300" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="root.inout" Destination="destination.intInOut"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="IncompatibleSourceMismatch">
+		<SubAppNetwork>
+			<SubApp Name="root" x="0" y="0">
+				<SubAppInterfaceList>
+					<OutputVars>
+						<VarDeclaration Name="output" Type="BOOL"/>
+					</OutputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork>
+					<FB Name="source" Type="FixedEndpoints" x="0" y="0">
+					</FB>
+					<DataConnections>
+						<Connection Source="source.badOut" Destination="output"/>
+					</DataConnections>
+				</SubAppNetwork>
+				<Attribute Name="width" Type="LREAL" Value="3000"/>
+				<Attribute Name="height" Type="LREAL" Value="1700"/>
+			</SubApp>
+			<FB Name="destination" Type="FixedEndpoints" x="300" y="0">
+			</FB>
+			<DataConnections>
+				<Connection Source="root.output" Destination="destination.intIn"/>
+			</DataConnections>
+		</SubAppNetwork>
+	</Application>
+	<Application Name="References">
+		<SubAppNetwork>
+			<SubApp Name="references" x="0" y="0">
+				<SubAppInterfaceList>
+					<OutputVars>
+						<VarDeclaration Name="BOOL" Type="BOOL"/>
+						<VarDeclaration Name="INT" Type="INT"/>
+						<VarDeclaration Name="LINT" Type="LINT"/>
+						<VarDeclaration Name="DINT" Type="DINT"/>
+						<VarDeclaration Name="wildcardInt" Type="INT" ArraySize="*"/>
+						<VarDeclaration Name="wildcardDint" Type="DINT" ArraySize="*"/>
+						<VarDeclaration Name="arrayDint" Type="DINT" ArraySize="0..3"/>
+						<VarDeclaration Name="expressionDint" Type="DINT" ArraySize="0..1+2"/>
+						<VarDeclaration Name="symbolicDint" Type="DINT" ArraySize="0..LIMIT"/>
+						<VarDeclaration Name="multidimensionalDint" Type="DINT" ArraySize="0..3,0..4"/>
+					</OutputVars>
+				</SubAppInterfaceList>
+				<SubAppNetwork/>
+			</SubApp>
+		</SubAppNetwork>
+	</Application>
+</System>
