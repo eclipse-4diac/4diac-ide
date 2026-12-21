@@ -17,18 +17,13 @@ import java.util.List;
 import java.util.Map;
 
 import org.eclipse.fordiac.ide.model.libraryElement.IInterfaceElement;
-import org.eclipse.gef.commands.Command;
+import org.eclipse.gef.commands.CompoundCommand;
 
-public class TransferCommentsOfConnectedPinsCommand extends Command {
-	private final Map<IInterfaceElement, List<IInterfaceElement>> commentsToCopy;
+public class TransferCommentsOfConnectedPinsCommand extends CompoundCommand {
 
 	public TransferCommentsOfConnectedPinsCommand(
 			final Map<IInterfaceElement, List<IInterfaceElement>> commentsToCopy) {
-		this.commentsToCopy = commentsToCopy;
-	}
-
-	@Override
-	public void execute() {
-		commentsToCopy.forEach((key, elements) -> elements.forEach(e -> e.setComment(key.getComment())));
+		commentsToCopy.forEach((source, targets) -> targets
+				.forEach(target -> add(new ChangeCommentCommand(target, source.getComment()))));
 	}
 }

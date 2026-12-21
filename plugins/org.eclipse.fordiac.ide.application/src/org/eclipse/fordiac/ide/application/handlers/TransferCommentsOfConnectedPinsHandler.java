@@ -28,32 +28,44 @@ import org.eclipse.gef.EditPart;
 import org.eclipse.gef.commands.CommandStack;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.ui.IEditorPart;
+import org.eclipse.ui.ISources;
 import org.eclipse.ui.handlers.HandlerUtil;
 
 public class TransferCommentsOfConnectedPinsHandler extends AbstractHandler {
 	@Override
 	public Object execute(final ExecutionEvent event) throws ExecutionException {
 		final IStructuredSelection sel = HandlerUtil.getCurrentStructuredSelection(event);
-		final Object element = ((EditPart) sel.getFirstElement()).getModel();
-
-		final Map<IInterfaceElement, List<IInterfaceElement>> commentsToCopy = new HashMap<>();
-		if (element instanceof final BlockFBNetworkElement fbnElement) {
-			commentsToCopy.putAll(findConnectedPins(fbnElement));
-		} else if (element instanceof final IInterfaceElement interfaceElement) {
-			if (interfaceElement.isIsInput()) {
-				commentsToCopy.put(interfaceElement,
-						interfaceElement.getInputConnections().stream().map(Connection::getSource).toList());
-
-			} else {
-				commentsToCopy.put(interfaceElement,
-						interfaceElement.getOutputConnections().stream().map(Connection::getDestination).toList());
-			}
-		}
-
 		final IEditorPart editor = HandlerUtil.getActiveEditor(event);
 		final CommandStack commandStack = editor.getAdapter(CommandStack.class);
-		commandStack.execute(new TransferCommentsOfConnectedPinsCommand(commentsToCopy));
+		commandStack.execute(new TransferCommentsOfConnectedPinsCommand(findConnectedPins(sel)));
 		return null;
+	}
+
+	@Override
+	public void setEnabled(final Object evaluationContext) {
+		final Object selection = HandlerUtil.getVariable(evaluationContext, ISources.ACTIVE_CURRENT_SELECTION_NAME);
+		setBaseEnabled(
+				selection instanceof final IStructuredSelection structSel && !findConnectedPins(structSel).isEmpty());
+	}
+
+	private static Map<IInterfaceElement, List<IInterfaceElement>> findConnectedPins(
+			final IStructuredSelection selection) {
+		if (selection.getFirstElement() instanceof final EditPart editPart) {
+			if (editPart.getModel() instanceof final BlockFBNetworkElement fbnElement) {
+				return findConnectedPins(fbnElement);
+			}
+			if (editPart.getModel() instanceof final IInterfaceElement interfaceElement) {
+				return findConnectedPins(interfaceElement);
+			}
+		}
+		return Map.of();
+	}
+
+	private static Map<IInterfaceElement, List<IInterfaceElement>> findConnectedPins(final IInterfaceElement pin) {
+		final List<IInterfaceElement> connectedPins = pin.isIsInput()
+				? pin.getInputConnections().stream().map(Connection::getSource).toList()
+				: pin.getOutputConnections().stream().map(Connection::getDestination).toList();
+		return connectedPins.isEmpty() ? Map.of() : Map.of(pin, connectedPins);
 	}
 
 	private static Map<IInterfaceElement, List<IInterfaceElement>> findConnectedPins(final BlockFBNetworkElement src) {
