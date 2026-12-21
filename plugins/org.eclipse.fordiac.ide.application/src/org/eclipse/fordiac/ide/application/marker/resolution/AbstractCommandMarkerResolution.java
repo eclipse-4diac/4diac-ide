@@ -61,7 +61,7 @@ import org.eclipse.ui.views.markers.WorkbenchMarkerResolution;
  */
 public abstract class AbstractCommandMarkerResolution<T extends EObject> extends WorkbenchMarkerResolution {
 
-	private static record LibraryElementInfo(LibraryElement libraryElement, CompoundCommand commands,
+	protected static record LibraryElementInfo(LibraryElement libraryElement, CompoundCommand commands,
 			Optional<IEditorPart> editor, boolean needsSave) {
 	}
 
@@ -259,7 +259,7 @@ public abstract class AbstractCommandMarkerResolution<T extends EObject> extends
 		return TypeLibraryManager.INSTANCE.getTypeLibrary(marker.getResource().getProject());
 	}
 
-	private LibraryElementInfo getOrCreateInfo(final IResource resource) {
+	protected LibraryElementInfo getOrCreateInfo(final IResource resource) {
 		return infos.computeIfAbsent(resource, this::createInfo);
 	}
 
@@ -291,7 +291,7 @@ public abstract class AbstractCommandMarkerResolution<T extends EObject> extends
 		return Optional.empty();
 	}
 
-	private final T getElement(final IMarker marker, final LibraryElement libraryElement) {
+	protected final T getElement(final IMarker marker, final LibraryElement libraryElement) {
 		final EObject element = FordiacErrorMarker.getTargetRelative(marker, libraryElement);
 		if (elementClass.isInstance(element)) {
 			return elementClass.cast(element);

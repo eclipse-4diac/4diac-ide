@@ -23,6 +23,8 @@ import java.util.stream.Collectors;
 import org.eclipse.emf.common.util.BasicDiagnostic;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.common.util.DiagnosticChain;
+import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.fordiac.ide.model.LibraryElementTags;
 import org.eclipse.fordiac.ide.model.Messages;
 import org.eclipse.fordiac.ide.model.data.AnyStringType;
@@ -31,6 +33,7 @@ import org.eclipse.fordiac.ide.model.datatype.helper.IecTypes.ElementaryTypes;
 import org.eclipse.fordiac.ide.model.datatype.helper.IecTypes.GenericTypes;
 import org.eclipse.fordiac.ide.model.datatype.helper.InternalAttributeDeclarations;
 import org.eclipse.fordiac.ide.model.errormarker.FordiacMarkerHelper;
+import org.eclipse.fordiac.ide.model.helpers.PackageNameHelper;
 import org.eclipse.fordiac.ide.model.helpers.VarInOutHelper;
 import org.eclipse.fordiac.ide.model.libraryElement.BlockFBNetworkElement;
 import org.eclipse.fordiac.ide.model.libraryElement.Connection;
@@ -38,6 +41,7 @@ import org.eclipse.fordiac.ide.model.libraryElement.ErrorMarkerFBNElement;
 import org.eclipse.fordiac.ide.model.libraryElement.ErrorMarkerInterface;
 import org.eclipse.fordiac.ide.model.libraryElement.IInterfaceElement;
 import org.eclipse.fordiac.ide.model.libraryElement.INamedElement;
+import org.eclipse.fordiac.ide.model.libraryElement.InterfaceList;
 import org.eclipse.fordiac.ide.model.libraryElement.LibraryElementPackage;
 import org.eclipse.fordiac.ide.model.libraryElement.VarDeclaration;
 import org.eclipse.fordiac.ide.model.libraryElement.util.LibraryElementValidator;
@@ -236,7 +240,7 @@ public class ConnectionAnnotations {
 				LibraryElementValidator.CONNECTION__VALIDATE_TYPE_MISMATCH, MessageFormat.format(message, //
 						connection.getSource().getQualifiedName(), connection.getSource().getFullTypeName(),
 						connection.getDestination().getQualifiedName(), connection.getDestination().getFullTypeName()),
-				FordiacMarkerHelper.getDiagnosticData(connection));
+				getTypeMismatchDiagnosticData(connection));
 	}
 
 	private static BasicDiagnostic createInOutTypeMismatchDiagnostic(final String message,
@@ -254,7 +258,35 @@ public class ConnectionAnnotations {
 						definingVar.getQualifiedName(), definingVar.getFullTypeName(), //
 						destination.getQualifiedName(), destination.getFullTypeName(),
 						path.isEmpty() ? "" : pathString), //$NON-NLS-1$
-				FordiacMarkerHelper.getDiagnosticData(connection));
+				getTypeMismatchDiagnosticData(connection));
+	}
+
+	private static Object[] getTypeMismatchDiagnosticData(final Connection connection) {
+		return FordiacMarkerHelper.getDiagnosticData(connection, //
+				PackageNameHelper.getFullTypeName(connection.getSource().getType()), // source type name
+				PackageNameHelper.getFullTypeName(connection.getDestination().getType()), // destination type name
+				getContainerClass(connection.getSource()), // source container
+				getContainerClass(connection.getDestination()), // destination immediate container
+				getImmediateContainerClass(connection.getSource()), // source immediate container
+				getImmediateContainerClass(connection.getDestination()) // destination container
+		);
+	}
+
+	private static String getContainerClass(final IInterfaceElement element) {
+		final InterfaceList interfaceList = element.getInterfaceList();
+		if (interfaceList == null) {
+			return ""; //$NON-NLS-1$
+		}
+		final EObject container = interfaceList.eContainer();
+		if (container == null) {
+			return ""; //$NON-NLS-1$
+		}
+		return EcoreUtil.getURI(container.eClass()).toString();
+	}
+
+	private static String getImmediateContainerClass(final IInterfaceElement element) {
+		final EObject container = element.eContainer();
+		return container != null ? EcoreUtil.getURI(container.eClass()).toString() : ""; //$NON-NLS-1$
 	}
 
 	public static boolean validateMappedVarInOutsDoNotCrossResourceBoundaries(final Connection connection,

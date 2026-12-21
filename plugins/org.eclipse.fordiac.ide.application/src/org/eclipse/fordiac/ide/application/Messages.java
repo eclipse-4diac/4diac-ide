@@ -326,6 +326,44 @@ public final class Messages extends NLS {
 	public static String ChangeName_NoTypeEntryError;
 	public static String ChangeName_NoTypeError;
 
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_BothAdaptable;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_CannotLoad;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_CannotResolveConnection;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_ConflictingTypes;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_ConflictingTypes2;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_Description;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_ErrorDialogMessage;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_ErrorDialogMessageNoChanges;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_ErrorDialogTitle;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_ErrorMessage;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_GenericChange;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_InvalidConnection;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_InvalidDestination;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_InvalidSource;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_InvalidType;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_Label;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_NeitherAdaptable;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_ProceedButton;
+
+	public static String ChangeUntypedSubAppPinTypeMarkerResolution_Unknown;
+
 	static {
 		// initialize resource bundle
 		NLS.initializeMessages(BUNDLE_NAME, Messages.class);

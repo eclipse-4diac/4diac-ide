@@ -1,0 +1,20 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: Application Tests
+Bundle-SymbolicName: org.eclipse.fordiac.ide.test.application
+Bundle-Version: 3.0.0.qualifier
+Automatic-Module-Name: org.eclipse.fordiac.ide.test.application
+Bundle-RequiredExecutionEnvironment: JavaSE-25
+Bundle-Vendor: Eclipse 4diac
+Require-Bundle: org.eclipse.core.resources,
+ org.eclipse.core.runtime,
+ org.eclipse.gef,
+ org.eclipse.jface,
+ org.eclipse.fordiac.ide.model,
+ org.eclipse.fordiac.ide.application,
+ org.eclipse.fordiac.ide.systemmanagement,
+ org.eclipse.fordiac.ide.test.model
+Import-Package: org.junit.jupiter.api;version="[6.0.0,7.0.0)",
+ org.junit.jupiter.api.function;version="[6.0.0,7.0.0)",
+ org.junit.jupiter.params;version="[6.0.0,7.0.0)",
+ org.junit.jupiter.params.provider;version="[6.0.0,7.0.0)"
