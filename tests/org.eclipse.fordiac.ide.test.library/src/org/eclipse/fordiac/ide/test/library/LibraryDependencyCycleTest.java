@@ -15,6 +15,7 @@ package org.eclipse.fordiac.ide.test.library;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -1222,6 +1223,34 @@ class LibraryDependencyCycleTest {
 		assertEquals(List.of(STOPPED_MESSAGE + STOPPED_END), errors());
 		assertLinked("cyc44k", V1); //$NON-NLS-1$
 		assertNotLinked("cyc44a", "cyc44b", "cyc44x"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+	}
+
+	@Test
+	@Timeout(120)
+	void testResolutionStoppedToLimitItsMemoryReportsTheStopAndABrokenLink() throws Exception {
+		LibraryTestFixtures.createLibrary("cyc60k", V1); //$NON-NLS-1$
+		createOscillation("cyc60"); //$NON-NLS-1$
+		requireAndBuild("cyc60k", V1); //$NON-NLS-1$
+		// the link of k points to a folder that does not exist
+		final var link = project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder("cyc60k"); //$NON-NLS-1$
+		link.createLink(link.getLocation().append("missing"), //$NON-NLS-1$
+				IResource.REPLACE | IResource.ALLOW_MISSING_LOCAL, null);
+
+		final var manifest = ManifestHelper.getContainerManifest(project);
+		manifest.getDependencies().getRequired().clear();
+		for (final String name : List.of("cyc60a", "cyc60b", "cyc60x")) { //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+			ManifestHelper.addDependency(manifest, ManifestHelper.createRequired(name, ANY));
+		}
+		ManifestHelper.saveManifest(manifest);
+		// the broken link still aborts the build
+		assertThrows(OperationCanceledException.class, () -> buildWithHistoryLimit("1")); //$NON-NLS-1$
+		LibraryTestFixtures.waitForBuild();
+
+		assertEquals(List.of(STOPPED_MESSAGE + STOPPED_END), errors());
+		final IMarker[] linkMarkers = link.findMarkers(FordiacErrorMarker.LIBRARY_MARKER, true, IResource.DEPTH_ZERO);
+		assertEquals(1, linkMarkers.length);
+		final String location = linkMarkers[0].getAttribute(IMarker.LOCATION, ""); //$NON-NLS-1$
+		assertTrue(location.startsWith("Library: cyc60k "), location); //$NON-NLS-1$
 	}
 
 	@Test

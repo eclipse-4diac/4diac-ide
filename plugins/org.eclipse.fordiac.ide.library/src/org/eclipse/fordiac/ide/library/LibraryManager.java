@@ -788,8 +788,11 @@ public enum LibraryManager {
 			progress.worked(2);
 		}
 
-		// check if imported library links are broken
-		checkLinkedLibraries(project, progress.split(1));
+		// check if imported library links are broken; a stopped resolution does it
+		// after publishing its markers, so that a broken link does not hide the stop
+		if (!stopped) {
+			checkLinkedLibraries(project, progress.split(1));
+		}
 
 		if (!stopped && PreferenceProvider.getBoolean(LibraryPreferenceConstants.LIBRARY_PREFERENCES_ID,
 				LibraryPreferenceConstants.FORCE_LOAD_DEPENDENCIES, false, project)) {
@@ -835,6 +838,10 @@ public enum LibraryManager {
 
 		FordiacMarkerHelper.updateMarkers(project.getFile(MANIFEST), FordiacErrorMarker.LIBRARY_MARKER, markerList,
 				true);
+
+		if (stopped) {
+			checkLinkedLibraries(project, progress.split(1));
+		}
 
 		TypeLibraryManager.INSTANCE.getTypeLibrary(project).refresh();
 	}
