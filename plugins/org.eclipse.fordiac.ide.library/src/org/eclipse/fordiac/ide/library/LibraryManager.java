@@ -1284,8 +1284,12 @@ public enum LibraryManager {
 	 * version it contains: a library that is added, removed or replaced by another
 	 * version during the resolution changes the state. The content of a library
 	 * version (its requirements) is read from its folder and is not part of the
-	 * state: it must not change during one resolution. Only the SHA-256 digest of
-	 * the state is recorded (see {@link #digest}).
+	 * state: it must not change during one resolution. This is not checked: a
+	 * manifest that is replaced under the same version while a resolution runs (for
+	 * example by an update in another project) does not change the state, so a
+	 * repeated state can be found and libraries be reported although their new
+	 * requirements would resolve. Only the SHA-256 digest of the state is recorded
+	 * (see {@link #digest}).
 	 */
 	private String visitState(final LibraryManagerData data, final String symbolicName, final Set<String> queue) {
 		final StringBuilder state = new StringBuilder(symbolicName).append('\n');
