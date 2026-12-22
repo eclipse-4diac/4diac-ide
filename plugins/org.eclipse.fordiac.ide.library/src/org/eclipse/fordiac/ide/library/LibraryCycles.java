@@ -32,7 +32,7 @@ import java.util.function.Predicate;
  * A graph maps the name of a library to the names of the libraries it requires.
  * A library that only occurs as a requirement is part of the graph as well.
  */
-public final class LibraryCycles {
+final class LibraryCycles {
 
 	/**
 	 * The strongly connected components of a graph in a form that can be asked for

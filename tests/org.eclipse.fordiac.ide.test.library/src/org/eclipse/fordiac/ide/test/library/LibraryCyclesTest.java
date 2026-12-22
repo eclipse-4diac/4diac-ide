@@ -15,6 +15,7 @@ package org.eclipse.fordiac.ide.test.library;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -32,7 +33,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import org.eclipse.fordiac.ide.library.LibraryCycles;
+import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -66,13 +67,37 @@ class LibraryCyclesTest {
 		return IntStream.range(0, size).mapToObj(i -> name(prefix, i)).toList();
 	}
 
+	// the class under test is package private, so it is called by reflection
+	private static Object invoke(final String method, final Class<?>[] types, final Object... arguments) {
+		try {
+			final Method result = Class.forName("org.eclipse.fordiac.ide.library.LibraryCycles", false, //$NON-NLS-1$
+					LibraryManager.class.getClassLoader()).getDeclaredMethod(method, types);
+			result.setAccessible(true);
+			return result.invoke(null, arguments);
+		} catch (final ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private static Map<String, Set<String>> requirementsOnCycles(final Map<String, Set<String>> graph) {
+		return (Map<String, Set<String>>) invoke("requirementsOnCycles", new Class<?>[] { Map.class }, graph); //$NON-NLS-1$
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<List<String>> upstreamCycles(final Map<String, Set<String>> graph,
+			final Predicate<List<String>> wanted) {
+		return (List<List<String>>) invoke("upstreamCycles", new Class<?>[] { Map.class, Predicate.class }, graph, //$NON-NLS-1$
+				wanted);
+	}
+
 	@Test
 	@Timeout(10)
 	void testChainOfFourThousandLibrariesHasNoCycle() {
 		final Map<String, Set<String>> graph = new TreeMap<>();
 		chain(graph, "c", 4000); //$NON-NLS-1$
-		assertTrue(LibraryCycles.upstreamCycles(graph, _ -> true).isEmpty());
-		assertTrue(LibraryCycles.requirementsOnCycles(graph).isEmpty());
+		assertTrue(upstreamCycles(graph, _ -> true).isEmpty());
+		assertTrue(requirementsOnCycles(graph).isEmpty());
 	}
 
 	@Test
@@ -80,8 +105,8 @@ class LibraryCyclesTest {
 	void testRingOfTwoThousandLibrariesIsOneCycle() {
 		final Map<String, Set<String>> graph = new TreeMap<>();
 		ring(graph, "r", 2000); //$NON-NLS-1$
-		assertEquals(List.of(names("r", 2000)), LibraryCycles.upstreamCycles(graph, _ -> true)); //$NON-NLS-1$
-		assertEquals(graph.toString(), LibraryCycles.requirementsOnCycles(graph).toString());
+		assertEquals(List.of(names("r", 2000)), upstreamCycles(graph, _ -> true)); //$NON-NLS-1$
+		assertEquals(graph.toString(), requirementsOnCycles(graph).toString());
 	}
 
 	@Test
@@ -91,12 +116,12 @@ class LibraryCyclesTest {
 		ring(graph, "a", 1000); //$NON-NLS-1$
 		ring(graph, "b", 1000); //$NON-NLS-1$
 		edge(graph, name("a", 500), name("b", 0)); //$NON-NLS-1$ //$NON-NLS-2$
-		assertEquals(List.of(names("a", 1000)), LibraryCycles.upstreamCycles(graph, _ -> true)); //$NON-NLS-1$
+		assertEquals(List.of(names("a", 1000)), upstreamCycles(graph, _ -> true)); //$NON-NLS-1$
 		// the bridge is no cycle
-		assertEquals(2000, LibraryCycles.requirementsOnCycles(graph).values().stream().mapToInt(Set::size).sum());
+		assertEquals(2000, requirementsOnCycles(graph).values().stream().mapToInt(Set::size).sum());
 		// a ring that is not wanted does not hide the one behind it
 		assertEquals(List.of(names("b", 1000)), //$NON-NLS-1$
-				LibraryCycles.upstreamCycles(graph, cycle -> cycle.get(0).startsWith("b"))); //$NON-NLS-1$
+				upstreamCycles(graph, cycle -> cycle.get(0).startsWith("b"))); //$NON-NLS-1$
 	}
 
 	@Test
@@ -107,7 +132,7 @@ class LibraryCyclesTest {
 		ring(graph, "b", 3); //$NON-NLS-1$
 		edge(graph, name("a", 1), "middle"); //$NON-NLS-1$ //$NON-NLS-2$
 		edge(graph, "middle", name("b", 2)); //$NON-NLS-1$ //$NON-NLS-2$
-		assertEquals(List.of(names("a", 3)), LibraryCycles.upstreamCycles(graph, _ -> true)); //$NON-NLS-1$
+		assertEquals(List.of(names("a", 3)), upstreamCycles(graph, _ -> true)); //$NON-NLS-1$
 	}
 
 	@Test
@@ -115,8 +140,8 @@ class LibraryCyclesTest {
 	void testLibraryThatRequiresItselfIsACycleButNotARequirementOnACycle() {
 		final Map<String, Set<String>> graph = new TreeMap<>();
 		edge(graph, "x", "x"); //$NON-NLS-1$ //$NON-NLS-2$
-		assertEquals(List.of(List.of("x")), LibraryCycles.upstreamCycles(graph, _ -> true)); //$NON-NLS-1$ //$NON-NLS-2$
-		assertTrue(LibraryCycles.requirementsOnCycles(graph).isEmpty());
+		assertEquals(List.of(List.of("x")), upstreamCycles(graph, _ -> true)); //$NON-NLS-1$ //$NON-NLS-2$
+		assertTrue(requirementsOnCycles(graph).isEmpty());
 	}
 
 	@Test
@@ -125,7 +150,7 @@ class LibraryCyclesTest {
 		final Map<String, Set<String>> graph = new TreeMap<>();
 		ring(graph, "r", 3); //$NON-NLS-1$
 		edge(graph, name("r", 1), name("r", 1)); //$NON-NLS-1$
-		assertEquals(graph.toString(), LibraryCycles.requirementsOnCycles(graph).toString());
+		assertEquals(graph.toString(), requirementsOnCycles(graph).toString());
 	}
 
 	@Test
@@ -137,8 +162,8 @@ class LibraryCyclesTest {
 		edge(graph, name("in", 1999), name("r", 7)); //$NON-NLS-1$ //$NON-NLS-2$
 		edge(graph, name("r", 9), name("out", 0)); //$NON-NLS-1$ //$NON-NLS-2$
 		chain(graph, "out", 2000); //$NON-NLS-1$
-		assertEquals(List.of(names("r", 1500)), LibraryCycles.upstreamCycles(graph, _ -> true)); //$NON-NLS-1$
-		final Map<String, Set<String>> cyclic = LibraryCycles.requirementsOnCycles(graph);
+		assertEquals(List.of(names("r", 1500)), upstreamCycles(graph, _ -> true)); //$NON-NLS-1$
+		final Map<String, Set<String>> cyclic = requirementsOnCycles(graph);
 		assertEquals(1500, cyclic.values().stream().mapToInt(Set::size).sum());
 		assertTrue(cyclic.keySet().stream().allMatch(name -> name.startsWith("r"))); //$NON-NLS-1$
 	}
@@ -161,14 +186,14 @@ class LibraryCyclesTest {
 			}
 			final String info = "round " + round + " " + graph; //$NON-NLS-1$ //$NON-NLS-2$
 			assertEquals(Oracle.requirementsOnCycles(graph).toString(),
-					LibraryCycles.requirementsOnCycles(graph).toString(), info);
+					requirementsOnCycles(graph).toString(), info);
 			final Set<String> some = IntStream.range(0, size).filter(_ -> random.nextBoolean())
 					.mapToObj(i -> name("n", i)).collect(Collectors.toSet()); //$NON-NLS-1$
 			final List<Predicate<List<String>>> filters = List.of(_ -> true,
 					cycle -> cycle.stream().anyMatch(some::contains), cycle -> cycle.size() > 1, _ -> false);
 			for (final Predicate<List<String>> filter : filters) {
 				assertEquals(Oracle.upstreamCycles(graph, filter).toString(),
-						LibraryCycles.upstreamCycles(graph, filter).toString(), info + " " + some); //$NON-NLS-1$
+						upstreamCycles(graph, filter).toString(), info + " " + some); //$NON-NLS-1$
 			}
 		}
 	}
