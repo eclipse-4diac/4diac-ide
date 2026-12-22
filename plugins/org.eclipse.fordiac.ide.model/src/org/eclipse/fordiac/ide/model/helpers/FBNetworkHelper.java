@@ -351,28 +351,6 @@ public final class FBNetworkHelper {
 		throw new IllegalStateException("FBNetworkHelper is a utility class that can not be instantiated"); //$NON-NLS-1$
 	}
 
-	public static void loadSubappNetwork(final FBNetworkElement network) {
-		if (network instanceof final SubApp subApp) {
-			subApp.loadSubAppNetwork();
-			parseSubNetworks(subApp.getSubAppNetwork().getNetworkElements());
-		} else if (network instanceof final CFBInstance cFB) {
-			cFB.loadCFBNetwork();
-			parseSubNetworks(cFB.getCfbNetwork().getNetworkElements());
-		}
-	}
-
-	private static void parseSubNetworks(final List<FBNetworkElement> networkElements) {
-		for (final FBNetworkElement fbe : networkElements) {
-			if (hasNetwork(fbe)) {
-				loadSubappNetwork(fbe);
-			}
-		}
-	}
-
-	private static boolean hasNetwork(final FBNetworkElement networkElement) {
-		return ((networkElement instanceof SubApp) || (networkElement instanceof CFBInstance));
-	}
-
 	/**
 	 * Got through the containment of the FB and generate a name for all containers
 	 * the FB is contained in up to the application or the device (e.g.,
