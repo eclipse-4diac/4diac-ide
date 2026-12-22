@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -1251,6 +1253,51 @@ class LibraryDependencyCycleTest {
 		assertEquals(1, linkMarkers.length);
 		final String location = linkMarkers[0].getAttribute(IMarker.LOCATION, ""); //$NON-NLS-1$
 		assertTrue(location.startsWith("Library: cyc60k "), location); //$NON-NLS-1$
+	}
+
+	@Test
+	@Timeout(120)
+	void testManifestReplacedBeforeARepeatedStateIsReadAgain() throws Exception {
+		createOscillation("cyc61"); //$NON-NLS-1$
+		// while b is resolved the second time, its installed version is replaced by
+		// one that requires nothing, as an update in another project can do. This
+		// happens at the next check for cancellation: after the old manifest was read
+		// and before the resolution finds that it repeats
+		final NullProgressMonitor monitor = new NullProgressMonitor() {
+			private int resolutionsOfB;
+			private boolean replaced;
+
+			@Override
+			public void setTaskName(final String name) {
+				if (name.endsWith("cyc61b")) { //$NON-NLS-1$
+					resolutionsOfB++;
+				}
+			}
+
+			@Override
+			public boolean isCanceled() {
+				if (resolutionsOfB == 2 && !replaced) {
+					replaced = true;
+					try {
+						LibraryTestFixtures.createLibrary("cyc61b", V1); //$NON-NLS-1$
+					} catch (final IOException e) {
+						throw new UncheckedIOException(e);
+					}
+				}
+				return super.isCanceled();
+			}
+		};
+		final var manifest = ManifestHelper.getContainerManifest(project);
+		ManifestHelper.addDependency(manifest, ManifestHelper.createRequired("cyc61a", ANY)); //$NON-NLS-1$
+		ManifestHelper.addDependency(manifest, ManifestHelper.createRequired("cyc61x", ANY)); //$NON-NLS-1$
+		ManifestHelper.saveManifest(manifest);
+		project.build(IncrementalProjectBuilder.FULL_BUILD, monitor);
+		LibraryTestFixtures.waitForBuild();
+
+		assertEquals(List.of(), errors());
+		assertLinked("cyc61a", V2); //$NON-NLS-1$
+		assertLinked("cyc61b", V1); //$NON-NLS-1$
+		assertLinked("cyc61x", V1); //$NON-NLS-1$
 	}
 
 	@Test

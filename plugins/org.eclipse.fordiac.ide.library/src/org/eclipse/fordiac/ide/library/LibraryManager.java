@@ -914,8 +914,12 @@ public enum LibraryManager {
 							Integer.valueOf(trace.size()));
 					history += STATE_BYTES;
 					if (before != null) {
-						// the resolution returns to a state it had before and does not end
-						blockUnstable(data, queue, trace.subList(before.intValue(), trace.size()));
+						// the resolution returns to a state it had before and does not end, unless a
+						// manifest was replaced since its library was visited
+						final List<Visit> window = trace.subList(before.intValue(), trace.size());
+						if (window.stream().map(Visit::resolved).allMatch(this::hasCurrentRequirements)) {
+							blockUnstable(data, queue, window);
+						}
 						states.clear();
 						trace.clear();
 						history = 0;
@@ -1280,16 +1284,15 @@ public enum LibraryManager {
 	 * (the library, the registry of the libraries, the blocked libraries, the
 	 * causes and resolved versions of all libraries and the libraries that are
 	 * still to be visited in their order). From the same state the resolution goes
-	 * the same way again. The registry is part of the state with every library
-	 * version it contains: a library that is added, removed or replaced by another
-	 * version during the resolution changes the state. The content of a library
-	 * version (its requirements) is read from its folder and is not part of the
-	 * state: it must not change during one resolution. This is not checked: a
+	 * the same way again, as long as the content of the libraries stays the same.
+	 * The registry is part of the state with every library version it contains: a
+	 * library that is added, removed or replaced by another version during the
+	 * resolution changes the state. The content of a library version (its
+	 * requirements) is read from its folder and is not part of the state. A
 	 * manifest that is replaced under the same version while a resolution runs (for
-	 * example by an update in another project) need not change the state. In that
-	 * case a repeated state can be found and libraries be reported although their
-	 * new requirements would resolve. Only the SHA-256 digest of the state is
-	 * recorded (see {@link #digest}).
+	 * example by an update in another project) need not change the state, therefore
+	 * a repeated state is checked with {@link #hasCurrentRequirements}. Only the
+	 * SHA-256 digest of the state is recorded (see {@link #digest}).
 	 */
 	private String visitState(final LibraryManagerData data, final String symbolicName, final Set<String> queue) {
 		final StringBuilder state = new StringBuilder(symbolicName).append('\n');
@@ -1305,6 +1308,20 @@ public enum LibraryManager {
 			state.append(rnode == null ? "" : rnode.getVersion()).append('\n'); //$NON-NLS-1$
 		});
 		return state.append(queue).toString();
+	}
+
+	/**
+	 * Whether the folder of a resolved library still has the requirements that the
+	 * resolution read from it.
+	 */
+	private boolean hasCurrentRequirements(final ResolveNode rnode) {
+		// no folder: not resolved, or provided by a referenced project
+		if (rnode == null || rnode.getUri() == null) {
+			return true;
+		}
+		final var libs = stdlibraries.containsKey(rnode.getSymbolicName()) ? stdlibraries : libraries;
+		final LibraryRecord record = getLibraryRecord(libs, rnode.getSymbolicName(), rnode.getUri());
+		return record != null && new ResolveNode(record).getDependencies().equals(rnode.getDependencies());
 	}
 
 	private void importDependencyNodes(final IProject project, final LibraryManagerData data,
