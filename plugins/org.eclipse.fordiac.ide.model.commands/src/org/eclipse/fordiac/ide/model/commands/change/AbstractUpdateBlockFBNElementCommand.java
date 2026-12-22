@@ -460,11 +460,11 @@ public abstract class AbstractUpdateBlockFBNElementCommand extends Command
 				&& updatedSelected.isIsInput() != oldIE.isIsInput()) {
 			updatedSelected = varDecl.getInOutVarOpposite();
 		}
-		if (updatedSelected == null || updatedSelected.isIsInput() != oldIE.isIsInput()) {
+		if (updatedSelected == null || !isValidNewPin(oldIE, updatedSelected)) {
 			// check if we can get an error marker for the element with the full name
 			updatedSelected = newElement.getInterface()
 					.getInterfaceElement(List.of(oldIE.getRelativeName(oldIE.getBlockFBNetworkElement())));
-			if (updatedSelected == null || updatedSelected.isIsInput() != oldIE.isIsInput()) {
+			if (updatedSelected == null || !isValidNewPin(oldIE, updatedSelected)) {
 				// create an error marker to serve as target
 				updatedSelected = createMissingMarker(oldIE, newElement);
 			}
@@ -474,6 +474,26 @@ public abstract class AbstractUpdateBlockFBNElementCommand extends Command
 			updatedSelected.setVisible(true);
 		}
 		return updatedSelected;
+	}
+
+	private static boolean isValidNewPin(final IInterfaceElement oldIE, final IInterfaceElement updatedSelected) {
+		if (updatedSelected.isIsInput() == oldIE.isIsInput()) {
+			// if we are at the same fb side check type compatibility
+			if (oldIE instanceof ErrorMarkerInterface) {
+				return getPinValue(oldIE) == null || updatedSelected instanceof VarDeclaration;
+			}
+			return oldIE.getClass() == updatedSelected.getClass();
+		}
+
+		// on old pin that is an error marker which has no connections, and
+		// has the same name is a valid pin as we can not store the input output
+		// information for these pins in the XML file
+		if (oldIE instanceof ErrorMarkerInterface && oldIE.getInputConnections().isEmpty()
+				&& oldIE.getOutputConnections().isEmpty()) {
+			return getPinValue(oldIE) == null || updatedSelected instanceof VarDeclaration;
+		}
+
+		return false;
 	}
 
 	private static ErrorMarkerInterface createMissingMarker(final IInterfaceElement oldInterface,
