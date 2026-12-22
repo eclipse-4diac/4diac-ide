@@ -55,7 +55,6 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -1109,7 +1108,7 @@ public enum LibraryManager {
 	 */
 	private static boolean blockCycles(final LibraryManagerData data, final Set<String> queue) {
 		final Map<String, Set<String>> graph = requirementGraph(data, true);
-		final List<List<String>> cycles = upstreamCycles(graph, _ -> true);
+		final List<List<String>> cycles = LibraryCycles.upstreamCycles(graph, _ -> true);
 		for (final List<String> cycle : cycles) {
 			data.reports().put(cycleMessage(data, graph, cycle), cycle.get(0));
 			block(data, queue, cycle);
@@ -1146,17 +1145,13 @@ public enum LibraryManager {
 		requirementGraph(data, false)
 				.forEach((name, others) -> others.stream().filter(other -> holds(versions, name, other))
 						.forEach(other -> current.computeIfAbsent(name, _ -> new TreeSet<>()).add(other)));
-		final Map<String, Set<String>> reach = new HashMap<>();
-		current.keySet().forEach(name -> reach.put(name, reachable(current, name).keySet()));
-		final Map<String, Set<String>> graph = new TreeMap<>();
-		current.forEach(
-				(name, others) -> others.stream().filter(other -> reach.getOrDefault(other, Set.of()).contains(name))
-						.forEach(other -> graph.computeIfAbsent(name, _ -> new TreeSet<>()).add(other)));
+		final Map<String, Set<String>> graph = LibraryCycles.requirementsOnCycles(current);
 		window.forEach(visit -> visit.affected().stream()
 				.filter(name -> !name.equals(visit.symbolicName()) && !data.blocked().contains(name))
 				.forEach(name -> graph.computeIfAbsent(visit.symbolicName(), _ -> new TreeSet<>()).add(name)));
 		final Set<String> visited = window.stream().map(Visit::symbolicName).collect(Collectors.toSet());
-		List<List<String>> groups = upstreamCycles(graph, cycle -> cycle.stream().anyMatch(visited::contains));
+		List<List<String>> groups = LibraryCycles.upstreamCycles(graph,
+				cycle -> cycle.stream().anyMatch(visited::contains));
 		if (groups.isEmpty()) {
 			// not expected: the changes of the visits between two equal states form a cycle
 			groups = List.of(visited.stream().filter(name -> !data.blocked().contains(name)).sorted().toList());
@@ -1194,81 +1189,6 @@ public enum LibraryManager {
 	private static void block(final LibraryManagerData data, final Set<String> queue, final Collection<String> names) {
 		data.blocked().addAll(names);
 		names.forEach(name -> release(data, queue, name));
-	}
-
-	/**
-	 * The libraries that are on a cycle: the strongly connected components that
-	 * contain a cycle and cannot be reached from another one, each sorted by name,
-	 * ordered by their first name.
-	 */
-	private static List<List<String>> upstreamCycles(final Map<String, Set<String>> graph,
-			final Predicate<List<String>> relevant) {
-		// only the libraries on a cycle or on a way from one cycle to another: the
-		// cycles and which of them reach each other stay the same
-		final Map<String, Set<String>> cyclic = withoutEnds(graph);
-		final Map<String, Set<String>> reach = new TreeMap<>();
-		cyclic.keySet().forEach(name -> reach.put(name, reachable(cyclic, name).keySet()));
-		final List<List<String>> cycles = new ArrayList<>();
-		final Set<String> listed = new HashSet<>();
-		reach.forEach((name, reached) -> {
-			if ((reached.contains(name) || cyclic.get(name).contains(name)) && listed.add(name)) {
-				final List<String> cycle = Stream
-						.concat(Stream.of(name),
-								reached.stream().filter(other -> reach.getOrDefault(other, Set.of()).contains(name)))
-						.distinct().sorted().toList();
-				listed.addAll(cycle);
-				cycles.add(cycle);
-			}
-		});
-		final List<List<String>> wanted = cycles.stream().filter(relevant).toList();
-		return wanted.stream().filter(cycle -> wanted.stream()
-				.noneMatch(other -> other != cycle && reach.get(other.get(0)).contains(cycle.get(0)))).toList();
-	}
-
-	/**
-	 * The graph without the libraries that no library requires or that require no
-	 * library, removed one after the other until none is left (linear in the size
-	 * of the graph). What remains are the libraries on a cycle and on the ways from
-	 * one cycle to another.
-	 */
-	private static Map<String, Set<String>> withoutEnds(final Map<String, Set<String>> graph) {
-		final Map<String, Set<String>> requires = new HashMap<>();
-		final Map<String, Set<String>> requiredBy = new HashMap<>();
-		graph.forEach((name, others) -> others.forEach(other -> {
-			requires.computeIfAbsent(name, _ -> new HashSet<>()).add(other);
-			requiredBy.computeIfAbsent(other, _ -> new HashSet<>()).add(name);
-		}));
-		final Deque<String> todo = new ArrayDeque<>();
-		Stream.concat(requires.keySet().stream(), requiredBy.keySet().stream()).distinct()
-				.filter(name -> !requires.containsKey(name) || !requiredBy.containsKey(name)).forEach(todo::add);
-		final Set<String> removed = new HashSet<>();
-		while (!todo.isEmpty()) {
-			final String name = todo.poll();
-			if (removed.add(name)) {
-				for (final String other : requires.getOrDefault(name, Set.of())) {
-					final Set<String> others = requiredBy.get(other);
-					others.remove(name);
-					if (others.isEmpty()) {
-						todo.add(other);
-					}
-				}
-				for (final String other : requiredBy.getOrDefault(name, Set.of())) {
-					final Set<String> others = requires.get(other);
-					others.remove(name);
-					if (others.isEmpty()) {
-						todo.add(other);
-					}
-				}
-			}
-		}
-		final Map<String, Set<String>> remaining = new TreeMap<>();
-		graph.forEach((name, others) -> {
-			if (!removed.contains(name)) {
-				remaining.put(name, others.stream().filter(other -> !removed.contains(other))
-						.collect(Collectors.toCollection(TreeSet::new)));
-			}
-		});
-		return remaining;
 	}
 
 	/**
