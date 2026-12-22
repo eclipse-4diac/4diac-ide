@@ -895,6 +895,8 @@ public enum LibraryManager {
 		// (no strict limit)
 		long history = 0;
 		final long historyLimit = Long.getLong(HISTORY_LIMIT_PROPERTY, HISTORY_LIMIT).longValue();
+		// whether a repeated state was already skipped because of a replaced manifest
+		boolean skipped = false;
 		while (true) {
 			while (!queue.isEmpty()) {
 				if (progress.isCanceled()) {
@@ -915,10 +917,14 @@ public enum LibraryManager {
 					history += STATE_BYTES;
 					if (before != null) {
 						// the resolution returns to a state it had before and does not end, unless a
-						// manifest was replaced since its library was visited
+						// manifest was replaced since its library was visited. That is accepted only
+						// once: the resolution itself replaces a folder in every round if two versions
+						// share it
 						final List<Visit> window = trace.subList(before.intValue(), trace.size());
-						if (window.stream().map(Visit::resolved).allMatch(this::hasCurrentRequirements)) {
+						if (skipped || window.stream().map(Visit::resolved).allMatch(this::hasCurrentRequirements)) {
 							blockUnstable(data, queue, window);
+						} else {
+							skipped = true;
 						}
 						states.clear();
 						trace.clear();
@@ -1291,8 +1297,10 @@ public enum LibraryManager {
 	 * requirements) is read from its folder and is not part of the state. A
 	 * manifest that is replaced under the same version while a resolution runs (for
 	 * example by an update in another project) need not change the state, therefore
-	 * a repeated state is checked with {@link #hasCurrentRequirements}. Only the
-	 * SHA-256 digest of the state is recorded (see {@link #digest}).
+	 * a repeated state is checked with {@link #hasCurrentRequirements}. Only one
+	 * repeated state of a resolution is skipped because of this check, the next one
+	 * blocks in any case. Only the SHA-256 digest of the state is recorded (see
+	 * {@link #digest}).
 	 */
 	private String visitState(final LibraryManagerData data, final String symbolicName, final Set<String> queue) {
 		final StringBuilder state = new StringBuilder(symbolicName).append('\n');

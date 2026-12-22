@@ -114,6 +114,23 @@ public final class LibraryTestFixtures {
 			throws IOException {
 		final String folder = symbolicName + "-" + version;
 		final Path archive = Files.createTempDirectory("library").resolve(folder + ".zip");
+		writeArchive(archive, folder, symbolicName, version, required);
+		CREATED.add(folder);
+		try {
+			return LibraryManager.INSTANCE.extractLibrary(archive, null, false, false);
+		} finally {
+			Files.delete(archive);
+			Files.delete(archive.getParent());
+		}
+	}
+
+	/**
+	 * Writes the archive of a library as {@link #createLibrary} does, with the
+	 * given name of the folder in the archive.
+	 */
+	@SuppressWarnings("nls")
+	static void writeArchive(final Path archive, final String folder, final String symbolicName, final String version,
+			final String... required) throws IOException {
 		try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
 			addEntry(zip, folder + "/", "");
 			addEntry(zip, folder + "/MANIFEST.MF", createManifest(symbolicName, version, required));
@@ -133,13 +150,6 @@ public final class LibraryTestFixtures {
 						</SimpleFB>
 					</FBType>
 					""".formatted(symbolicName));
-		}
-		CREATED.add(folder);
-		try {
-			return LibraryManager.INSTANCE.extractLibrary(archive, null, false, false);
-		} finally {
-			Files.delete(archive);
-			Files.delete(archive.getParent());
 		}
 	}
 

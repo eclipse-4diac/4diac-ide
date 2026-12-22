@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -1298,6 +1300,55 @@ class LibraryDependencyCycleTest {
 		assertLinked("cyc61a", V2); //$NON-NLS-1$
 		assertLinked("cyc61b", V1); //$NON-NLS-1$
 		assertLinked("cyc61x", V1); //$NON-NLS-1$
+	}
+
+	@Test
+	@Timeout(120)
+	void testResolutionEndsIfTheDownloadsOfTwoVersionsShareOneFolder() throws Exception {
+		// a 1.0.0 requires test02 1.1.0, a 2.0.0 requires test02 1.0.0, which
+		// requires a 1.0.0. Both archives of test02 use the same folder, so every
+		// download replaces the other version
+		LibraryTestFixtures.createLibrary("cyc62a", V1, "test02 1.1.0"); //$NON-NLS-1$ //$NON-NLS-2$
+		LibraryTestFixtures.createLibrary("cyc62a", V2, "test02 " + V1); //$NON-NLS-1$ //$NON-NLS-2$
+		final Path temp = Files.createTempDirectory("library"); //$NON-NLS-1$
+		final Path first = temp.resolve("first.zip"); //$NON-NLS-1$
+		final Path second = temp.resolve("second.zip"); //$NON-NLS-1$
+		LibraryTestFixtures.writeArchive(first, "test02-1.0.0", "test02", V1, "cyc62a " + V1); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+		LibraryTestFixtures.writeArchive(second, "test02-1.0.0", "test02", "1.1.0"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+		assertEquals(List.of(), LibraryTestFixtures.getExtractedVersions("test02")); //$NON-NLS-1$
+		// cancels a resolution that does not end
+		final NullProgressMonitor monitor = new NullProgressMonitor() {
+			private int resolutions;
+
+			@Override
+			public void setTaskName(final String name) {
+				if (name.endsWith("test02") && ++resolutions > 50) { //$NON-NLS-1$
+					setCanceled(true);
+				}
+			}
+		};
+		final var manifest = ManifestHelper.getContainerManifest(project);
+		ManifestHelper.addDependency(manifest, ManifestHelper.createRequired("cyc62a", ANY)); //$NON-NLS-1$
+		ManifestHelper.addDependency(manifest, ManifestHelper.createRequired("test02", ANY)); //$NON-NLS-1$
+		ManifestHelper.saveManifest(manifest);
+		final boolean previous = LibraryTestFixtures.setMockDownloaderActive(true);
+		try {
+			MockDownloader.REPLACED_ARCHIVES.put("test02-1.0.0", first); //$NON-NLS-1$
+			MockDownloader.REPLACED_ARCHIVES.put("test02-1.1.0", second); //$NON-NLS-1$
+			project.build(IncrementalProjectBuilder.FULL_BUILD, monitor);
+		} catch (final OperationCanceledException e) {
+			// checked below
+		} finally {
+			MockDownloader.REPLACED_ARCHIVES.clear();
+			LibraryTestFixtures.setMockDownloaderActive(previous);
+			Files.delete(first);
+			Files.delete(second);
+			Files.delete(temp);
+		}
+		LibraryTestFixtures.waitForBuild();
+
+		assertFalse(monitor.isCanceled(), "the resolution did not end"); //$NON-NLS-1$
+		assertUnstableOnly(errors(), "cyc62a", "test02"); //$NON-NLS-1$ //$NON-NLS-2$
 	}
 
 	@Test
