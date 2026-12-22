@@ -552,7 +552,15 @@ public abstract class AbstractBlockFBNElementEditPart extends AbstractPositionab
 
 	@Override
 	protected NewInstanceDirectEditManager createDirectEditManager() {
-		return new NewInstanceDirectEditManager(this, getTypeLibrary(), true);
+		return new NewInstanceDirectEditManager(this, getTypeLibrary(), true) {
+			@Override
+			public void show(final String initialValue) {
+				super.show(initialValue);
+				setDirty(false);
+				getCellEditor().performSelectAll();
+				setDirty(true);
+			}
+		};
 	}
 
 	private TypeLibrary getTypeLibrary() {
