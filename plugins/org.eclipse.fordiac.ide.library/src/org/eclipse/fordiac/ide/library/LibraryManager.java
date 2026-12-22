@@ -1143,7 +1143,7 @@ public enum LibraryManager {
 				visit -> versions.computeIfAbsent(visit.symbolicName(), _ -> new ArrayList<>()).add(visit.resolved()));
 		final Map<String, Set<String>> current = new TreeMap<>();
 		requirementGraph(data, false)
-				.forEach((name, others) -> others.stream().filter(other -> holds(versions, name, other))
+				.forEach((name, others) -> others.stream().filter(other -> holds(data, versions, name, other))
 						.forEach(other -> current.computeIfAbsent(name, _ -> new TreeSet<>()).add(other)));
 		final Map<String, Set<String>> graph = LibraryCycles.requirementsOnCycles(current);
 		window.forEach(visit -> visit.affected().stream()
@@ -1176,14 +1176,16 @@ public enum LibraryManager {
 	 * Whether every version of {@code name} in the period requires {@code other} in
 	 * a range that includes every version of {@code other} in the period.
 	 */
-	private static boolean holds(final Map<String, List<ResolveNode>> versions, final String name, final String other) {
+	private static boolean holds(final LibraryManagerData data, final Map<String, List<ResolveNode>> versions,
+			final String name, final String other) {
 		final List<ResolveNode> others = versions.getOrDefault(other, List.of());
 		return versions.getOrDefault(name, List.of()).stream()
-				.allMatch(
-						rnode -> rnode != null && rnode.getDependencies().containsKey(other)
-								&& others.stream().allMatch(otherNode -> otherNode != null
-										&& otherNode.getVersion() != null
-										&& rnode.getDependencies().get(other).includes(otherNode.getVersion())));
+				.allMatch(rnode -> rnode != null && rnode.getDependencies().containsKey(other)
+						&& others.stream().allMatch(otherNode -> {
+							// a library of a referenced project has no version of its own in the node
+							final Version version = otherNode == null ? null : reportedVersion(data, otherNode);
+							return version != null && rnode.getDependencies().get(other).includes(version);
+						}));
 	}
 
 	private static void block(final LibraryManagerData data, final Set<String> queue, final Collection<String> names) {

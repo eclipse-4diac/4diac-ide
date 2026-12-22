@@ -1065,6 +1065,38 @@ class LibraryDependencyCycleTest {
 
 	@Test
 	@Timeout(60)
+	void testPermanentCycleThroughAReferencedProjectIsBlockedWithTheVersionsThatSelectEachOther() throws Exception {
+		// a and b select each other as in cyc7. All versions of a require x, x requires
+		// r, which is provided by a referenced project in 1.0.0 and requires a: a, x
+		// and r are a cycle that holds during the whole oscillation
+		LibraryTestFixtures.createLibrary("cyc52a", V1, "cyc52b " + V1, "cyc52x " + ANY); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+		LibraryTestFixtures.createLibrary("cyc52a", V2, "cyc52b " + V2, "cyc52x " + ANY); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+		LibraryTestFixtures.createLibrary("cyc52b", V1, "cyc52a " + V2); //$NON-NLS-1$ //$NON-NLS-2$
+		LibraryTestFixtures.createLibrary("cyc52b", V2, "cyc52a " + V1); //$NON-NLS-1$ //$NON-NLS-2$
+		LibraryTestFixtures.createLibrary("cyc52x", V1, "cyc52r " + ANY); //$NON-NLS-1$ //$NON-NLS-2$
+		final IProject referenced = ProjectCreator
+				.of("cyc52r", ResourcesPlugin.getWorkspace().getRoot().getLocation().append("cyc52r")) //$NON-NLS-1$ //$NON-NLS-2$
+				.create(new NullProgressMonitor());
+		try {
+			final var manifest = ManifestHelper.getContainerManifest(referenced);
+			ManifestHelper.addDependency(manifest, ManifestHelper.createRequired("cyc52a", ANY)); //$NON-NLS-1$
+			ManifestHelper.saveManifest(manifest);
+			setReferencedProjects(referenced);
+
+			requireAndBuild("cyc52a", ANY, "cyc52b", ANY); //$NON-NLS-1$ //$NON-NLS-2$
+
+			final List<String> errors = errors();
+			assertUnstableOnly(errors, "cyc52a", "cyc52b", "cyc52r", "cyc52x"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+			assertTrue(errors.get(0).contains("cyc52r 1.0.0"), errors.get(0)); //$NON-NLS-1$
+			assertNotLinked("cyc52a", "cyc52b", "cyc52r", "cyc52x"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+		} finally {
+			setReferencedProjects();
+			LibraryTestFixtures.deleteProject(referenced.getName());
+		}
+	}
+
+	@Test
+	@Timeout(60)
 	void testCompatibleCycleThroughAReferencedProjectNamesTheVersionItProvides() throws Exception {
 		// r is provided by a referenced project in 1.0.0 and requires a 1.0.0, which
 		// requires r 1.0.0
