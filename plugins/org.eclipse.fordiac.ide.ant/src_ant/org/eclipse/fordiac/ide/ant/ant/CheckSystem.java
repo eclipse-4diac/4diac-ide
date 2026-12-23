@@ -13,12 +13,15 @@
 package org.eclipse.fordiac.ide.ant.ant;
 
 import java.text.MessageFormat;
+import java.util.List;
 
 import org.apache.tools.ant.BuildException;
 import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IMarker;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IWorkspace;
 import org.eclipse.core.resources.ResourcesPlugin;
+import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.core.runtime.Path;
 import org.eclipse.fordiac.ide.systemmanagement.SystemManager;
 
@@ -42,10 +45,21 @@ public class CheckSystem extends AbstractMarkerCheckTask {
 					systemPathString));
 		}
 
-		buildProject(systemFile.getProject());
-		final var markers = findProblemMarkers(systemFile, IResource.DEPTH_ZERO);
+		final var buildAborted = buildProject(systemFile.getProject());
+		final var markers = findAllMarkers(buildAborted, systemFile);
+
 		reportAndFail("checkSystem", systemFile.getProject(), systemFile.getFullPath().toPortableString(), //$NON-NLS-1$
-				markers);
+				markers, buildAborted);
+	}
+
+	private static List<IMarker> findAllMarkers(final OperationCanceledException buildAborted, final IFile systemFile) {
+		if (buildAborted == null) {
+			return findProblemMarkers(systemFile, IResource.DEPTH_ZERO);
+		}
+		return findProblemMarkers(systemFile.getProject(), IResource.DEPTH_INFINITE).stream()
+				.filter(marker -> systemFile.equals(marker.getResource())
+						|| !(marker.getResource() instanceof final IFile file && SystemManager.isSystemFile(file)))
+				.toList();
 	}
 
 	private IFile getSystemFile() {
