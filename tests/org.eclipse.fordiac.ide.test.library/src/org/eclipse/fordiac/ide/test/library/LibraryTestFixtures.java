@@ -15,6 +15,7 @@ package org.eclipse.fordiac.ide.test.library;
 
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -113,14 +114,17 @@ public final class LibraryTestFixtures {
 	public static URI createLibrary(final String symbolicName, final String version, final String... required)
 			throws IOException {
 		final String folder = symbolicName + "-" + version;
-		final Path archive = Files.createTempDirectory("library").resolve(folder + ".zip");
-		writeArchive(archive, folder, symbolicName, version, required);
-		CREATED.add(folder);
-		try {
+		final Path temp = Files.createTempDirectory("library");
+		final Path archive = temp.resolve(folder + ".zip");
+		// deletes the temporary files also if writing the archive fails, a failure to
+		// delete them does not replace that failure
+		try (Closeable cleanup = () -> {
+			Files.deleteIfExists(archive);
+			Files.delete(temp);
+		}) {
+			writeArchive(archive, folder, symbolicName, version, required);
+			CREATED.add(folder);
 			return LibraryManager.INSTANCE.extractLibrary(archive, null, false, false);
-		} finally {
-			Files.delete(archive);
-			Files.delete(archive.getParent());
 		}
 	}
 
