@@ -1,0 +1,248 @@
+/*******************************************************************************
+* Copyright (c) 2026 Primetals Technologies Austria GmbH
+*
+* This program and the accompanying materials are made available under the
+* terms of the Eclipse Public License 2.0 which is available at
+* http://www.eclipse.org/legal/epl-2.0.
+*
+* SPDX-License-Identifier: EPL-2.0
+*
+* Contributors:
+*   Andrea Zoitl - initial API and implementation and/or initial documentation
+*******************************************************************************/
+:root {
+	--icon-note: __ICON_NOTE__;
+	--icon-important: __ICON_IMPORTANT__;
+	--icon-tip: __ICON_TIP__;
+	--icon-caution: __ICON_CAUTION__;
+	--icon-warning: __ICON_WARNING__;
+	--icon-code: __ICON_CODE__;
+}
+
+body {
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	line-height: 1.5;
+	color: #222;
+	margin: 12px 16px;
+}
+a {
+	color: #0969da;
+}
+img {
+	max-width: 100%;
+	height: auto;
+}
+
+/* Inline code and 4diac type macros */
+code {
+	font-family: Consolas, "Liberation Mono", Menlo, Courier, monospace;
+	font-size: 0.92em;
+	background-color: #f0f2f4;
+	padding: 0.1em 0.35em;
+	border-radius: 3px;
+}
+.fordiac-macro {
+	font-weight: bold;
+}
+
+/* Preformatted and AsciiDoc listing (code) blocks */
+pre {
+	font-family: Consolas, "Liberation Mono", Menlo, Courier, monospace;
+	font-size: 0.92em;
+	background-color: #f6f8fa;
+	border: 1px solid #d0d7de;
+	border-radius: 6px;
+	padding: 0.75em 1em;
+	margin: 1em 0;
+	overflow-x: auto;
+}
+pre code {
+	background-color: transparent;
+	padding: 0;
+	border-radius: 0;
+	font-size: inherit;
+}
+
+.listingblock {
+	border: 1px solid #d0d7de;
+	border-radius: 6px;
+	background-color: #f6f8fa;
+	margin: 1em 0;
+	overflow: hidden;
+}
+.listingblock > .title {
+	font-weight: bold;
+	font-size: 0.9em;
+	color: #444;
+	padding: 0.4em 0.85em;
+	background-color: #eaeef2;
+	border-bottom: 1px solid #d0d7de;
+}
+.listingblock > .content {
+	display: flex;
+	align-items: flex-start;
+}
+.listingblock > .content::before {
+	content: "";
+	flex-shrink: 0;
+	width: 16px;
+	height: 16px;
+	margin: 0.75em 0.8em 0.75em 0.9em;
+	background-image: var(--icon-code);
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: 16px 16px;
+}
+.listingblock > .content > pre {
+	flex: 1;
+	min-width: 0;
+	border: none;
+	border-left: 1px solid rgba(0, 0, 0, 0.12);
+	border-radius: 0;
+	background-color: transparent;
+	margin: 0;
+	padding: 0.75em 1em;
+	overflow-x: auto;
+}
+
+/* Regular tables */
+table {
+	border-collapse: collapse;
+	margin: 1em 0;
+}
+th, td {
+	border: 1px solid #d0d7de;
+	padding: 0.4em 0.7em;
+}
+th {
+	background-color: #f0f2f4;
+	font-weight: bold;
+	text-align: left;
+}
+
+/* Standalone warning block emitted by FordiacMacroProcessor (BlockType.WARNING) */
+.warning:not(.admonitionblock) {
+	--accent: #c62828;
+	--icon: var(--icon-warning);
+	position: relative;
+	border: 1px solid var(--accent);
+	border-left-width: 4px;
+	border-radius: 4px;
+	margin: 1em 0;
+	padding: 0.6em 1em 0.6em 2.3em;
+	background-color: #fdecec;
+}
+.warning:not(.admonitionblock)::before {
+	content: "";
+	position: absolute;
+	left: 0.75em;
+	top: 0.72em;
+	width: 16px;
+	height: 16px;
+	background-image: var(--icon);
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: 16px 16px;
+}
+
+/* AsciiDoc admonition blocks and paragraphs (Note, Important, Tip, Caution, Warning) */
+.admonitionblock {
+	border: 1px solid var(--accent);
+	border-left-width: 4px;
+	border-radius: 4px;
+	margin: 1em 0;
+	padding: 0.5em 0.8em 0.5em 0;
+}
+.admonitionblock > table {
+	border: none;
+	border-collapse: collapse;
+	width: 100%;
+	margin: 0;
+}
+.admonitionblock > table td {
+	border: none;
+	padding: 0.2em 0.5em;
+	vertical-align: top;
+}
+.admonitionblock td.icon {
+	width: 1%;
+	white-space: nowrap;
+	font-weight: bold;
+	text-transform: uppercase;
+	color: var(--accent);
+	padding-left: 0.9em;
+	padding-right: 0.9em;
+	border-right: 1px solid rgba(0, 0, 0, 0.15);
+}
+.admonitionblock td.icon > .title {
+	display: flex;
+	align-items: center;
+	gap: 0.45em;
+}
+.admonitionblock td.icon > .title::before {
+	content: "";
+	display: inline-block;
+	width: 16px;
+	height: 16px;
+	flex-shrink: 0;
+	background-image: var(--icon);
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: 16px 16px;
+}
+.admonitionblock td.content {
+	padding-left: 0.9em;
+}
+.admonitionblock td.content > .title {
+	font-weight: bold;
+	margin-bottom: 0.3em;
+}
+.admonitionblock td.content p:first-child {
+	margin-top: 0;
+}
+.admonitionblock td.content p:last-child {
+	margin-bottom: 0;
+}
+
+.admonitionblock.note {
+	--accent: #3c78b5;
+	--icon: var(--icon-note);
+	background-color: #e8f1fb;
+}
+.admonitionblock.important {
+	--accent: #b85c00;
+	--icon: var(--icon-important);
+	background-color: #fff3e0;
+}
+.admonitionblock.tip {
+	--accent: #2e7d32;
+	--icon: var(--icon-tip);
+	background-color: #eaf6ec;
+}
+.admonitionblock.caution {
+	--accent: #c98a00;
+	--icon: var(--icon-caution);
+	background-color: #fff8e1;
+}
+.admonitionblock.warning {
+	--accent: #c62828;
+	--icon: var(--icon-warning);
+	background-color: #fdecec;
+}
+
+/* Tint the monochrome SVG icons to match each block's border color (--accent) */
+@supports ((mask-image: none) or (-webkit-mask-image: none)) {
+	.admonitionblock td.icon > .title::before,
+	.warning:not(.admonitionblock)::before {
+		background-image: none;
+		background-color: var(--accent);
+		-webkit-mask-image: var(--icon);
+		-webkit-mask-repeat: no-repeat;
+		-webkit-mask-position: center;
+		-webkit-mask-size: 16px 16px;
+		mask-image: var(--icon);
+		mask-repeat: no-repeat;
+		mask-position: center;
+		mask-size: 16px 16px;
+	}
+}
