@@ -128,6 +128,36 @@ public class Constants {
 			new AbstractMap.SimpleEntry<>(Long.valueOf(StatusCodes.Bad_InvalidState), MGM_RESPONSE_INVALID_STATE),
 			new AbstractMap.SimpleEntry<>(Long.valueOf(StatusCodes.Bad_TcpNotEnoughResources), MGM_RESPONSE_OVERFLOW));
 
+	/* Fast Infoset Constants */
+
+	public static final int FI_ELEM_RESOURCE = 0x40;
+	public static final int FI_ELEM_FB = 0x41;
+	public static final int FI_ELEM_PORT = 0x42;
+	public static final int FI_ELEM_DATA = 0x43;
+
+	public static final int FI_ATTR_NAME = 0x00;
+	public static final int FI_ATTR_VALUE = 0x01;
+	public static final int FI_ATTR_FORCED = 0x02;
+
+	public static final int FI_TERMINATOR_SINGLE = 0xF0;
+	public static final int FI_TERMINATOR_DOUBLE = 0xFF;
+
+	public static final int FI_BITMASK_UTF8 = 0x00;
+	public static final int FI_BITMASK_LENGTH_ENCODING_8BIT = 0x08; // Length Range 9 to 264 bytes
+	public static final int FI_BITMASK_LENGTH_ENCODING_32BIT = 0x0C; // Length Range 265 to 2^32 bytes
+
+	public static final int FI_LENGTH_LOWER_BOUND_3BIT = 1;
+	public static final int FI_LENGTH_LOWER_BOUND_8BIT = 9;
+	public static final int FI_LENGTH_LOWER_BOUND_32BIT = 265;
+
+	/* ASN.1 Data Tags */
+
+	/* Primitive Types */
+	// e_APPLICATION (0x40) | e_PRIMITIVE (0x00) | tag
+	public static final int FI_ASN1_BOOL_FALSE = 0x40;
+	public static final int FI_ASN1_BOOL_TRUE = 0x41;
+	public static final int FI_ASN1_UDINT = 0x48;
+
 	static {
 		// ensure that all entries in the empty response return appropriate empty values
 		EMPTY_RESPONSE = DevResponseFactory.eINSTANCE.createResponse();
