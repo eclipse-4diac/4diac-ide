@@ -30,7 +30,6 @@ import org.eclipse.nebula.widgets.nattable.style.IStyle;
 import org.eclipse.nebula.widgets.nattable.style.SelectionStyleLabels;
 import org.eclipse.nebula.widgets.nattable.style.Style;
 import org.eclipse.nebula.widgets.nattable.style.theme.ModernNatTableThemeConfiguration;
-import org.eclipse.nebula.widgets.nattable.util.GUIHelper;
 import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.GC;
 import org.eclipse.ui.PlatformUI;
@@ -38,10 +37,35 @@ import org.eclipse.ui.themes.ITheme;
 
 final class FordiacNatTableConfiguration extends ModernNatTableThemeConfiguration {
 
+	private static final String DEFAULT_BG = "org.eclipse.fordiac.ide.ui.NatTableDefaultBackground"; //$NON-NLS-1$
+	private static final String DEFAULT_CELL_FG = "org.eclipse.fordiac.ide.ui.NatTableDefaultCellForeground"; //$NON-NLS-1$
+	private static final String ERROR_CELL_BG = "org.eclipse.fordiac.ide.ui.ErrorCellBackground"; //$NON-NLS-1$
+	private static final String ERROR_CELL_SELECT_BG = "org.eclipse.fordiac.ide.ui.ErrorCellSelectionBackground"; //$NON-NLS-1$
+	private static final String ERROR_CELL_FG = "org.eclipse.fordiac.ide.ui.ErrorCellForeground"; //$NON-NLS-1$
+	private static final String WARNING_CELL_BG = "org.eclipse.fordiac.ide.ui.WarningCellBackground"; //$NON-NLS-1$
+	private static final String WARNING_CELL_SELECT_BG = "org.eclipse.fordiac.ide.ui.WarningCellSelectionBackground"; //$NON-NLS-1$
+	private static final String WARNING_CELL_FG = "org.eclipse.fordiac.ide.ui.WarningCellForeground"; //$NON-NLS-1$
+
+	private final Color defaultCellFgColor;
+	private final Color errorCellBgColor;
+	private final Color errorCellSelectBgColor;
+	private final Color errorCellFgColor;
+	private final Color warningCellBgColor;
+	private final Color warningCellSelectBgColor;
+	private final Color warningCellFgColor;
+
 	public FordiacNatTableConfiguration() {
 
 		final ColorRegistry colorRegistry = getCurrentTheme().getColorRegistry();
-		defaultBgColor = colorRegistry.get("org.eclipse.fordiac.ide.ui.NatTableDefaultBackground"); //$NON-NLS-1$
+		defaultBgColor = colorRegistry.get(DEFAULT_BG);
+		defaultCellFgColor = colorRegistry.get(DEFAULT_CELL_FG);
+		errorCellBgColor = colorRegistry.get(ERROR_CELL_BG);
+		errorCellSelectBgColor = colorRegistry.get(ERROR_CELL_SELECT_BG);
+		errorCellFgColor = colorRegistry.get(ERROR_CELL_FG);
+		warningCellBgColor = colorRegistry.get(WARNING_CELL_BG);
+		warningCellSelectBgColor = colorRegistry.get(WARNING_CELL_SELECT_BG);
+		warningCellFgColor = colorRegistry.get(WARNING_CELL_FG);
+
 		// use GEF Classic colors as this seems to be the only real viable way of
 		// getting
 		defaultFgColor = colorRegistry.get("org.eclipse.gef.color.list.foreground"); //$NON-NLS-1$
@@ -84,7 +108,7 @@ final class FordiacNatTableConfiguration extends ModernNatTableThemeConfiguratio
 				DisplayMode.NORMAL, NatTableWidgetFactory.LEFT_TRUNCATING);
 
 		cellStyle = new Style();
-		cellStyle.setAttributeValue(CellStyleAttributes.FOREGROUND_COLOR, GUIHelper.COLOR_DARK_GRAY);
+		cellStyle.setAttributeValue(CellStyleAttributes.FOREGROUND_COLOR, defaultCellFgColor);
 		configRegistry.registerConfigAttribute(CellConfigAttributes.CELL_STYLE, cellStyle, DisplayMode.NORMAL,
 				NatTableWidgetFactory.DEFAULT_CELL);
 
@@ -94,13 +118,14 @@ final class FordiacNatTableConfiguration extends ModernNatTableThemeConfiguratio
 
 	private void configureErrorCells(final IConfigRegistry configRegistry) {
 		Style cellStyle = new Style();
-
-		cellStyle.setAttributeValue(CellStyleAttributes.BACKGROUND_COLOR, GUIHelper.COLOR_RED);
+		cellStyle.setAttributeValue(CellStyleAttributes.BACKGROUND_COLOR, errorCellBgColor);
+		cellStyle.setAttributeValue(CellStyleAttributes.FOREGROUND_COLOR, errorCellFgColor);
 		configRegistry.registerConfigAttribute(CellConfigAttributes.CELL_STYLE, cellStyle, DisplayMode.NORMAL,
 				NatTableWidgetFactory.ERROR_CELL);
 
 		cellStyle = new Style();
-		cellStyle.setAttributeValue(CellStyleAttributes.BACKGROUND_COLOR, new Color(255, 100, 100));
+		cellStyle.setAttributeValue(CellStyleAttributes.BACKGROUND_COLOR, errorCellSelectBgColor);
+		cellStyle.setAttributeValue(CellStyleAttributes.FOREGROUND_COLOR, errorCellFgColor);
 		configRegistry.registerConfigAttribute(CellConfigAttributes.CELL_STYLE, cellStyle, DisplayMode.SELECT,
 				NatTableWidgetFactory.ERROR_CELL);
 
@@ -112,12 +137,14 @@ final class FordiacNatTableConfiguration extends ModernNatTableThemeConfiguratio
 
 	private void configureWarningCells(final IConfigRegistry configRegistry) {
 		Style cellStyle = new Style();
-		cellStyle.setAttributeValue(CellStyleAttributes.BACKGROUND_COLOR, GUIHelper.COLOR_YELLOW);
+		cellStyle.setAttributeValue(CellStyleAttributes.BACKGROUND_COLOR, warningCellBgColor);
+		cellStyle.setAttributeValue(CellStyleAttributes.FOREGROUND_COLOR, warningCellFgColor);
 		configRegistry.registerConfigAttribute(CellConfigAttributes.CELL_STYLE, cellStyle, DisplayMode.NORMAL,
 				NatTableWidgetFactory.WARNING_CELL);
 
 		cellStyle = new Style();
-		cellStyle.setAttributeValue(CellStyleAttributes.BACKGROUND_COLOR, GUIHelper.getColor(255, 255, 100));
+		cellStyle.setAttributeValue(CellStyleAttributes.BACKGROUND_COLOR, warningCellSelectBgColor);
+		cellStyle.setAttributeValue(CellStyleAttributes.FOREGROUND_COLOR, warningCellFgColor);
 		configRegistry.registerConfigAttribute(CellConfigAttributes.CELL_STYLE, cellStyle, DisplayMode.SELECT,
 				NatTableWidgetFactory.WARNING_CELL);
 

@@ -38,13 +38,13 @@
               categoryId="org.eclipse.fordiac.ide.themeCategory"
               id="org.eclipse.fordiac.ide.gef.errorColor"
               label="%color.error.label"
-              value="255,0,128">
+              defaultsTo="org.eclipse.fordiac.ide.ui.ErrorCellBackground">
         </colorDefinition>
         <colorDefinition
               categoryId="org.eclipse.fordiac.ide.themeCategory"
               id="org.eclipse.fordiac.ide.gef.warningColor"
               label="%color.warning.label"
-              value="244,200,45">
+              defaultsTo="org.eclipse.fordiac.ide.ui.WarningCellBackground">
         </colorDefinition>
         <colorDefinition
               categoryId="org.eclipse.fordiac.ide.themeCategory"

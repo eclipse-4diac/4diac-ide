@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Alois Zoitl - initial API and implementation and/or initial documentation
+ *   Andrea Zoitl - added NatTable colors
  *******************************************************************************/
 IEclipsePreferences#org-eclipse-ui-workbench:org-eclipse-fordiac-ide-ui {
 	preferences:
@@ -28,5 +29,7 @@ IEclipsePreferences#org-eclipse-ui-workbench:org-eclipse-fordiac-ide-ui {
 		'org.eclipse.fordiac.ide.ui.StickNoteCommentBackgroundColor=60, 50, 20'
 		'org.eclipse.fordiac.ide.ui.StickNoteCommentForegroundColor=195, 185, 150'
 		'org.eclipse.fordiac.ide.ui.StickNoteCommentBorderColor=120, 100, 40'
-		'org.eclipse.fordiac.ide.ui.NatTableDefaultBackground=30, 21, 34'
+			
+		'org.eclipse.fordiac.ide.ui.NatTableDefaultBackground=30, 21, 34' /* dark gray */
+		'org.eclipse.fordiac.ide.ui.NatTableDefaultCellForeground=190, 190, 190' /* light gray */	
 } 
