@@ -45,7 +45,6 @@ import org.eclipse.jface.text.IDocument;
 import org.eclipse.jface.text.IDocumentListener;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.mylyn.internal.wikitext.ui.editor.MarkupEditor;
-import org.eclipse.mylyn.wikitext.html.HtmlLanguage;
 import org.eclipse.mylyn.wikitext.parser.MarkupParser;
 import org.eclipse.mylyn.wikitext.parser.markup.MarkupLanguage;
 import org.eclipse.swt.SWT;
@@ -474,16 +473,10 @@ public class AsciiDocDocumentationEditor extends MarkupEditor implements ITypeEd
 		try {
 			final StringWriter writer = new StringWriter();
 			final MarkupParser parser = new MarkupParser(language);
-			parser.setBuilder(new HtmlLanguage().createDocumentBuilder(writer));
+			parser.setBuilder(AsciiDocPreviewSupport.createDocumentBuilder(writer));
 			parser.parse(text);
 
-			String htmlContent = writer.toString();
-			if (baseTag != null) {
-				final String head = "<head>"; //$NON-NLS-1$
-				htmlContent = htmlContent.contains(head) ? htmlContent.replace(head, head + baseTag)
-						: baseTag + htmlContent;
-			}
-			return htmlContent;
+			return AsciiDocPreviewSupport.injectHeadContent(writer.toString(), baseTag);
 		} catch (final Exception e) {
 			ILog.get().error("Error rendering AsciiDoc preview", e); //$NON-NLS-1$
 			return "<html><head>" + (baseTag != null ? baseTag : "") + "</head><body><p>" //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
