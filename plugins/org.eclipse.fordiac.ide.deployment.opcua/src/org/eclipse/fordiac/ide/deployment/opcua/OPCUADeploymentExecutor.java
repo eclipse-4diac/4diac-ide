@@ -45,6 +45,7 @@ import org.eclipse.fordiac.ide.deployment.iec61499.ResponseMapping;
 import org.eclipse.fordiac.ide.deployment.interactors.ForteTypeNameCreator;
 import org.eclipse.fordiac.ide.deployment.interactors.IDeviceManagementInteractor;
 import org.eclipse.fordiac.ide.deployment.opcua.helpers.Constants;
+import org.eclipse.fordiac.ide.deployment.opcua.helpers.FastInfosetDecoder;
 import org.eclipse.fordiac.ide.deployment.util.DeploymentHelper;
 import org.eclipse.fordiac.ide.deployment.util.IDeploymentListener;
 import org.eclipse.fordiac.ide.deployment.util.IDeploymentListener2;
@@ -63,6 +64,7 @@ import org.eclipse.milo.opcua.sdk.client.UaSession;
 import org.eclipse.milo.opcua.stack.core.NodeIds;
 import org.eclipse.milo.opcua.stack.core.UaException;
 import org.eclipse.milo.opcua.stack.core.channel.EncodingLimits;
+import org.eclipse.milo.opcua.stack.core.types.builtin.ByteString;
 import org.eclipse.milo.opcua.stack.core.types.builtin.LocalizedText;
 import org.eclipse.milo.opcua.stack.core.types.builtin.NodeId;
 import org.eclipse.milo.opcua.stack.core.types.builtin.StatusCode;
@@ -649,7 +651,7 @@ public class OPCUADeploymentExecutor implements IDeviceManagementInteractor {
 		final String message = Constants.READ_WATCHES;
 		try {
 			final CallMethodResult result = sendREQ("", request, message).get(); //$NON-NLS-1$
-			return parseResponse(result, Constants.WATCHES_RESPONSE);
+			return parseFastInfosetResponse(result);
 		} catch (final IOException | ExecutionException e) {
 			throw new DeploymentException(Messages.OPCUADeploymentExecutor_ReadWatchesFailed, e);
 		} catch (final InterruptedException e) {
@@ -941,7 +943,7 @@ public class OPCUADeploymentExecutor implements IDeviceManagementInteractor {
 		}).toList();
 	}
 
-	private Response parseResponse(final CallMethodResult result, final String responseTyp) throws IOException {
+	private Response parseResponse(final CallMethodResult result, final String responseType) throws IOException {
 		if (result == null) {
 			return Constants.EMPTY_RESPONSE;
 		}
@@ -949,7 +951,7 @@ public class OPCUADeploymentExecutor implements IDeviceManagementInteractor {
 		if (response.isEmpty()) {
 			return Constants.EMPTY_RESPONSE;
 		}
-		return parseXMLResponse(MessageFormat.format(responseTyp, response.get()));
+		return parseXMLResponse(MessageFormat.format(responseType, response.get()));
 	}
 
 	private Response parseXMLResponse(final String encodedResponse) throws IOException {
@@ -964,6 +966,17 @@ public class OPCUADeploymentExecutor implements IDeviceManagementInteractor {
 			}
 		}
 		return Constants.EMPTY_RESPONSE;
+	}
+
+	private static Response parseFastInfosetResponse(final CallMethodResult result) throws IOException {
+		if (result == null) {
+			return Constants.EMPTY_RESPONSE;
+		}
+		final Optional<ByteString> response = getOutputArgument(result, 0, ByteString.class);
+		if (response.isEmpty()) {
+			return Constants.EMPTY_RESPONSE;
+		}
+		return new FastInfosetDecoder(response.get()).decode();
 	}
 
 	private static NodeId processResult(final CallMethodResult result) {
