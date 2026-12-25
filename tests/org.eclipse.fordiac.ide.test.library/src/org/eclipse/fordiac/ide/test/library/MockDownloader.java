@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -70,6 +71,9 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 			Map.entry("test02", List.of("1.0.0", "1.1.0")), Map.entry("test03", List.of("1.0.0", "1.1.0")),
 			Map.entry("test04", List.of("1.0.0", "1.1.0")), Map.entry("test05", List.of("1.0.0")),
 			Map.entry("test06", List.of("1.0.0")), Map.entry("test07", List.of("1.0.0")));
+
+	/** archives that a test serves instead of the ones in the data folder */
+	static final Map<String, Path> REPLACED_ARCHIVES = new ConcurrentHashMap<>();
 
 	private static Path manifestDirectory;
 
@@ -198,6 +202,10 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 	}
 
 	private static DownloadResult<Path> findArchive(final String symbolicName, final String version) {
+		final Path replacement = REPLACED_ARCHIVES.get(symbolicName + "-" + version); //$NON-NLS-1$
+		if (replacement != null) {
+			return new DownloadResult<>(replacement);
+		}
 		final String archive = String.format(FORMAT_STRING, symbolicName, version);
 		final Bundle bundle = Platform.getBundle(BUNDLE_ID);
 		final URL url = FileLocator.find(bundle, new org.eclipse.core.runtime.Path(archive));

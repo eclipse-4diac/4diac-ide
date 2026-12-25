@@ -9,6 +9,7 @@ Bundle-Vendor: Eclipse 4diac
 Import-Package: com.sun.net.httpserver,
  org.junit.jupiter.api;version="[6.0.0,7.0.0)",
  org.junit.jupiter.api.function;version="[6.0.0,7.0.0)",
+ org.junit.jupiter.api.io;version="[6.0.0,7.0.0)",
  org.junit.jupiter.params;version="[6.0.0,7.0.0)",
  org.junit.jupiter.params.provider;version="[6.0.0,7.0.0)",
  org.opentest4j
