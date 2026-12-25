@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Function Name="F_ModbusCreateTcpId" Comment="Creates a Modbus TCP client identifier">
+	<Identification Standard="61499-2" Description="Copyright (c) 2026 Meisterschulen am Ostbahnhof&#10;&#10;This program and the accompanying materials are made available under&#10;the terms of the Eclipse Public License 2.0 which accompanies this&#10;distribution, and is available at https://www.eclipse.org/legal/epl-2.0/&#10;&#10;AI Disclosure: This file was largely AI-generated. The AI-generated&#10;portions are made available under CC0-1.0 and not subject to the&#10;project&apos;s licence. The human contributor has reviewed and verified&#10;that the code is correct.&#10;&#10;SPDX-License-Identifier: EPL-2.0 and CC0-1.0&#10;Assisted-by: Anthropic Claude (claude-opus-5-5)">
+	</Identification>
+	<VersionInfo Organization="Meisterschulen am Ostbahnhof" Version="3.0" Author="Franz Höpfinger" Date="2026-12-18">
+	</VersionInfo>
+	<CompilerInfo packageName="eclipse4diac::modbus">
+	</CompilerInfo>
+	<InterfaceList>
+		<EventInputs>
+			<Event Name="REQ" Type="Event">
+				<With Var="host"/>
+				<With Var="port"/>
+				<With Var="slaveId"/>
+				<With Var="pollFrequency"/>
+				<With Var="readAddresses"/>
+				<With Var="sendAddresses"/>
+			</Event>
+		</EventInputs>
+		<EventOutputs>
+			<Event Name="CNF" Type="Event">
+				<With Var=""/>
+			</Event>
+		</EventOutputs>
+		<InputVars>
+			<VarDeclaration Name="host" Type="WSTRING" Comment="IP address of the Modbus server"/>
+			<VarDeclaration Name="port" Type="UINT" Comment="TCP port, usually 502"/>
+			<VarDeclaration Name="slaveId" Type="USINT" Comment="unit identifier (slave ID)"/>
+			<VarDeclaration Name="pollFrequency" Type="UDINT" Comment="poll interval for readAddresses in ms"/>
+			<VarDeclaration Name="readAddresses" Type="WSTRING" Comment="addresses to read, e.g. from F_ModbusCreateAddress"/>
+			<VarDeclaration Name="sendAddresses" Type="WSTRING" Comment="addresses to write, e.g. from F_ModbusCreateAddress"/>
+		</InputVars>
+		<OutputVars>
+			<VarDeclaration Name="" Type="WSTRING"/>
+		</OutputVars>
+	</InterfaceList>
+	<FunctionBody>
+		<ST><![CDATA[PACKAGE eclipse4diac::modbus;
+
+(* Creates a Modbus TCP client identifier *)
+FUNCTION F_ModbusCreateTcpId : WSTRING
+VAR_INPUT
+	host : WSTRING; (* IP address of the Modbus server *)
+	port : UINT; (* TCP port, usually 502 *)
+	slaveId : USINT; (* unit identifier (slave ID) *)
+	pollFrequency : UDINT; (* poll interval for readAddresses in ms *)
+	readAddresses : WSTRING; (* addresses to read, e.g. from F_ModbusCreateAddress *)
+	sendAddresses : WSTRING; (* addresses to write, e.g. from F_ModbusCreateAddress *)
+END_VAR
+VAR CONSTANT
+	PREFIX : WSTRING := "modbus[tcp:";
+	SEPARATOR : WSTRING := ":";
+	SUFFIX : WSTRING := "]";
+END_VAR
+F_ModbusCreateTcpId := CONCAT(PREFIX, host, SEPARATOR, UINT_AS_WSTRING(port), SEPARATOR,
+	USINT_AS_WSTRING(slaveId), SEPARATOR, UDINT_AS_WSTRING(pollFrequency), SEPARATOR,
+	readAddresses, SEPARATOR, sendAddresses, SUFFIX);
+END_FUNCTION
+
+]]></ST>
+	</FunctionBody>
+	<Attribute Name="eclipse4diac::core::TypeHash" Value=""/>
+</Function>
