@@ -23,6 +23,9 @@ public abstract class FordiacFormEditor extends FormEditor {
 
 	@Override
 	protected void pageChange(final int newPageIndex) {
+		if (pages == null || getContainer() == null || getContainer().isDisposed()) {
+			return;
+		}
 		super.pageChange(newPageIndex);
 		// notify the part service that we have a new page activated. This is needed
 		// that for example link with editor
