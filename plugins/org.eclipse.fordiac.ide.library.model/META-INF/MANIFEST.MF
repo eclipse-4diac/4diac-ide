@@ -5,10 +5,11 @@ Bundle-SymbolicName: org.eclipse.fordiac.ide.library.model;singleton:=true
 Automatic-Module-Name: org.eclipse.fordiac.ide.library.model
 Bundle-Vendor: %providerName
 Bundle-Localization: plugin
-Bundle-Version: 3.3.200.qualifier
+Bundle-Version: 3.4.0.qualifier
 Bundle-ClassPath: .
 Bundle-RequiredExecutionEnvironment: JavaSE-25
-Export-Package: org.eclipse.fordiac.ide.library.model.library,
+Export-Package: org.eclipse.fordiac.ide.library.model; x-friends:="org.eclipse.fordiac.ide.test.library",
+ org.eclipse.fordiac.ide.library.model.library,
  org.eclipse.fordiac.ide.library.model.library.impl;x-internal:=true,
  org.eclipse.fordiac.ide.library.model.library.util,
  org.eclipse.fordiac.ide.library.model.util

@@ -3,8 +3,10 @@
 package org.eclipse.fordiac.ide.library.model.library.impl;
 
 import java.util.Collection;
+import java.util.Map;
 import org.eclipse.emf.common.notify.Notification;
 import org.eclipse.emf.common.notify.NotificationChain;
+import org.eclipse.emf.common.util.DiagnosticChain;
 import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.InternalEObject;
@@ -328,6 +330,16 @@ public class LibraryImpl extends EObjectImpl implements Library {
 		symbolicName = newSymbolicName;
 		if (eNotificationRequired())
 			eNotify(new ENotificationImpl(this, Notification.SET, LibraryPackage.LIBRARY__SYMBOLIC_NAME, oldSymbolicName, symbolicName));
+	}
+
+	/**
+	 * <!-- begin-user-doc -->
+	 * <!-- end-user-doc -->
+	 * @generated
+	 */
+	@Override
+	public boolean validateSymbolicName(final DiagnosticChain diagnostics, final Map<Object, Object> context) {
+		return org.eclipse.fordiac.ide.library.model.impl.LibraryAnnotations.validateSymbolicName(this, diagnostics, context);
 	}
 
 	/**
