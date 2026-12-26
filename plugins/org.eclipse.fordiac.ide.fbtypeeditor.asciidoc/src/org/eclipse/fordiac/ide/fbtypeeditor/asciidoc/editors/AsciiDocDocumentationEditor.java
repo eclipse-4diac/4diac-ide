@@ -27,7 +27,6 @@ import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.ILog;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.core.runtime.Path;
 import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.fordiac.ide.fbtypeeditor.asciidoc.Messages;
@@ -622,10 +621,7 @@ public class AsciiDocDocumentationEditor extends MarkupEditor implements ITypeEd
 	}
 
 	private static IFolder getAssetsFolder(final IFile file) throws CoreException {
-		final IContainer parent = file.getParent();
-
-		final String assetFolderName = DocumentationAssetHelper.getDocumentationAssetFolderName(file.getName());
-		final IFolder assetFolder = parent.getFolder(new Path(assetFolderName));
+		final IFolder assetFolder = DocumentationAssetHelper.getDocumentationAssetFolder(file);
 		if (!assetFolder.exists()) {
 			assetFolder.create(true, true, new NullProgressMonitor());
 		}

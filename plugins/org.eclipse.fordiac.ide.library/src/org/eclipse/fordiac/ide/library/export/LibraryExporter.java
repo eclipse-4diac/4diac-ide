@@ -188,12 +188,11 @@ public class LibraryExporter {
 	}
 
 	private static void exportDocumentation(final IFile sourceFile, final Path targetFile) throws IOException {
-		if (!(sourceFile.getParent() instanceof final IFolder folder)) {
+		if (!(sourceFile.getParent() instanceof IFolder)) {
 			return;
 		}
 
-		final IFolder docFolder = folder
-				.getFolder(DocumentationAssetHelper.getDocumentationAssetFolderName(sourceFile.getName()));
+		final IFolder docFolder = DocumentationAssetHelper.getDocumentationAssetFolder(sourceFile);
 
 		if (!docFolder.exists()) {
 			return;
