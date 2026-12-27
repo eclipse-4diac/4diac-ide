@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import org.eclipse.core.runtime.ILog;
 import org.eclipse.fordiac.ide.gitlab.Messages;
 import org.eclipse.fordiac.ide.gitlab.management.GitLabDownloader;
 import org.eclipse.fordiac.ide.library.download.DownloadResult.Status;
@@ -52,6 +53,7 @@ public class GitLabEndpointsPreferencePage extends PreferencePage implements IWo
 	private Button editButton;
 	private Button removeButton;
 	private Button renameButton;
+	private boolean loadFailed;
 
 	public GitLabEndpointsPreferencePage() {
 		setTitle(Messages.GitLabEndpointsPreferencePage_enpoints);
@@ -72,8 +74,15 @@ public class GitLabEndpointsPreferencePage extends PreferencePage implements IWo
 		createButtons(root);
 
 		endpoints.clear();
-		endpoints.addAll(GitLabEndpointsStore.loadEndpoints());
+		try {
+			endpoints.addAll(GitLabEndpointsStore.loadEndpoints());
+		} catch (final IllegalStateException e) {
+			loadFailed = true;
+			setErrorMessage(Messages.GitLabEndpointsStore_load_failed);
+			ILog.get().error(Messages.GitLabEndpointsStore_load_failed, e);
+		}
 		viewer.setInput(endpoints);
+		root.setEnabled(!loadFailed);
 		updateButtons();
 
 		return root;
@@ -283,6 +292,9 @@ public class GitLabEndpointsPreferencePage extends PreferencePage implements IWo
 	}
 
 	private boolean saveAndReturn() {
+		if (loadFailed) {
+			return true;
+		}
 		for (final GitLabEndpoint ep : endpoints) {
 			if (ep == null || !ep.isValid()) {
 				setErrorMessage(Messages.GitLabEndpointsPreferencePage_all_endpoints);
@@ -290,13 +302,22 @@ public class GitLabEndpointsPreferencePage extends PreferencePage implements IWo
 			}
 		}
 		setErrorMessage(null);
-		GitLabEndpointsStore.saveEndpoints(endpoints);
-		return true;
+		try {
+			GitLabEndpointsStore.saveEndpoints(endpoints);
+			return true;
+		} catch (final IllegalStateException e) {
+			setErrorMessage(Messages.GitLabEndpointsStore_save_failed);
+			ILog.get().error(Messages.GitLabEndpointsStore_save_failed, e);
+			return false;
+		}
 
 	}
 
 	@Override
 	protected void performDefaults() {
+		if (loadFailed) {
+			return;
+		}
 		endpoints.clear();
 		viewer.refresh();
 		super.performDefaults();
