@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Martin Jobst - initial API and implementation and/or initial documentation
+ *   Kaavya Manimathavan - move sync to checkConditions (#2484)
  *******************************************************************************/
 package org.eclipse.fordiac.ide.structuredtextcore.ui.refactoring;
 
@@ -48,6 +49,17 @@ public class STCoreCopyResourceParticipant extends CopyParticipant implements IS
 	@Override
 	public RefactoringStatus checkConditions(final IProgressMonitor pm, final CheckConditionsContext context)
 			throws OperationCanceledException {
+		try {
+			syncUtil.totalSync(true, true, false);
+		} catch (final InvocationTargetException e) {
+			final RefactoringStatus status = new RefactoringStatus();
+			final Throwable cause = e.getCause();
+			status.addFatalError(cause != null ? cause.getMessage() : e.getMessage());
+			return status;
+		} catch (final InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new OperationCanceledException();
+		}
 		change = processor.createChange(getName(), ResourceRelocationContext.ChangeType.COPY, pm);
 		return processor.getIssues().getRefactoringStatus();
 	}
@@ -64,14 +76,6 @@ public class STCoreCopyResourceParticipant extends CopyParticipant implements IS
 
 	@Override
 	protected boolean initialize(final Object element) {
-		try {
-			syncUtil.totalSync(true, true, false);
-		} catch (final InvocationTargetException e) {
-			return false;
-		} catch (final InterruptedException e) {
-			Thread.currentThread().interrupt();
-			return false;
-		}
 		addElement(element, getArguments());
 		return true;
 	}
