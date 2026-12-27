@@ -30,12 +30,11 @@ public class CheckTypeLibrary extends AbstractMarkerCheckTask {
 	@Override
 	public void execute() throws BuildException {
 		final IProject project = requireProject(projectNameString);
-		buildProject(project);
-		final var markers = findProblemMarkers(project, IResource.DEPTH_INFINITE).stream()
-				.filter(marker -> !(marker.getResource() instanceof final IFile file
-						&& SystemManager.isSystemFile(file)))
+		final var buildAborted = buildProject(project);
+		final var markers = findProblemMarkers(project, IResource.DEPTH_INFINITE).stream().filter(
+				marker -> !(marker.getResource() instanceof final IFile file && SystemManager.isSystemFile(file)))
 				.toList();
-		reportAndFail("checkTypeLibrary", project, null, markers); //$NON-NLS-1$
+		reportAndFail("checkTypeLibrary", project, null, markers, buildAborted); //$NON-NLS-1$
 	}
 
 }

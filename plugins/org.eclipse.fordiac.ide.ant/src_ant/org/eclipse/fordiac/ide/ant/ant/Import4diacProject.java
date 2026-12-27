@@ -17,10 +17,10 @@ import java.text.MessageFormat;
 import java.util.function.Predicate;
 
 import org.apache.tools.ant.BuildException;
-import org.apache.tools.ant.Task;
 import org.eclipse.ant.core.AntCorePlugin;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IProjectDescription;
+import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IWorkspace;
 import org.eclipse.core.resources.IncrementalProjectBuilder;
 import org.eclipse.core.resources.ResourcesPlugin;
@@ -34,7 +34,9 @@ import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryManager;
 import org.eclipse.fordiac.ide.systemmanagement.SystemManager;
 
-public class Import4diacProject extends Task {
+public class Import4diacProject extends AbstractMarkerCheckTask {
+
+	private static final String TASK_NAME = "importProject"; //$NON-NLS-1$
 
 	private String projectPathString;
 
@@ -71,8 +73,13 @@ public class Import4diacProject extends Task {
 			// get the type library to make sure it is loaded
 			TypeLibraryManager.INSTANCE.getTypeLibrary(project);
 			waitBuilderJobsComplete();
-			runFullBuild(project);
-			waitBuilderJobsComplete();
+			final var buildAborted = buildProject(project);
+			if (buildAborted != null) {
+				reportAndFail(TASK_NAME, project, null, findProblemMarkers(project, IResource.DEPTH_INFINITE),
+						buildAborted);
+			} else {
+				reportSuccess(TASK_NAME, project);
+			}
 
 		} catch (final CoreException e) {
 			throw new BuildException(e);
@@ -154,9 +161,12 @@ public class Import4diacProject extends Task {
 						.split("\\{\\d+\\}")[0]))); //$NON-NLS-1$
 	}
 
-	public static void runFullBuild(final IProject project) {
+	public static OperationCanceledException runFullBuild(final IProject project) {
 		try {
 			project.build(IncrementalProjectBuilder.FULL_BUILD, null);
+			return null;
+		} catch (final OperationCanceledException e) {
+			return e;
 		} catch (final CoreException e) {
 			throw new BuildException(e);
 		}
@@ -199,7 +209,7 @@ public class Import4diacProject extends Task {
 	private static void sleep(final int SLEEP_TIME_NS) {
 		try {
 			Thread.sleep(SLEEP_TIME_NS);
-		} catch (final InterruptedException e) {
+		} catch (final InterruptedException _) {
 			Thread.currentThread().interrupt();
 		}
 	}
@@ -209,7 +219,7 @@ public class Import4diacProject extends Task {
 			job.join(SLEEP_TIME_NS, null);
 		} catch (final OperationCanceledException e) {
 			throw new BuildException(e);
-		} catch (final InterruptedException e) {
+		} catch (final InterruptedException _) {
 			Thread.currentThread().interrupt();
 		}
 	}

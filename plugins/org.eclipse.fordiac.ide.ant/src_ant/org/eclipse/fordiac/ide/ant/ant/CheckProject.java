@@ -27,8 +27,9 @@ public class CheckProject extends AbstractMarkerCheckTask {
 	@Override
 	public void execute() throws BuildException {
 		final IProject project = requireProject(projectNameString);
-		buildProject(project);
-		reportAndFail("checkProject", project, null, findProblemMarkers(project, IResource.DEPTH_INFINITE)); //$NON-NLS-1$
+		final var buildAborted = buildProject(project);
+		reportAndFail("checkProject", project, null, findProblemMarkers(project, IResource.DEPTH_INFINITE), //$NON-NLS-1$
+				buildAborted);
 	}
 
 }
