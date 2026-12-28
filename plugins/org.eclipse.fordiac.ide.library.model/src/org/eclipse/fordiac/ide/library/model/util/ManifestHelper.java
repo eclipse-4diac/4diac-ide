@@ -654,7 +654,7 @@ public final class ManifestHelper {
 	 * @param project
 	 * @return {@code true} if project has the Fordiac nature, else {@code false}
 	 */
-	private static boolean isFordiacProject(final IProject project) {
+	public static boolean isFordiacProject(final IProject project) {
 		try {
 			return project.getNature(FORDIAC_PROJECT_NATURE_ID) != null;
 		} catch (final CoreException _) {
