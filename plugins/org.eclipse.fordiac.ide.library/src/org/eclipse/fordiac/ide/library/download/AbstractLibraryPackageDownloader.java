@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Osoft e.U.
+ * Copyright (c) 2026 Osoft e.U., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,9 @@
  *
  * Contributors:
  *   Michael Oberlehner - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - tell library sources apart
+ *   Andrii Kozhushko - make the metadata size limit available
+ *   Andrii Kozhushko - limit the archive downloads of a refresh
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.download;
 
@@ -43,6 +46,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.ILog;
@@ -53,6 +57,8 @@ import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LibraryPackageId;
 import org.eclipse.fordiac.ide.library.Messages;
 import org.eclipse.fordiac.ide.library.download.DownloadResult.Status;
+import org.eclipse.fordiac.ide.library.internal.ReceivedBytes;
+import org.eclipse.fordiac.ide.library.internal.SourceIdentities;
 import org.osgi.framework.Version;
 import org.osgi.framework.VersionRange;
 
@@ -107,8 +113,16 @@ public abstract class AbstractLibraryPackageDownloader implements ILibraryPackag
 	 */
 	public static final String MAX_ARCHIVE_BYTES_PROPERTY = "org.eclipse.fordiac.ide.library.download.maxArchiveBytes"; //$NON-NLS-1$
 
+	/**
+	 * Name of the system property with the most library archives that the online
+	 * library catalogue downloads from one source in one refresh to read the
+	 * manifests of versions that have none; 16 by default.
+	 */
+	public static final String MAX_ARCHIVE_READS_PER_REFRESH_PROPERTY = "org.eclipse.fordiac.ide.library.download.maxArchiveReadsPerRefresh"; //$NON-NLS-1$
+
 	private static final long DEFAULT_MAX_METADATA_BYTES = 4L * 1024 * 1024;
 	private static final long DEFAULT_MAX_ARCHIVE_BYTES = 1024L * 1024 * 1024;
+	private static final int DEFAULT_MAX_ARCHIVE_READS_PER_REFRESH = 16;
 	private static final int MAX_REDIRECTS = 5;
 	private static final Set<Integer> REDIRECTS = Set.of(Integer.valueOf(301), Integer.valueOf(302),
 			Integer.valueOf(303), Integer.valueOf(307), Integer.valueOf(308));
@@ -393,7 +407,7 @@ public abstract class AbstractLibraryPackageDownloader implements ILibraryPackag
 	protected final <T> JsonResponse<T> getJson(final URI location, final Class<T> type,
 			final IProgressMonitor monitor) throws IOException {
 		final HttpResponse<byte[]> response = send(location, BodyHandlers.ofByteArray(), maxMetadataBytes(),
-				monitor);
+				new AtomicLong(), monitor);
 		return new JsonResponse<>(parse(response, type), response.headers());
 	}
 
@@ -487,6 +501,10 @@ public abstract class AbstractLibraryPackageDownloader implements ILibraryPackag
 		if (baseUri == null) {
 			final DownloadResult<URI> configured = Objects.requireNonNull(getBaseUri());
 			baseUri = configured.status() == Status.OK ? checkBaseUri(configured.result()) : configured;
+			if (baseUri.status() == Status.OK) {
+				// tells this source apart from another one with the same name
+				SourceIdentities.register(this, baseUri.result());
+			}
 		}
 		return baseUri;
 	}
@@ -512,7 +530,7 @@ public abstract class AbstractLibraryPackageDownloader implements ILibraryPackag
 	}
 
 	private <T> HttpResponse<T> send(final URI location, final BodyHandler<T> handler, final long maxBytes,
-			final IProgressMonitor monitor) throws IOException {
+			final AtomicLong counter, final IProgressMonitor monitor) throws IOException {
 		final URI base = requireBaseUri();
 		URI target = location;
 		for (int redirects = 0;; redirects++) {
@@ -534,7 +552,7 @@ public abstract class AbstractLibraryPackageDownloader implements ILibraryPackag
 			final String description = describe(target);
 			final HttpResponse<T> response = transport.send(request.build(),
 					info -> isSuccess(info.statusCode())
-							? new LimitingBodySubscriber<>(handler.apply(info), maxBytes, description)
+							? new LimitingBodySubscriber<>(handler.apply(info), maxBytes, description, counter)
 							: discardBody(),
 					monitor);
 			final int status = response.statusCode();
@@ -593,7 +611,7 @@ public abstract class AbstractLibraryPackageDownloader implements ILibraryPackag
 		final Path partial = Files.createTempFile(folder, "download-", PARTIAL_EXTENSION); //$NON-NLS-1$
 		try {
 			send(location, BodyHandlers.ofFile(partial, StandardOpenOption.WRITE,
-					StandardOpenOption.TRUNCATE_EXISTING), maxBytes, monitor);
+					StandardOpenOption.TRUNCATE_EXISTING), maxBytes, ReceivedBytes.of(this), monitor);
 			if (monitor != null && monitor.isCanceled()) {
 				throw new OperationCanceledException();
 			}
@@ -693,12 +711,40 @@ public abstract class AbstractLibraryPackageDownloader implements ILibraryPackag
 		return HTTPS.equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
 	}
 
-	private static long maxMetadataBytes() {
+	/**
+	 * The maximum size of a JSON response or a manifest in bytes, see
+	 * {@link #MAX_METADATA_BYTES_PROPERTY}.
+	 *
+	 * @return the configured limit, or the default if the property is not a
+	 *         positive number
+	 */
+	public static long maxMetadataBytes() {
 		return limit(MAX_METADATA_BYTES_PROPERTY, DEFAULT_MAX_METADATA_BYTES);
 	}
 
-	private static long maxArchiveBytes() {
+	/**
+	 * The maximum size of a library archive in bytes, see
+	 * {@link #MAX_ARCHIVE_BYTES_PROPERTY}.
+	 *
+	 * @return the configured limit, or the default if the property is not a
+	 *         positive number
+	 */
+	public static long maxArchiveBytes() {
 		return limit(MAX_ARCHIVE_BYTES_PROPERTY, DEFAULT_MAX_ARCHIVE_BYTES);
+	}
+
+	/**
+	 * The most library archives downloaded from one source in one refresh of the
+	 * online library catalogue to read manifests, see
+	 * {@link #MAX_ARCHIVE_READS_PER_REFRESH_PROPERTY}.
+	 *
+	 * @return the configured limit, or the default if the property is not a
+	 *         positive number
+	 */
+	public static int maxArchiveReadsPerRefresh() {
+		final int value = Integer
+				.getInteger(MAX_ARCHIVE_READS_PER_REFRESH_PROPERTY, DEFAULT_MAX_ARCHIVE_READS_PER_REFRESH).intValue();
+		return value > 0 ? value : DEFAULT_MAX_ARCHIVE_READS_PER_REFRESH;
 	}
 
 	private static long limit(final String property, final long defaultValue) {

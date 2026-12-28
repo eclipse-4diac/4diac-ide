@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 Primetals Technologies Austria GmbH, Osoft e.U.
+ * Copyright (c) 2024 Primetals Technologies Austria GmbH, Osoft e.U., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -13,6 +13,9 @@
  *   Michael Oberlehner
  *     - report manifests with an invalid dependency range
  *     - messages of the common library package downloader
+ *   Andrii Kozhushko
+ *     - messages for reading manifests from archives
+ *     - messages for manifests that cannot be downloaded or read
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library;
 
@@ -52,12 +55,21 @@ public class Messages extends NLS {
 	public static String LibraryChange_Remove_fullText;
 	public static String LibraryChange_Update_fullText;
 	public static String LibraryChange_Add_fullText;
+	public static String LibraryChange_NotAvailable;
+	public static String LibraryChange_NotInstalled;
+	public static String LibraryChange_ImportFailedRestored;
+	public static String LibraryChange_ImportFailedUnlinked;
+	public static String LibraryChange_ImportFailedIncomplete;
+	public static String LibraryChange_ImportFailedNotRemoved;
+	public static String LibraryChange_LinkedTwice;
 
 	public static String LibraryExporter_ErrorAssets;
 	public static String LibraryExporter_ExportingLibrary;
 	public static String LibraryExporter_ExportingTypes;
 	public static String LibraryExporter_ErrorFile;
 	public static String LibraryExporter_MissingTypeHashAttribute;
+
+	public static String LibraryManager_ArchiveReplacesLibrary;
 
 	public static String LibraryManager_BuildingDependencyGraph;
 
@@ -80,6 +92,10 @@ public class Messages extends NLS {
 	public static String LibraryManager_SetStandardLibrariesReadOnly;
 
 	public static String LibraryManager_UnresolvableDependencies;
+
+	public static String LibraryManager_UnexpectedArchive;
+	public static String LibraryManager_UnexpectedDependencies;
+	public static String LibraryManager_NoDependencies;
 
 	public static String LibraryManager_UnresolvedDependency;
 
@@ -115,8 +131,28 @@ public class Messages extends NLS {
 	public static String LibraryPackageDownloaderProvider_SourceError;
 	public static String LibraryPackageDownloaderProvider_UnknownElement;
 
+	public static String OnlineLibraryProvider_ArchiveAmbiguousManifest;
+	public static String OnlineLibraryProvider_ArchiveDamaged;
+	public static String OnlineLibraryProvider_ArchiveDownloadFailed;
+	public static String OnlineLibraryProvider_ArchiveInvalidDependency;
+	public static String OnlineLibraryProvider_ArchiveInvalidManifest;
+	public static String OnlineLibraryProvider_ArchiveManifestOfOtherLibrary;
+	public static String OnlineLibraryProvider_ArchiveManifestOutsideLibraryFolder;
+	public static String OnlineLibraryProvider_ArchivesNotRead;
+	public static String OnlineLibraryProvider_ArchiveTooLarge;
+	public static String OnlineLibraryProvider_ArchiveWithoutManifest;
+	public static String OnlineLibraryProvider_InvalidDependencyName;
 	public static String OnlineLibraryProvider_InvalidDependencyRange;
+	public static String OnlineLibraryProvider_InvalidLibraryName;
+	public static String OnlineLibraryProvider_ManifestDownloadFailed;
+	public static String OnlineLibraryProvider_ManifestOfOtherLibrary;
+	public static String OnlineLibraryProvider_ManifestsNotFound;
+	public static String OnlineLibraryProvider_ManifestTooLarge;
+	public static String OnlineLibraryProvider_ManifestUnreadable;
+	public static String OnlineLibraryProvider_MissingDependencyName;
+	public static String OnlineLibraryProvider_MissingDependencyRange;
 	public static String OnlineLibraryProvider_NoLibrarySource;
+	public static String OnlineLibraryProvider_NotAZipArchive;
 
 	public static String DownloadNullResult;
 	public static String DownloadUnexpectedError;

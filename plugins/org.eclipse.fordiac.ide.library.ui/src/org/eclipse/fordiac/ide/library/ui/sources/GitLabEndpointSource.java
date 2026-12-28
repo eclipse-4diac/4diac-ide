@@ -9,12 +9,11 @@
  *
  * Contributors:
  *   Michael Oberlehner - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - take the archive lock for the installation
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.ui.sources;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.Collection;
 import java.util.Comparator;
@@ -26,7 +25,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.eclipse.core.resources.IProject;
-import org.eclipse.core.runtime.ILog;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.fordiac.ide.gitlab.Messages;
@@ -38,6 +36,7 @@ import org.eclipse.fordiac.ide.gitlab.treeviewer.LeafNode;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.download.DownloadResult;
 import org.eclipse.fordiac.ide.library.download.DownloadResult.Status;
+import org.eclipse.fordiac.ide.library.internal.PrivateDownload;
 import org.eclipse.fordiac.ide.library.ui.wizards.treeviewer.LibraryTreeNode;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
@@ -128,33 +127,23 @@ public final class GitLabEndpointSource implements ILibrarySource, IDisposable {
 
 			final Object value = LibraryTreeNode.unwrapNode(o);
 			if (value instanceof final LeafNode leafNode) {
-				final Path path = mgr.packageDownloader(leafNode.getProject(), leafNode.getPackage(),
-						GitLabDownloader.FileFilter.ZIP, monitor);
-				if (path == null) {
-					throw new IOException(MessageFormat.format(Messages.Archive_Not_Found, leafNode.getPackage().name(),
-							leafNode.getPackage().version(), leafNode.getProject().id().toString()));
+				// the archive is downloaded to the file the catalogue of the library sources
+				// uses as well: it is moved away under the lock, and the library is imported
+				// without it
+				try (PrivateDownload download = PrivateDownload.take(leafNode.getPackage().name(), monitor,
+						() -> mgr.packageDownloader(leafNode.getProject(), leafNode.getPackage(),
+								GitLabDownloader.FileFilter.ZIP, monitor))) {
+					if (download == null) {
+						throw new IOException(
+								MessageFormat.format(Messages.Archive_Not_Found, leafNode.getPackage().name(),
+										leafNode.getPackage().version(), leafNode.getProject().id().toString()));
+					}
+					LibraryManager.INSTANCE.extractLibrary(download.file(), targetProject, true, true);
 				}
-				LibraryManager.INSTANCE.extractLibrary(path, targetProject, true, true);
-				deleteDirectoryRecursive(path.getParent());
 				done++;
 			}
 		}
 		monitor.worked(done);
-	}
-
-	private static void deleteDirectoryRecursive(final Path dir) throws IOException {
-		if (dir == null || !Files.exists(dir)) {
-			return;
-		}
-		try (var pathStream = Files.walk(dir)) {
-			pathStream.sorted(Comparator.reverseOrder()).forEach(p -> {
-				try {
-					Files.deleteIfExists(p);
-				} catch (final Exception e) {
-					ILog.get().error("Deletion of downloaded zip failed", e); //$NON-NLS-1$
-				}
-			});
-		}
 	}
 
 	@Override

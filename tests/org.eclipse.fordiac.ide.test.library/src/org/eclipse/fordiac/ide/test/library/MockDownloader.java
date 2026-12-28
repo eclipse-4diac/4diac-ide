@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 Primetals Technologies Austria GmbH, Osoft e.U.
+ * Copyright (c) 2024 Primetals Technologies Austria GmbH, Osoft e.U., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -11,6 +11,7 @@
  *   Patrick Aigner - initial API and implementation and/or initial documentation
  *   Michael Oberlehner - fix version selection and provide fixture manifests
  *   Michael Oberlehner - count the instances created by the extension registry
+ *   Andrii Kozhushko - test hooks for failing, cancelling and misdelivering sources
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.library;
 
@@ -27,6 +28,8 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -59,6 +62,13 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 	private static final AtomicBoolean ACTIVE = new AtomicBoolean(false);
 	// one instance per lookup of the library sources
 	private static final AtomicInteger REGISTRY_INSTANCES = new AtomicInteger();
+	// Test hooks by source name, static like the activation state: the registry
+	// creates new instances.
+	private static final Set<String> HIDDEN_CATALOGUES = ConcurrentHashMap.newKeySet();
+	private static final Set<String> FAILING_ARCHIVES = ConcurrentHashMap.newKeySet();
+	private static final Set<String> CANCELLING_ARCHIVES = ConcurrentHashMap.newKeySet();
+	private static final Map<String, Path> DELIVERED_ARCHIVES = new ConcurrentHashMap<>();
+	private static final Map<String, ArchiveHook> ARCHIVE_HOOKS = new ConcurrentHashMap<>();
 
 	private static final String BUNDLE_ID = "org.eclipse.fordiac.ide.test.library"; //$NON-NLS-1$
 	private static final String FORMAT_STRING = "data/%s-%s.zip"; //$NON-NLS-1$
@@ -106,6 +116,85 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 		return REGISTRY_INSTANCES.get();
 	}
 
+	/**
+	 * Lets the source of the given name list nothing and offer no archives, as a
+	 * source that does not know the libraries.
+	 *
+	 * @param sourceName the name of the source
+	 */
+	public static void hideCatalogue(final String sourceName) {
+		HIDDEN_CATALOGUES.add(sourceName);
+	}
+
+	/**
+	 * Lets the source of the given name fail every archive download, while it still
+	 * lists its libraries.
+	 *
+	 * @param sourceName the name of the source
+	 */
+	public static void failArchives(final String sourceName) {
+		FAILING_ARCHIVES.add(sourceName);
+	}
+
+	/**
+	 * Lets the source of the given name cancel the monitor of every archive
+	 * download and report an error, as a download that is interrupted by the user.
+	 *
+	 * @param sourceName the name of the source
+	 */
+	public static void cancelArchives(final String sourceName) {
+		CANCELLING_ARCHIVES.add(sourceName);
+	}
+
+	/**
+	 * Lets the source of the given name deliver another archive than the one it
+	 * lists for a library version, as a source that serves the wrong file.
+	 *
+	 * @param sourceName   the name of the source
+	 * @param symbolicName the symbolic name of the listed library
+	 * @param version      the listed version
+	 * @param archive      the archive that is delivered instead
+	 */
+	public static void deliverArchive(final String sourceName, final String symbolicName, final String version,
+			final Path archive) {
+		DELIVERED_ARCHIVES.put(deliveredKey(sourceName, symbolicName, version), archive);
+	}
+
+	/**
+	 * Lets the source of the given name hand an archive it found to a hook, which
+	 * returns the file that is the result of the download: it can copy the archive
+	 * to the download folder, as a source does, and wait before it returns.
+	 *
+	 * @param sourceName the name of the source
+	 * @param hook       the hook
+	 */
+	public static void onArchive(final String sourceName, final ArchiveHook hook) {
+		ARCHIVE_HOOKS.put(sourceName, hook);
+	}
+
+	/**
+	 * Undoes {@link #hideCatalogue}, {@link #failArchives},
+	 * {@link #cancelArchives}, {@link #deliverArchive} and {@link #onArchive} for
+	 * all sources.
+	 */
+	public static void resetHooks() {
+		HIDDEN_CATALOGUES.clear();
+		FAILING_ARCHIVES.clear();
+		CANCELLING_ARCHIVES.clear();
+		DELIVERED_ARCHIVES.clear();
+		ARCHIVE_HOOKS.clear();
+	}
+
+	private static String deliveredKey(final String sourceName, final String symbolicName, final String version) {
+		return sourceName + "/" + symbolicName + "-" + version; //$NON-NLS-1$ //$NON-NLS-2$
+	}
+
+	/** Takes the archive of a download and returns the file that is the result. */
+	@FunctionalInterface
+	public interface ArchiveHook {
+		Path apply(String symbolicName, Version version, Path archive) throws IOException, InterruptedException;
+	}
+
 	@Override
 	public String getName() {
 		return "Mock"; //$NON-NLS-1$
@@ -120,6 +209,9 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 	@Override
 	public DownloadResult<List<String>> availableVersions(final String symbolicName, final IProgressMonitor monitor)
 			throws OperationCanceledException {
+		if (HIDDEN_CATALOGUES.contains(getName())) {
+			return new DownloadResult<>(Collections.emptyList());
+		}
 		return new DownloadResult<>(archiveMap.getOrDefault(symbolicName, Collections.emptyList()));
 	}
 
@@ -127,7 +219,7 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 	public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
 			final Version preferredVersion, final IProgressMonitor monitor) throws OperationCanceledException {
 		final SubMonitor progress = SubMonitor.convert(monitor, "", 2); //$NON-NLS-1$
-		if (!archiveMap.containsKey(symbolicName)) {
+		if (HIDDEN_CATALOGUES.contains(getName()) || !archiveMap.containsKey(symbolicName)) {
 			return new DownloadResult<>(DownloadResult.Status.NOT_FOUND, Messages.Library_Not_Found);
 		}
 		final List<String> candidates = availableVersions(symbolicName, progress.split(1)).result().stream()
@@ -141,7 +233,33 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 				candidate -> preferredVersion != null && preferredVersion.compareTo(new Version(candidate)) == 0)
 				.findFirst().orElse(candidates.getLast());
 		progress.worked(1);
-		return findArchive(symbolicName, version);
+		if (CANCELLING_ARCHIVES.contains(getName())) {
+			monitor.setCanceled(true);
+			return new DownloadResult<>(DownloadResult.Status.ERROR,
+					MessageFormat.format(Messages.Archive_Not_Accessible, symbolicName + "-" + version, //$NON-NLS-1$
+							"download cancelled")); //$NON-NLS-1$
+		}
+		if (FAILING_ARCHIVES.contains(getName())) {
+			return new DownloadResult<>(DownloadResult.Status.ERROR,
+					MessageFormat.format(Messages.Archive_Not_Accessible, symbolicName + "-" + version, //$NON-NLS-1$
+							"download failed")); //$NON-NLS-1$
+		}
+		final Path delivered = DELIVERED_ARCHIVES.get(deliveredKey(getName(), symbolicName, version));
+		final DownloadResult<Path> archive = delivered != null ? new DownloadResult<>(delivered)
+				: findArchive(symbolicName, version);
+		final ArchiveHook hook = ARCHIVE_HOOKS.get(getName());
+		if (hook == null || archive.status() != DownloadResult.Status.OK) {
+			return archive;
+		}
+		try {
+			return new DownloadResult<>(hook.apply(symbolicName, new Version(version), archive.result()));
+		} catch (final IOException e) {
+			return new DownloadResult<>(DownloadResult.Status.ERROR, MessageFormat
+					.format(Messages.Archive_Not_Accessible, symbolicName + "-" + version, e.getMessage())); //$NON-NLS-1$
+		} catch (final InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new OperationCanceledException();
+		}
 	}
 
 	@Override

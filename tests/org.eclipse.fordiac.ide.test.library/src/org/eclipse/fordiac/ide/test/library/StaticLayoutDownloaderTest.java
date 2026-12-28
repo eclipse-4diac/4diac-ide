@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -32,14 +33,20 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import org.eclipse.core.resources.ResourcesPlugin;
+import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.download.AbstractLibraryPackageDownloader;
 import org.eclipse.fordiac.ide.library.download.DownloadResult;
 import org.eclipse.fordiac.ide.library.download.DownloadResult.Status;
+import org.eclipse.fordiac.ide.library.internal.ReceivedBytes;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -290,8 +297,11 @@ class StaticLayoutDownloaderTest {
 			final byte[] existing = "previous archive".getBytes(StandardCharsets.UTF_8); //$NON-NLS-1$
 			Files.write(target, existing);
 			System.setProperty(key, Integer.toString(ARCHIVE.length - 1));
+			final AtomicLong received = ReceivedBytes.start(downloader);
 			final var overLimit = downloader.downloadLibrary(LIBRARY, null, null, null);
 			assertEquals(Status.ERROR, overLimit.status(), overLimit::message);
+			// what was received is counted, although the download failed
+			assertEquals(ARCHIVE.length, received.get());
 			assertNull(overLimit.result());
 			assertArrayEquals(existing, Files.readAllBytes(target));
 			try (Stream<Path> files = Files.list(target.getParent())) {
@@ -300,6 +310,88 @@ class StaticLayoutDownloaderTest {
 		} finally {
 			restoreProperty(key, previous);
 		}
+	}
+
+	@Test
+	void countsTheBytesOfADownloadThatBreaksOff() {
+		final byte[] part = new byte[100];
+		storage.createContext(ARCHIVE_PATH, exchange -> {
+			// the server closes the connection before the announced end
+			exchange.sendResponseHeaders(200, 4096);
+			exchange.getResponseBody().write(part);
+			exchange.getResponseBody().flush();
+			exchange.close();
+		});
+		final var downloader = new StaticLayoutDownloader(sourceAddress(), useCredentials(PRIVATE_TOKEN));
+		final AtomicLong received = ReceivedBytes.start(downloader);
+
+		final var result = downloader.downloadLibrary(LIBRARY, null, null, null);
+
+		assertEquals(Status.ERROR, result.status(), result::message);
+		assertEquals(part.length, received.get());
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 404, 503 })
+	void doesNotCountTheBodiesOfRedirectsAndErrors(final int error) {
+		source.createContext(PREFIX + "httpstub/1.1.0/httpstub-1.1.0.zip", exchange -> { //$NON-NLS-1$
+			exchange.getResponseHeaders().add("Location", //$NON-NLS-1$
+					"http://" + LOOPBACK_HOST + ':' + storage.getAddress().getPort() + ARCHIVE_PATH); //$NON-NLS-1$
+			respond(exchange, 302, new byte[4096]);
+		});
+		final var downloader = new StaticLayoutDownloader(sourceAddress(), useCredentials(PRIVATE_TOKEN));
+
+		final AtomicLong redirected = ReceivedBytes.start(downloader);
+		final var archive = downloader.downloadLibrary(LIBRARY, null, null, null);
+		assertEquals(Status.OK, archive.status(), archive::message);
+		assertEquals(ARCHIVE.length, redirected.get());
+
+		storage.createContext(ARCHIVE_PATH, exchange -> respond(exchange, error, new byte[4096]));
+		final AtomicLong failed = ReceivedBytes.start(downloader);
+		assertNull(downloader.downloadLibrary(LIBRARY, null, null, null).result());
+		assertEquals(0, failed.get());
+	}
+
+	@Test
+	void aCancelledDownloadDoesNotCountForTheNextOne() {
+		final CountDownLatch cancelled = new CountDownLatch(1);
+		storage.createContext(ARCHIVE_PATH, exchange -> {
+			if (cancelled.getCount() == 0) {
+				respond(exchange, 200, ARCHIVE);
+				return;
+			}
+			exchange.sendResponseHeaders(200, 4096);
+			exchange.getResponseBody().write(ARCHIVE);
+			exchange.getResponseBody().flush();
+			try {
+				cancelled.await(5, TimeUnit.SECONDS);
+			} catch (final InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			exchange.close();
+		});
+		final var downloader = new StaticLayoutDownloader(sourceAddress(), useCredentials(PRIVATE_TOKEN));
+		final AtomicLong first = ReceivedBytes.start(downloader);
+		// cancelled as soon as data was received
+		final var monitor = new NullProgressMonitor() {
+			@Override
+			public boolean isCanceled() {
+				return first.get() > 0;
+			}
+		};
+		try {
+			assertThrows(OperationCanceledException.class,
+					() -> downloader.downloadLibrary(LIBRARY, null, null, monitor));
+		} finally {
+			cancelled.countDown();
+		}
+
+		final AtomicLong next = ReceivedBytes.start(downloader);
+		// data of the cancelled download that arrives late
+		first.addAndGet(4096);
+		final var archive = downloader.downloadLibrary(LIBRARY, null, null, null);
+		assertEquals(Status.OK, archive.status(), archive::message);
+		assertEquals(ARCHIVE.length, next.get());
 	}
 
 	@Test
