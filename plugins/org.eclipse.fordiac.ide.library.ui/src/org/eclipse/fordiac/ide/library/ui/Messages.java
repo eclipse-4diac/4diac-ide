@@ -142,6 +142,7 @@ public class Messages extends NLS {
 	public static String ManageLibraryWizard_CurrentVersion;
 	public static String ManageLibraryWizard_Change;
 	public static String ManageLibraryWizard_LoadRemoteVersions;
+	public static String ManageLibraryWizard_MessageCount;
 	public static String ManageLibraryWizard_SymbolicName;
 	public static String ManageLibraryWizard_PlannigPage_Titel;
 	public static String ManageLibraryWizard_PreviewPage_Titel;

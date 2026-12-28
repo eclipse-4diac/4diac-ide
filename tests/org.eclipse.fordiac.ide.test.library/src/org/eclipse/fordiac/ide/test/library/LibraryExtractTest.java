@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Andrii Kozhushko - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - tests for the replacement of an installed library
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.library;
 
@@ -35,6 +36,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -51,6 +53,7 @@ import java.util.zip.ZipOutputStream;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LibraryPermission;
+import org.eclipse.fordiac.ide.library.Messages;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -301,8 +304,63 @@ class LibraryExtractTest {
 
 		assertTrue(Files.isRegularFile(library.resolve("new.txt"))); //$NON-NLS-1$
 		assertFalse(Files.exists(library.resolve("old.txt")), "the previous version must be replaced, not merged"); //$NON-NLS-1$ //$NON-NLS-2$
-		assertEquals(List.of(new Version(2, 0, 0)), LibraryTestFixtures.getExtractedVersions("extracttest"), //$NON-NLS-1$
-				"only the new version must be listed"); //$NON-NLS-1$
+		assertEquals(List.of(new Version(1, 0, 0)), LibraryTestFixtures.getExtractedVersions("extracttest"), //$NON-NLS-1$
+				"the library must be listed once"); //$NON-NLS-1$
+		assertNoStagingLeft();
+	}
+
+	@Test
+	void doesNotReplaceTheFolderOfAnotherLibrary() throws Exception {
+		final Path library = installLibraryWithOldFile();
+		final Path archive = createArchive("another-library.zip", WELL_FORMED, //$NON-NLS-1$
+				manifest("Library", product("anothertest", versionInfo("1.0.0")))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+
+		final IOException exception = assertRejectedAsReplacement(library, archive);
+
+		assertEquals(MessageFormat.format(Messages.LibraryManager_ArchiveReplacesLibrary, "extracttest", //$NON-NLS-1$
+				new Version(1, 0, 0), Path.of(LIBRARY), "anothertest", new Version(1, 0, 0)), //$NON-NLS-1$
+				exception.getMessage());
+	}
+
+	@Test
+	void doesNotReplaceTheFolderOfAnotherVersion() throws Exception {
+		final Path library = installLibraryWithOldFile();
+		// the folder is named for version 1.0.0, the manifest is that of version 2.0.0
+		final Path archive = createArchive("another-version.zip", WELL_FORMED, //$NON-NLS-1$
+				manifest("Library", product("extracttest", versionInfo("2.0.0")))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+
+		final IOException exception = assertRejectedAsReplacement(library, archive);
+
+		assertEquals(MessageFormat.format(Messages.LibraryManager_ArchiveReplacesLibrary, "extracttest", //$NON-NLS-1$
+				new Version(1, 0, 0), Path.of(LIBRARY), "extracttest", new Version(2, 0, 0)), //$NON-NLS-1$
+				exception.getMessage());
+	}
+
+	@Test
+	void replacesAFolderWithoutAnInstalledLibrary() throws Exception {
+		// a folder that is no installed library, for example without a manifest, is
+		// replaced as before
+		final Path folder = Files.createDirectories(getLibraryFolder().resolve(LIBRARY));
+		Files.writeString(folder.resolve("leftover.txt"), "leftover"); //$NON-NLS-1$ //$NON-NLS-2$
+
+		LibraryManager.INSTANCE.extractLibrary(createUpdate(), null, false, false);
+
+		assertTrue(Files.isRegularFile(folder.resolve("new.txt"))); //$NON-NLS-1$
+		assertFalse(Files.exists(folder.resolve("leftover.txt"))); //$NON-NLS-1$
+		assertNoStagingLeft();
+	}
+
+	@Test
+	void replacesTheFolderOfAnInstalledLibraryThatWasDeleted() throws Exception {
+		final Path library = installLibraryWithOldFile();
+		// removed by hand: the library can still be listed
+		deleteTree(library);
+		final Path archive = createArchive("after-deletion.zip", WELL_FORMED, //$NON-NLS-1$
+				manifest("Library", product("extracttest", versionInfo("2.0.0")))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+
+		LibraryManager.INSTANCE.extractLibrary(archive, null, false, false);
+
+		assertTrue(Files.isRegularFile(library.resolve("MANIFEST.MF"))); //$NON-NLS-1$
 		assertNoStagingLeft();
 	}
 
@@ -745,6 +803,26 @@ class LibraryExtractTest {
 	}
 
 	/**
+	 * Extract {@code archive}, which must be rejected because its folder holds
+	 * another installed library or version, without a change of the library store
+	 * or the library map.
+	 */
+	private static IOException assertRejectedAsReplacement(final Path library, final Path archive) throws IOException {
+		final Map<String, String> before = contentOf(library);
+		final Map<String, List<String>> listed = listedLibraries();
+		final List<String> store = folderNames(getLibraryFolder());
+
+		final IOException exception = assertThrows(IOException.class,
+				() -> LibraryManager.INSTANCE.extractLibrary(archive, null, false, false));
+
+		assertEquals(before, contentOf(library), "the installed library must stay as it was"); //$NON-NLS-1$
+		assertEquals(listed, listedLibraries(), "the library map must stay as it was"); //$NON-NLS-1$
+		assertEquals(store, folderNames(getLibraryFolder()), "no folder may be added to the library store"); //$NON-NLS-1$
+		assertNoStagingLeft();
+		return exception;
+	}
+
+	/**
 	 * Extract {@code archive}, which must be rejected without a change of the
 	 * library store or the library map.
 	 */
@@ -824,13 +902,13 @@ class LibraryExtractTest {
 	}
 
 	/**
-	 * An update of the installed library to version 2.0.0, in the same library
-	 * folder.
+	 * A new archive of the installed library, in the same library folder, with
+	 * another file. The folder of another library or version is not replaced.
 	 */
 	private Path createUpdate() throws IOException {
 		final List<String> update = new ArrayList<>(WELL_FORMED);
 		update.add(LIBRARY + "/new.txt"); //$NON-NLS-1$
-		return createArchive("update.zip", update, manifest("Library", product("extracttest", versionInfo("2.0.0")))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+		return createArchive("update.zip", update); //$NON-NLS-1$
 	}
 
 	/**
