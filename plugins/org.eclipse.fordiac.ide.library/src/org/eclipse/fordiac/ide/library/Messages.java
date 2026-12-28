@@ -13,6 +13,8 @@
  *   Michael Oberlehner
  *     - report manifests with an invalid dependency range
  *     - messages of the common library package downloader
+ *   Andrii Kozhushko
+ *     - messages for manifests that cannot be downloaded or read
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library;
 
@@ -115,7 +117,15 @@ public class Messages extends NLS {
 	public static String LibraryPackageDownloaderProvider_SourceError;
 	public static String LibraryPackageDownloaderProvider_UnknownElement;
 
+	public static String OnlineLibraryProvider_InvalidDependencyName;
 	public static String OnlineLibraryProvider_InvalidDependencyRange;
+	public static String OnlineLibraryProvider_InvalidLibraryName;
+	public static String OnlineLibraryProvider_ManifestDownloadFailed;
+	public static String OnlineLibraryProvider_ManifestOfOtherLibrary;
+	public static String OnlineLibraryProvider_ManifestsNotFound;
+	public static String OnlineLibraryProvider_ManifestUnreadable;
+	public static String OnlineLibraryProvider_MissingDependencyName;
+	public static String OnlineLibraryProvider_MissingDependencyRange;
 	public static String OnlineLibraryProvider_NoLibrarySource;
 
 	public static String DownloadNullResult;
