@@ -19,6 +19,7 @@ import java.text.MessageFormat;
 import java.util.List;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.eclipse.fordiac.ide.library.Messages;
 
@@ -39,14 +40,17 @@ final class LimitingBodySubscriber<T> implements BodySubscriber<T> {
 	private final BodySubscriber<T> downstream;
 	private final long limit;
 	private final String location;
+	private final AtomicLong counter;
 	private Flow.Subscription subscription;
 	private long received;
 	private boolean exceeded;
 
-	LimitingBodySubscriber(final BodySubscriber<T> downstream, final long limit, final String location) {
+	LimitingBodySubscriber(final BodySubscriber<T> downstream, final long limit, final String location,
+			final AtomicLong counter) {
 		this.downstream = downstream;
 		this.limit = limit;
 		this.location = location;
+		this.counter = counter;
 	}
 
 	@Override
@@ -65,7 +69,9 @@ final class LimitingBodySubscriber<T> implements BodySubscriber<T> {
 		if (exceeded) {
 			return;
 		}
-		received += item.stream().mapToLong(ByteBuffer::remaining).sum();
+		final long size = item.stream().mapToLong(ByteBuffer::remaining).sum();
+		received += size;
+		counter.addAndGet(size);
 		if (received > limit) {
 			exceeded = true;
 			subscription.cancel();

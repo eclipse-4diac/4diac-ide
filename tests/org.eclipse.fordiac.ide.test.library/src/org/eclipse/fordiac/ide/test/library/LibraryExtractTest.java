@@ -9,6 +9,8 @@
  *
  * Contributors:
  *   Andrii Kozhushko - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - tests for the replacement of an installed library
+ *   Andrii Kozhushko - tests for the limits of the extraction
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.library;
 
@@ -19,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -35,9 +38,12 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -46,17 +52,20 @@ import java.util.TreeMap;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LibraryPermission;
+import org.eclipse.fordiac.ide.library.Messages;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.osgi.framework.Version;
 
 /**
@@ -73,6 +82,10 @@ class LibraryExtractTest {
 	private static final String MANIFEST = manifest("Library", product("extracttest", versionInfo("1.0.0"))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
 	private static final List<String> WELL_FORMED = List.of(LIBRARY + "/", LIBRARY + "/MANIFEST.MF", //$NON-NLS-1$ //$NON-NLS-2$
 			LIBRARY + "/typelib/"); //$NON-NLS-1$
+	private static final String MAX_EXTRACTED_BYTES = "org.eclipse.fordiac.ide.library.maxExtractedBytes"; //$NON-NLS-1$
+	private static final String MAX_EXTRACTED_ENTRIES = "org.eclipse.fordiac.ide.library.maxExtractedEntries"; //$NON-NLS-1$
+	/** the most entries of an archive that are extracted by default */
+	private static final int MAX_ENTRIES = 100_000;
 	private static final String MOVE_FAILURE = "simulated failure of a move"; //$NON-NLS-1$
 	private static final String PERMISSION_FAILURE = "simulated failure of a permission"; //$NON-NLS-1$
 	/**
@@ -301,8 +314,63 @@ class LibraryExtractTest {
 
 		assertTrue(Files.isRegularFile(library.resolve("new.txt"))); //$NON-NLS-1$
 		assertFalse(Files.exists(library.resolve("old.txt")), "the previous version must be replaced, not merged"); //$NON-NLS-1$ //$NON-NLS-2$
-		assertEquals(List.of(new Version(2, 0, 0)), LibraryTestFixtures.getExtractedVersions("extracttest"), //$NON-NLS-1$
-				"only the new version must be listed"); //$NON-NLS-1$
+		assertEquals(List.of(new Version(1, 0, 0)), LibraryTestFixtures.getExtractedVersions("extracttest"), //$NON-NLS-1$
+				"the library must be listed once"); //$NON-NLS-1$
+		assertNoStagingLeft();
+	}
+
+	@Test
+	void doesNotReplaceTheFolderOfAnotherLibrary() throws Exception {
+		final Path library = installLibraryWithOldFile();
+		final Path archive = createArchive("another-library.zip", WELL_FORMED, //$NON-NLS-1$
+				manifest("Library", product("anothertest", versionInfo("1.0.0")))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+
+		final IOException exception = assertRejectedAsReplacement(library, archive);
+
+		assertEquals(MessageFormat.format(Messages.LibraryManager_ArchiveReplacesLibrary, "extracttest", //$NON-NLS-1$
+				new Version(1, 0, 0), Path.of(LIBRARY), "anothertest", new Version(1, 0, 0)), //$NON-NLS-1$
+				exception.getMessage());
+	}
+
+	@Test
+	void doesNotReplaceTheFolderOfAnotherVersion() throws Exception {
+		final Path library = installLibraryWithOldFile();
+		// the folder is named for version 1.0.0, the manifest is that of version 2.0.0
+		final Path archive = createArchive("another-version.zip", WELL_FORMED, //$NON-NLS-1$
+				manifest("Library", product("extracttest", versionInfo("2.0.0")))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+
+		final IOException exception = assertRejectedAsReplacement(library, archive);
+
+		assertEquals(MessageFormat.format(Messages.LibraryManager_ArchiveReplacesLibrary, "extracttest", //$NON-NLS-1$
+				new Version(1, 0, 0), Path.of(LIBRARY), "extracttest", new Version(2, 0, 0)), //$NON-NLS-1$
+				exception.getMessage());
+	}
+
+	@Test
+	void replacesAFolderWithoutAnInstalledLibrary() throws Exception {
+		// a folder that is no installed library, for example without a manifest, is
+		// replaced as before
+		final Path folder = Files.createDirectories(getLibraryFolder().resolve(LIBRARY));
+		Files.writeString(folder.resolve("leftover.txt"), "leftover"); //$NON-NLS-1$ //$NON-NLS-2$
+
+		LibraryManager.INSTANCE.extractLibrary(createUpdate(), null, false, false);
+
+		assertTrue(Files.isRegularFile(folder.resolve("new.txt"))); //$NON-NLS-1$
+		assertFalse(Files.exists(folder.resolve("leftover.txt"))); //$NON-NLS-1$
+		assertNoStagingLeft();
+	}
+
+	@Test
+	void replacesTheFolderOfAnInstalledLibraryThatWasDeleted() throws Exception {
+		final Path library = installLibraryWithOldFile();
+		// removed by hand: the library can still be listed
+		deleteTree(library);
+		final Path archive = createArchive("after-deletion.zip", WELL_FORMED, //$NON-NLS-1$
+				manifest("Library", product("extracttest", versionInfo("2.0.0")))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+
+		LibraryManager.INSTANCE.extractLibrary(archive, null, false, false);
+
+		assertTrue(Files.isRegularFile(library.resolve("MANIFEST.MF"))); //$NON-NLS-1$
 		assertNoStagingLeft();
 	}
 
@@ -716,6 +784,116 @@ class LibraryExtractTest {
 		assertEquals("sentinel", Files.readString(sentinel), "a file behind a junction must not be deleted"); //$NON-NLS-1$ //$NON-NLS-2$
 	}
 
+	@Test
+	void refusesAnArchiveAboveTheEntryLimit() throws Exception {
+		final Path library = installLibraryWithOldFile();
+
+		assertUpdateRejected(library, createArchive("many.zip", entries(MAX_ENTRIES + 1))); //$NON-NLS-1$
+		assertNoStagingLeft();
+	}
+
+	@Test
+	void refusesAnArchiveAboveTheExtractedSizeLimit() throws Exception {
+		final Path library = installLibraryWithOldFile();
+		final Path archive = createUpdate();
+
+		withExtractedBytesLimit(contentBytes(archive) - 1, () -> {
+			final String message = assertUpdateRejected(library, archive).getMessage();
+			assertTrue(message.contains(MAX_EXTRACTED_BYTES), message);
+		});
+		assertNoStagingLeft();
+	}
+
+	/** such an entry is read to its end, although its content is not written */
+	@ParameterizedTest
+	@ValueSource(strings = { "__MACOSX/._" + LIBRARY, "readme.txt", LIBRARY + "/doc/" }) //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+	void countsTheContentOfEntriesThatIsNotWritten(final String entry) throws Exception {
+		final Path library = installLibraryWithOldFile();
+		final Path archive = createUpdate();
+		addEntryWithContent(archive, entry);
+
+		withExtractedBytesLimit(contentBytes(archive) - 1, () -> assertUpdateRejected(library, archive));
+		withExtractedBytesLimit(contentBytes(archive),
+				() -> LibraryManager.INSTANCE.extractLibrary(archive, null, false, false));
+
+		assertTrue(Files.isRegularFile(library.resolve("new.txt")), "the update must be installed"); //$NON-NLS-1$ //$NON-NLS-2$
+		assertNoStagingLeft();
+	}
+
+	@Test
+	void leavesTheInstalledFolderUnchangedWhenALimitIsExceeded() throws Exception {
+		final Path library = installLibraryWithOldFile();
+		final Map<String, String> before = contentOf(library);
+		final Path archive = createUpdate();
+
+		withExtractedBytesLimit(contentBytes(archive) - 1, () -> assertThrows(IOException.class,
+				() -> LibraryManager.INSTANCE.extractLibrary(archive, null, false, false)));
+
+		assertEquals(before, contentOf(library), "the installed library must stay as it was"); //$NON-NLS-1$
+		assertEquals(List.of(new Version(1, 0, 0)), LibraryTestFixtures.getExtractedVersions("extracttest"), //$NON-NLS-1$
+				"the library map must list the installed library"); //$NON-NLS-1$
+		assertNoStagingLeft();
+	}
+
+	@Test
+	void refusesAnArchiveAboveTheConfiguredEntryLimit() throws Exception {
+		final Path library = installLibraryWithOldFile();
+		final Path archive = createUpdate();
+
+		withLimit(MAX_EXTRACTED_ENTRIES, Integer.toString(entryCount(archive) - 1), () -> {
+			final String message = assertUpdateRejected(library, archive).getMessage();
+			assertTrue(message.contains(MAX_EXTRACTED_ENTRIES), message);
+		});
+		assertNoStagingLeft();
+	}
+
+	@Test
+	void installsAnArchiveAtTheConfiguredEntryLimit() throws Exception {
+		final Path archive = createArchive("within.zip", WELL_FORMED); //$NON-NLS-1$
+
+		withLimit(MAX_EXTRACTED_ENTRIES, Integer.toString(entryCount(archive)),
+				() -> LibraryManager.INSTANCE.extractLibrary(archive, null, false, false));
+
+		assertTrue(Files.isRegularFile(getLibraryFolder().resolve(LIBRARY).resolve("MANIFEST.MF"))); //$NON-NLS-1$
+		assertNoStagingLeft();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "invalid", "0", "-1" }) //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+	void usesTheDefaultLimitsForInvalidValues(final String value) throws Exception {
+		final Path library = installLibraryWithOldFile();
+		final Path archive = createUpdate();
+
+		withLimit(MAX_EXTRACTED_ENTRIES, value, () -> withLimit(MAX_EXTRACTED_BYTES, value,
+				() -> LibraryManager.INSTANCE.extractLibrary(archive, null, false, false)));
+
+		assertTrue(Files.isRegularFile(library.resolve("new.txt")), "the update must be installed"); //$NON-NLS-1$ //$NON-NLS-2$
+		assertNoStagingLeft();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "invalid", "0", "-1" }) //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+	void keepsTheDefaultEntryLimitForInvalidValues(final String value) throws Exception {
+		final Path library = installLibraryWithOldFile();
+		final Path archive = createArchive("many.zip", entries(MAX_ENTRIES + 1)); //$NON-NLS-1$
+
+		withLimit(MAX_EXTRACTED_ENTRIES, value, () -> assertUpdateRejected(library, archive));
+		assertNoStagingLeft();
+	}
+
+	@Test
+	void installsAnArchiveWithinTheLimits() throws Exception {
+		// exactly at the limit of the content: the limit of the entries is not tried
+		// here, as it takes long to extract so many entries
+		final Path archive = createArchive("within.zip", WELL_FORMED); //$NON-NLS-1$
+
+		withExtractedBytesLimit(contentBytes(archive),
+				() -> LibraryManager.INSTANCE.extractLibrary(archive, null, false, false));
+
+		assertTrue(Files.isRegularFile(getLibraryFolder().resolve(LIBRARY).resolve("MANIFEST.MF"))); //$NON-NLS-1$
+		assertNoStagingLeft();
+	}
+
 	/** Create a junction, which exists on Windows only and needs no privilege. */
 	private static void createJunction(final Path link, final Path target) throws IOException, InterruptedException {
 		assumeTrue(File.separatorChar == '\\', "junctions exist on Windows only"); //$NON-NLS-1$
@@ -745,20 +923,42 @@ class LibraryExtractTest {
 	}
 
 	/**
-	 * Extract {@code archive}, which must be rejected without a change of the
-	 * library store or the library map.
+	 * Extract {@code archive}, which must be rejected because its folder holds
+	 * another installed library or version, without a change of the library store
+	 * or the library map.
 	 */
-	private static void assertUpdateRejected(final Path library, final Path archive) throws IOException {
+	private static IOException assertRejectedAsReplacement(final Path library, final Path archive) throws IOException {
 		final Map<String, String> before = contentOf(library);
 		final Map<String, List<String>> listed = listedLibraries();
 		final List<String> store = folderNames(getLibraryFolder());
 
-		assertThrows(IOException.class, () -> LibraryManager.INSTANCE.extractLibrary(archive, null, false, false));
+		final IOException exception = assertThrows(IOException.class,
+				() -> LibraryManager.INSTANCE.extractLibrary(archive, null, false, false));
 
 		assertEquals(before, contentOf(library), "the installed library must stay as it was"); //$NON-NLS-1$
 		assertEquals(listed, listedLibraries(), "the library map must stay as it was"); //$NON-NLS-1$
 		assertEquals(store, folderNames(getLibraryFolder()), "no folder may be added to the library store"); //$NON-NLS-1$
 		assertNoStagingLeft();
+		return exception;
+	}
+
+	/**
+	 * Extract {@code archive}, which must be rejected without a change of the
+	 * library store or the library map.
+	 */
+	private static IOException assertUpdateRejected(final Path library, final Path archive) throws IOException {
+		final Map<String, String> before = contentOf(library);
+		final Map<String, List<String>> listed = listedLibraries();
+		final List<String> store = folderNames(getLibraryFolder());
+
+		final IOException exception = assertThrows(IOException.class,
+				() -> LibraryManager.INSTANCE.extractLibrary(archive, null, false, false));
+
+		assertEquals(before, contentOf(library), "the installed library must stay as it was"); //$NON-NLS-1$
+		assertEquals(listed, listedLibraries(), "the library map must stay as it was"); //$NON-NLS-1$
+		assertEquals(store, folderNames(getLibraryFolder()), "no folder may be added to the library store"); //$NON-NLS-1$
+		assertNoStagingLeft();
+		return exception;
 	}
 
 	/** The listed libraries with the version and the folder of each record. */
@@ -789,7 +989,8 @@ class LibraryExtractTest {
 	 */
 	private Path createArchive(final String name, final List<String> entries, final String content) throws IOException {
 		final Path archive = tempDir.resolve(name);
-		try (OutputStream out = Files.newOutputStream(archive); ZipOutputStream zip = new ZipOutputStream(out)) {
+		try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(archive));
+				ZipOutputStream zip = new ZipOutputStream(out)) {
 			for (final String entry : entries) {
 				zip.putNextEntry(new ZipEntry(entry));
 				if (!entry.endsWith("/") && !entry.endsWith("\\")) { //$NON-NLS-1$ //$NON-NLS-2$
@@ -824,13 +1025,13 @@ class LibraryExtractTest {
 	}
 
 	/**
-	 * An update of the installed library to version 2.0.0, in the same library
-	 * folder.
+	 * A new archive of the installed library, in the same library folder, with
+	 * another file. The folder of another library or version is not replaced.
 	 */
 	private Path createUpdate() throws IOException {
 		final List<String> update = new ArrayList<>(WELL_FORMED);
 		update.add(LIBRARY + "/new.txt"); //$NON-NLS-1$
-		return createArchive("update.zip", update, manifest("Library", product("extracttest", versionInfo("2.0.0")))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+		return createArchive("update.zip", update); //$NON-NLS-1$
 	}
 
 	/**
@@ -982,5 +1183,72 @@ class LibraryExtractTest {
 				Files.delete(p);
 			}
 		}
+	}
+
+	/**
+	 * The entries of a well-formed library archive, filled up with folders to the
+	 * given number of entries
+	 */
+	private static List<String> entries(final int count) {
+		final List<String> entries = new ArrayList<>(WELL_FORMED);
+		for (int i = entries.size(); i < count; i++) {
+			entries.add(LIBRARY + "/folder" + i + "/"); //$NON-NLS-1$ //$NON-NLS-2$
+		}
+		return entries;
+	}
+
+	/** The uncompressed size of all entries of an archive */
+	private static long contentBytes(final Path archive) throws IOException {
+		try (ZipFile zip = new ZipFile(archive.toFile())) {
+			return zip.stream().mapToLong(ZipEntry::getSize).sum();
+		}
+	}
+
+	/** Add an entry with content, also if its name is the one of a folder. */
+	private static void addEntryWithContent(final Path archive, final String name) throws IOException {
+		final Path copy = archive.resolveSibling("copy.zip"); //$NON-NLS-1$
+		try (ZipFile zip = new ZipFile(archive.toFile());
+				ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(copy))) {
+			for (final ZipEntry entry : Collections.list(zip.entries())) {
+				out.putNextEntry(new ZipEntry(entry.getName()));
+				zip.getInputStream(entry).transferTo(out);
+			}
+			out.putNextEntry(new ZipEntry(name));
+			out.write(new byte[100]);
+		}
+		Files.move(copy, archive, StandardCopyOption.REPLACE_EXISTING);
+	}
+
+	/** The number of entries of an archive */
+	private static int entryCount(final Path archive) throws IOException {
+		try (ZipFile zip = new ZipFile(archive.toFile())) {
+			return zip.size();
+		}
+	}
+
+	/** Run something with another limit of the bytes extracted from an archive. */
+	private static void withExtractedBytesLimit(final long limit, final ThrowingRunnable runnable) throws Exception {
+		withLimit(MAX_EXTRACTED_BYTES, Long.toString(limit), runnable);
+	}
+
+	/** Run something with another value of a system property of a limit. */
+	private static void withLimit(final String property, final String value, final ThrowingRunnable runnable)
+			throws Exception {
+		final String previous = System.getProperty(property);
+		System.setProperty(property, value);
+		try {
+			runnable.run();
+		} finally {
+			if (previous == null) {
+				System.clearProperty(property);
+			} else {
+				System.setProperty(property, previous);
+			}
+		}
+	}
+
+	@FunctionalInterface
+	private interface ThrowingRunnable {
+		void run() throws Exception;
 	}
 }

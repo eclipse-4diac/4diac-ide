@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Patrick Aigner - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - preference to read manifests from archives
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.ui.preferences;
 
@@ -44,12 +45,15 @@ public class LibraryPreferencePage extends FordiacPropertyPreferencePage {
 
 		addField(new BooleanFieldEditor(LibraryPreferenceConstants.FORCE_LOAD_DEPENDENCIES,
 				Messages.PreferenceForceLoad, load));
+		final BooleanFieldEditor downloadArchive = new BooleanFieldEditor(
+				LibraryPreferenceConstants.DOWNLOAD_ARCHIVE_WITHOUT_MANIFEST, Messages.PreferenceDownloadArchive, load);
+		downloadArchive.getDescriptionControl(load).setToolTipText(Messages.PreferenceDownloadArchiveTooltip);
+		addField(downloadArchive);
 
-		final GridLayout gridLayout = new GridLayout(2, false);
+		final GridLayout gridLayout = new GridLayout(1, false);
 		final GridData gridData = new GridData(GridData.FILL_HORIZONTAL);
 		gridData.grabExcessHorizontalSpace = true;
 
-		gridData.horizontalSpan = 2;
 		load.setLayout(gridLayout);
 		load.setLayoutData(gridData);
 	}
