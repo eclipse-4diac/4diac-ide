@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FBType Name="Watchdog" Comment="Multi-channel Software/Hardware Watchdog Timer (Stop/Kill-safe)">
+	<Identification Standard="61499-2" Description="Copyright (c) 2024, 2026 KT Elektronik GmbH
+
+This program and the accompanying materials are made
+available under the terms of the Eclipse Public License 2.0
+which is available at https://www.eclipse.org/legal/epl-2.0/
+
+SPDX-License-Identifier: EPL-2.0
+
+Cross-platform multi-channel watchdog timer FB (Zephyr task_wdt + hardware WDT, POSIX timer/SIGABRT, and Win32 threadpool timer). Each Watchdog FB instance manages an independent watchdog channel with per-instance timeout window (at least T#50ms) and disarms or bridges deployment swaps safely across resource Stop, Kill, and redeployment.">
+	</Identification>
+	<VersionInfo Version="3.0" Author="Dirk O. Kaar" Date="2026-12-18">
+	</VersionInfo>
+	<CompilerInfo packageName="eclipse4diac::io">
+	</CompilerInfo>
+	<InterfaceList>
+		<EventInputs>
+			<Event Name="INIT" Type="EInit" Comment="Initialize Watchdog Channel">
+				<With Var="QI"/>
+				<With Var="DT"/>
+				<With Var="PAUSE_IN_DEBUG"/>
+			</Event>
+			<Event Name="REQ" Type="Event" Comment="Feed (Kick) Watchdog Channel">
+				<With Var="QI"/>
+			</Event>
+		</EventInputs>
+		<EventOutputs>
+			<Event Name="INITO" Type="EInit" Comment="Initialization Confirm">
+				<With Var="QO"/>
+				<With Var="DT_O"/>
+				<With Var="STATUS"/>
+			</Event>
+			<Event Name="CNF" Type="Event" Comment="Watchdog Feed Confirm">
+				<With Var="QO"/>
+				<With Var="DT_O"/>
+				<With Var="STATUS"/>
+			</Event>
+		</EventOutputs>
+		<InputVars>
+			<VarDeclaration Name="QI" Type="BOOL" Comment="Event input qualifier (TRUE = arm/feed, FALSE = disarm)"/>
+			<VarDeclaration Name="DT" Type="TIME" Comment="Requested watchdog timeout window (at least T#50ms)" InitialValue="T#2s"/>
+			<VarDeclaration Name="PAUSE_IN_DEBUG" Type="BOOL" Comment="Pause Watchdog When CPU Is Halted By Debugger" InitialValue="TRUE"/>
+		</InputVars>
+		<OutputVars>
+			<VarDeclaration Name="QO" Type="BOOL" Comment="Event Output Qualifier"/>
+			<VarDeclaration Name="DT_O" Type="TIME" Comment="Effective watchdog timeout window"/>
+			<VarDeclaration Name="STATUS" Type="STRING" Comment="Status text: OK (ms), Disabled, or error reason"/>
+		</OutputVars>
+	</InterfaceList>
+	<Service RightInterface="RESOURCE" LeftInterface="APPLICATION" Comment="Multi-channel Software/Hardware Watchdog Timer">
+	</Service>
+	<Attribute Name="eclipse4diac::core::TypeHash" Value="''"/>
+</FBType>
