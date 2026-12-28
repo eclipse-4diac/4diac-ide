@@ -50,6 +50,7 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 	private static final String COMMENT = "comment"; //$NON-NLS-1$
 	private static final String URL = "url"; //$NON-NLS-1$
 	private static final String ELEMENT = "element"; //$NON-NLS-1$
+	private static final String FORDIAC_MACRO_CSS_CLASS = "fordiac-macro"; //$NON-NLS-1$
 
 	private final LibraryElement target;
 
@@ -265,7 +266,9 @@ public class FordiacMacroProcessor extends PatternBasedElementProcessor {
 	}
 
 	protected void emitTextElement(final String text) {
-		builder.beginSpan(SpanType.CODE, new Attributes());
+		final Attributes attributes = new Attributes();
+		attributes.setCssClass(FORDIAC_MACRO_CSS_CLASS);
+		builder.beginSpan(SpanType.CODE, attributes);
 		builder.characters(text);
 		builder.endSpan();
 	}
