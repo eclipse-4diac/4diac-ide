@@ -15,6 +15,7 @@
  *   Michael Oberlehner - look up the library sources once per dependency resolution
  *   Tim Grocki - import the newest version of a standard library
  *   Andrii Kozhushko - move the library archive handling into LibraryArchiveInstaller
+ *   Andrii Kozhushko - apply library changes exactly as requested
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library;
 
@@ -47,7 +48,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IMarker;
-import org.eclipse.core.resources.IPathVariableManager;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
@@ -414,15 +414,24 @@ public enum LibraryManager {
 	 */
 	public boolean importLibrary(final IProject project, final java.net.URI uri, final boolean update,
 			final boolean resolve) {
+		return importLibrary(project, uri, update, resolve, _ -> {
+		});
+	}
+
+	/**
+	 * Imports a library as
+	 * {@link #importLibrary(IProject, java.net.URI, boolean, boolean)} does, and
+	 * also hands a failure of the link creation to the caller.
+	 */
+	boolean importLibrary(final IProject project, final java.net.URI uri, final boolean update, final boolean resolve,
+			final java.util.function.Consumer<Exception> linkFailure) {
 		boolean imported = false;
 
 		ILog.get().info("Importing library at " + uri + " into project " + project.getName() + " (update=" //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
 				+ update + ", resolve=" + resolve + ")"); //$NON-NLS-1$ //$NON-NLS-2$
 
 		checkLibChanges(SubMonitor.convert(null));
-		final IPathVariableManager varMan = project.getPathVariableManager();
-		final java.net.URI resolvedUri = varMan.resolveURI(uri);
-		final Manifest libManifest = readImportableManifest(Paths.get(resolvedUri));
+		final Manifest libManifest = getImportableLibraryManifest(project, uri);
 		if (libManifest == null) {
 			return false;
 		}
@@ -430,11 +439,7 @@ public enum LibraryManager {
 		if (projManifest == null) {
 			return false;
 		}
-		final IFolder libDirectory = project
-				.getFolder(uri.getPath().startsWith(standardLibraryUri.getPath())
-						? TypeLibraryTags.STANDARD_LIB_FOLDER_NAME
-						: TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME)
-				.getFolder(libManifest.getProduct().getSymbolicName());
+		final IFolder libDirectory = linkFolder(project, uri, libManifest.getProduct().getSymbolicName());
 
 		final java.net.URI libUri = URIUtil.append(uri, LIB_TYPELIB_FOLDER_NAME);
 		final java.net.URI manUri = URIUtil.append(uri, MANIFEST);
@@ -451,9 +456,66 @@ public enum LibraryManager {
 			imported = true;
 		} catch (final CoreException | IOException e) {
 			ILog.get().error(MessageFormat.format(Messages.ImportFailedOnLinkCreation, e.getMessage()), e);
+			linkFailure.accept(e);
 		}
 
 		return imported;
+	}
+
+	/**
+	 * Checks the conditions {@link #importLibrary} has on the library folder and
+	 * the project, without changing anything: the library folder exists, has a type
+	 * folder and a readable manifest, and the project has the 4diac nature, without
+	 * which the import is refused. An error while creating the link cannot be
+	 * excluded.
+	 *
+	 * @param project target project
+	 * @param uri     URI of the library folder
+	 *
+	 * @return {@code true}, if the library folder can be imported
+	 */
+	boolean isImportable(final IProject project, final java.net.URI uri) {
+		try {
+			return getImportableLibraryManifest(project, uri) != null && ManifestHelper.isFordiacProject(project);
+		} catch (final RuntimeException e) {
+			ILog.get().error("Cannot check library at " + uri, e); //$NON-NLS-1$
+			return false;
+		}
+	}
+
+	/**
+	 * Reads the manifest of a library folder that can be imported.
+	 *
+	 * @return the manifest, or {@code null} if the folder is missing, has no type
+	 *         folder, has no readable manifest or the manifest has no product with
+	 *         a symbolic name
+	 */
+	private Manifest getImportableLibraryManifest(final IProject project, final java.net.URI uri) {
+		final java.net.URI resolvedUri = project.getPathVariableManager().resolveURI(uri);
+		final Manifest manifest = readImportableManifest(Paths.get(resolvedUri));
+		if (manifest == null || manifest.getProduct() == null || manifest.getProduct().getSymbolicName() == null) {
+			return null;
+		}
+		return manifest;
+	}
+
+	/**
+	 * The folder of a {@link IProject} a library is linked into: the folder of the
+	 * standard libraries for a library of the distribution, otherwise the folder of
+	 * the external libraries. The folder is the same for every version of the
+	 * library, so linking another version replaces the link of the linked one.
+	 *
+	 * @param project      target project
+	 * @param uri          URI of the library folder
+	 * @param symbolicName symbolic name of the library
+	 *
+	 * @return the folder, which may not exist
+	 */
+	IFolder linkFolder(final IProject project, final java.net.URI uri, final String symbolicName) {
+		return project.getFolder(
+				uri.getPath().startsWith(standardLibraryUri.getPath()) ? TypeLibraryTags.STANDARD_LIB_FOLDER_NAME
+						: TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME)
+				.getFolder(symbolicName);
 	}
 
 	/**
@@ -552,31 +614,42 @@ public enum LibraryManager {
 	}
 
 	/**
-	 * Uses the active {@link ILibraryPackageDownloader downloaders} of all
-	 * library sources (see {@link LibraryPackageDownloaderProvider}) to download specified
+	 * Uses the active {@link ILibraryPackageDownloader downloaders} of all library
+	 * sources (see {@link LibraryPackageDownloaderProvider}) to download specified
 	 * library. Will download the latest version if versionRange is {@code null} or
 	 * empty.
 	 *
 	 * <p>
 	 * See {@link ILibraryPackageDownloader#downloadLibrary} for more info
 	 *
-	 * @param symbolicName symbolic name of library
-	 * @param versionRange version range of library
-	 * @param preferred    preferred version of library (ignored if {@code null} or
-	 *                     outside version range)
-	 * @param project      project to import the library into after extracting
-	 *                     (irrelevant if {@code autoImport} is false)
-	 * @param autoImport   if library should be automatically imported into project
-	 * @param resolve      define if dependencies should get resolved on import
-	 *                     (irrelevant if {@code autoImport} is false)
-	 * @param downloadSources the library sources of the current operation
-	 * @param progress     SubMonitor for progress report
+	 * @param symbolicName           symbolic name of library
+	 * @param versionRange           version range of library
+	 * @param preferred              preferred version of library (ignored if
+	 *                               {@code null} or outside version range)
+	 * @param project                project to import the library into after
+	 *                               extracting (irrelevant if {@code autoImport} is
+	 *                               false)
+	 * @param autoImport             if library should be automatically imported
+	 *                               into project
+	 * @param resolve                define if dependencies should get resolved on
+	 *                               import (irrelevant if {@code autoImport} is
+	 *                               false)
+	 * @param firstListingSourceOnly if {@code true}, the first source that lists a
+	 *                               version in the range is the only one that is
+	 *                               used: if its download or extraction fails, the
+	 *                               result is an error and no later source is
+	 *                               tried. Sources that do not list such a version
+	 *                               are skipped. If {@code false}, a failing source
+	 *                               is followed by the next one.
+	 * @param downloadSources        the library sources of the current operation
+	 * @param progress               SubMonitor for progress report
 	 * @return {@link java.net.URI} of the extracted library folder encapsulated in
 	 *         a {@link DownloadResult}
 	 */
 	private DownloadResult<java.net.URI> libraryDownload(final String symbolicName, final VersionRange versionRange,
 			final Version preferred, final IProject project, final boolean autoImport, final boolean resolve,
-			final DownloadSources downloadSources, final SubMonitor progress) throws OperationCanceledException {
+			final boolean firstListingSourceOnly, final DownloadSources downloadSources, final SubMonitor progress)
+			throws OperationCanceledException {
 		progress.setTaskName(MessageFormat.format(Messages.LibraryManager_LibraryDownload, symbolicName));
 		ILog.get().info("Attempting to download library " + symbolicName + " with version " + versionRange //$NON-NLS-1$ //$NON-NLS-2$
 				+ " preferring " + preferred + " Project: " + project.getName()); //$NON-NLS-1$ //$NON-NLS-2$
@@ -593,27 +666,73 @@ public enum LibraryManager {
 		final Version pref = (preferred != null && range.includes(preferred)) ? preferred : null;
 		progress.setWorkRemaining(downloaders.size());
 		for (final var downloader : downloaders) {
+			final SubMonitor step = progress.split(1);
+			if (firstListingSourceOnly) {
+				step.setWorkRemaining(2);
+				if (!listsVersion(downloader, symbolicName, range, step.split(1))) {
+					continue;
+				}
+			}
 			try {
-				dlResult = downloader.downloadLibrary(symbolicName, range, pref, progress.split(1));
+				dlResult = downloader.downloadLibrary(symbolicName, range, pref, step);
 				if (dlResult.status() == DownloadResult.Status.OK) {
 					return new DownloadResult<>(extractLibrary(dlResult.result(), project, autoImport, resolve));
 				}
 				// ignore NO_CONFIG
 				if (dlResult.status() == DownloadResult.Status.NOT_FOUND
 						|| dlResult.status() == DownloadResult.Status.CONFIG_ERROR
-						|| dlResult.status() == DownloadResult.Status.ERROR) {
-					errors.append(" | "); //$NON-NLS-1$
-					errors.append(downloader.getName());
-					errors.append(": "); //$NON-NLS-1$
-					errors.append(symbolicName);
-					errors.append(" "); //$NON-NLS-1$
-					errors.append(dlResult.message());
+						|| dlResult.status() == DownloadResult.Status.ERROR || firstListingSourceOnly) {
+					appendSourceError(errors, downloader, symbolicName, dlResult.message());
 				}
 			} catch (final IOException e) {
 				ILog.get().error(e.getMessage(), e);
+				if (firstListingSourceOnly) {
+					appendSourceError(errors, downloader, symbolicName, e.getMessage());
+				}
+			}
+			if (firstListingSourceOnly) {
+				// this source lists the version, so no later source may replace it
+				break;
 			}
 		}
 		return new DownloadResult<>(DownloadResult.Status.ERROR, errors.toString());
+	}
+
+	/**
+	 * Checks if a source lists a version in the range. A source that cannot be
+	 * asked does not list anything.
+	 *
+	 * <p>
+	 * The versions are those of
+	 * {@link ILibraryPackageDownloader#availableVersions}, while the catalogue of
+	 * the Manage Libraries wizard offers the versions of
+	 * {@link ILibraryPackageDownloader#availableLibrariesAndVersions}. If a
+	 * downloader returns different lists, the first source that lists a version
+	 * here can be another one than the source the catalogue took it from.
+	 */
+	private static boolean listsVersion(final ILibraryPackageDownloader downloader, final String symbolicName,
+			final VersionRange range, final IProgressMonitor monitor) {
+		final DownloadResult<List<String>> versions = downloader.availableVersions(symbolicName, monitor);
+		return versions.status() == DownloadResult.Status.OK && versions.result() != null
+				&& versions.result().stream().anyMatch(version -> isIncluded(range, version));
+	}
+
+	private static boolean isIncluded(final VersionRange range, final String version) {
+		try {
+			return VersionComparator.contains(range, version);
+		} catch (final IllegalArgumentException e) {
+			return false;
+		}
+	}
+
+	private static void appendSourceError(final StringBuilder errors, final ILibraryPackageDownloader downloader,
+			final String symbolicName, final String message) {
+		errors.append(" | "); //$NON-NLS-1$
+		errors.append(downloader.getName());
+		errors.append(": "); //$NON-NLS-1$
+		errors.append(symbolicName);
+		errors.append(" "); //$NON-NLS-1$
+		errors.append(message);
 	}
 
 	/**
@@ -631,7 +750,7 @@ public enum LibraryManager {
 			@Override
 			public IStatus runInWorkspace(final IProgressMonitor monitor) throws CoreException {
 				libraryDownload(symbolicName, VersionComparator.parseVersionRange(versionRange), null, project, true,
-						true, new DownloadSources(), SubMonitor.convert(monitor));
+						true, false, new DownloadSources(), SubMonitor.convert(monitor));
 				return Status.OK_STATUS;
 			}
 
@@ -733,7 +852,7 @@ public enum LibraryManager {
 				// download library
 				libraryDownload(req.getSymbolicName(),
 						new org.eclipse.osgi.service.resolver.VersionRange(version, true, version, true), null, project,
-						true, false, libManagerData.sources(), progress.split(1));
+						true, false, false, libManagerData.sources(), progress.split(1));
 			}
 
 		} else {
@@ -808,8 +927,8 @@ public enum LibraryManager {
 			final Version prefVersion = Optional.ofNullable(data.linked().get(symbolicName))
 					.map(LinkedLibrary::getVersion).orElse(null);
 			// resolve dependency
-			final var rnode = resolveDependency(project, symbolicName, dnode.getRange(), prefVersion, progress.split(1),
-					data.referenced(), data.sources());
+			final var rnode = resolveDependency(project, symbolicName, dnode.getRange(), prefVersion, false,
+					progress.split(1), data.referenced(), data.sources());
 
 			if (data.resolveNodes().containsKey(symbolicName)) {
 				final var oldRNode = data.resolveNodes().get(symbolicName);
@@ -899,7 +1018,13 @@ public enum LibraryManager {
 
 	java.net.URI getLibraryURI(final IProject project, final String symbolicName, final Version version,
 			final DownloadSources sources, final IProgressMonitor progress) {
-		final ResolveNode node = resolveDependency(project, symbolicName, ALL_RANGE, version,
+		// A requested version must not be replaced by another one, neither by a
+		// download nor by a version that is already in the library folder: both the
+		// lookup and the download are restricted to this version.
+		final VersionRange range = version != null
+				? new VersionRange(VersionRange.LEFT_CLOSED, version, version, VersionRange.RIGHT_CLOSED)
+				: ALL_RANGE;
+		final ResolveNode node = resolveDependency(project, symbolicName, range, version, version != null,
 				SubMonitor.convert(progress), Collections.emptyMap(), sources);
 		if (node.isValid()) {
 			return node.getUri();
@@ -913,13 +1038,17 @@ public enum LibraryManager {
 	 * @param symbolicName name of the library
 	 * @param range        version range of the dependency
 	 * @param prefVersion  preferred version, can be {@code null}
+	 * @param exactVersion {@code true} if the range is a single version that was
+	 *                     requested explicitly: only the first library source that
+	 *                     lists it is used to download it, see
+	 *                     {@link #libraryDownload}
 	 * @param progress     SubMonitor for progress report
 	 * @param sources      the library sources of the current operation
 	 * @return
 	 */
 	private ResolveNode resolveDependency(final IProject project, final String symbolicName, final VersionRange range,
-			final Version prefVersion, final SubMonitor progress, final Map<String, List<Version>> referenced,
-			final DownloadSources sources) {
+			final Version prefVersion, final boolean exactVersion, final SubMonitor progress,
+			final Map<String, List<Version>> referenced, final DownloadSources sources) {
 		final boolean usePref = prefVersion != null && range.includes(prefVersion);
 		LibraryRecord rec;
 
@@ -957,7 +1086,7 @@ public enum LibraryManager {
 		progress.worked(5);
 
 		final DownloadResult<java.net.URI> dlResult = libraryDownload(symbolicName, range, prefVersion, project, false,
-				false, sources, progress.split(95));
+				false, exactVersion, sources, progress.split(95));
 
 		if (dlResult.status() == DownloadResult.Status.OK) {
 			rec = getLibraryRecord(libraries, symbolicName, dlResult.result());

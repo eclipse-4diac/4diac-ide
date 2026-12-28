@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 Primetals Technologies Austria GmbH, Osoft e.U.
+ * Copyright (c) 2024 Primetals Technologies Austria GmbH, Osoft e.U., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -11,6 +11,7 @@
  *   Patrick Aigner - initial API and implementation and/or initial documentation
  *   Michael Oberlehner - fix version selection and provide fixture manifests
  *   Michael Oberlehner - count the instances created by the extension registry
+ *   Andrii Kozhushko - test hooks for failing and cancelling sources
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.library;
 
@@ -27,6 +28,8 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -59,6 +62,11 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 	private static final AtomicBoolean ACTIVE = new AtomicBoolean(false);
 	// one instance per lookup of the library sources
 	private static final AtomicInteger REGISTRY_INSTANCES = new AtomicInteger();
+	// Test hooks by source name, static like the activation state: the registry
+	// creates new instances.
+	private static final Set<String> HIDDEN_CATALOGUES = ConcurrentHashMap.newKeySet();
+	private static final Set<String> FAILING_ARCHIVES = ConcurrentHashMap.newKeySet();
+	private static final Set<String> CANCELLING_ARCHIVES = ConcurrentHashMap.newKeySet();
 
 	private static final String BUNDLE_ID = "org.eclipse.fordiac.ide.test.library"; //$NON-NLS-1$
 	private static final String FORMAT_STRING = "data/%s-%s.zip"; //$NON-NLS-1$
@@ -106,6 +114,46 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 		return REGISTRY_INSTANCES.get();
 	}
 
+	/**
+	 * Lets the source of the given name list nothing and offer no archives, as a
+	 * source that does not know the libraries.
+	 *
+	 * @param sourceName the name of the source
+	 */
+	public static void hideCatalogue(final String sourceName) {
+		HIDDEN_CATALOGUES.add(sourceName);
+	}
+
+	/**
+	 * Lets the source of the given name fail every archive download, while it still
+	 * lists its libraries.
+	 *
+	 * @param sourceName the name of the source
+	 */
+	public static void failArchives(final String sourceName) {
+		FAILING_ARCHIVES.add(sourceName);
+	}
+
+	/**
+	 * Lets the source of the given name cancel the monitor of every archive
+	 * download and report an error, as a download that is interrupted by the user.
+	 *
+	 * @param sourceName the name of the source
+	 */
+	public static void cancelArchives(final String sourceName) {
+		CANCELLING_ARCHIVES.add(sourceName);
+	}
+
+	/**
+	 * Undoes {@link #hideCatalogue}, {@link #failArchives} and
+	 * {@link #cancelArchives} for all sources.
+	 */
+	public static void resetHooks() {
+		HIDDEN_CATALOGUES.clear();
+		FAILING_ARCHIVES.clear();
+		CANCELLING_ARCHIVES.clear();
+	}
+
 	@Override
 	public String getName() {
 		return "Mock"; //$NON-NLS-1$
@@ -120,6 +168,9 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 	@Override
 	public DownloadResult<List<String>> availableVersions(final String symbolicName, final IProgressMonitor monitor)
 			throws OperationCanceledException {
+		if (HIDDEN_CATALOGUES.contains(getName())) {
+			return new DownloadResult<>(Collections.emptyList());
+		}
 		return new DownloadResult<>(archiveMap.getOrDefault(symbolicName, Collections.emptyList()));
 	}
 
@@ -127,7 +178,7 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 	public DownloadResult<Path> downloadLibrary(final String symbolicName, final VersionRange range,
 			final Version preferredVersion, final IProgressMonitor monitor) throws OperationCanceledException {
 		final SubMonitor progress = SubMonitor.convert(monitor, "", 2); //$NON-NLS-1$
-		if (!archiveMap.containsKey(symbolicName)) {
+		if (HIDDEN_CATALOGUES.contains(getName()) || !archiveMap.containsKey(symbolicName)) {
 			return new DownloadResult<>(DownloadResult.Status.NOT_FOUND, Messages.Library_Not_Found);
 		}
 		final List<String> candidates = availableVersions(symbolicName, progress.split(1)).result().stream()
@@ -141,6 +192,17 @@ public class MockDownloader implements ILibraryPackageDownloader, IExecutableExt
 				candidate -> preferredVersion != null && preferredVersion.compareTo(new Version(candidate)) == 0)
 				.findFirst().orElse(candidates.getLast());
 		progress.worked(1);
+		if (CANCELLING_ARCHIVES.contains(getName())) {
+			monitor.setCanceled(true);
+			return new DownloadResult<>(DownloadResult.Status.ERROR,
+					MessageFormat.format(Messages.Archive_Not_Accessible, symbolicName + "-" + version, //$NON-NLS-1$
+							"download cancelled")); //$NON-NLS-1$
+		}
+		if (FAILING_ARCHIVES.contains(getName())) {
+			return new DownloadResult<>(DownloadResult.Status.ERROR,
+					MessageFormat.format(Messages.Archive_Not_Accessible, symbolicName + "-" + version, //$NON-NLS-1$
+							"download failed")); //$NON-NLS-1$
+		}
 		return findArchive(symbolicName, version);
 	}
 

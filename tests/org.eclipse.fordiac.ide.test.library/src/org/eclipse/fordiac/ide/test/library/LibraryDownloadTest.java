@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Osoft e.U.
+ * Copyright (c) 2026 Osoft e.U., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Michael Oberlehner - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - tests for applying exactly the requested library versions
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.library;
 
@@ -16,34 +17,46 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.eclipse.core.resources.IFolder;
 import org.eclipse.core.resources.IMarker;
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IProjectDescription;
 import org.eclipse.core.resources.IResource;
+import org.eclipse.core.resources.IResourceChangeEvent;
+import org.eclipse.core.resources.IResourceChangeListener;
 import org.eclipse.core.resources.IncrementalProjectBuilder;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.fordiac.ide.library.LibraryChange;
 import org.eclipse.fordiac.ide.library.LibraryManager;
 import org.eclipse.fordiac.ide.library.LibraryMarkerFactory;
+import org.eclipse.fordiac.ide.library.LibraryRecord;
 import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 import org.eclipse.fordiac.ide.library.model.util.VersionComparator;
 import org.eclipse.fordiac.ide.library.provider.OnlineLibraryProvider;
 import org.eclipse.fordiac.ide.model.errormarker.FordiacErrorMarker;
+import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryManager;
 import org.eclipse.fordiac.ide.model.typelibrary.TypeLibraryTags;
 import org.eclipse.fordiac.ide.systemmanagement.ProjectCreator;
+import org.eclipse.fordiac.ide.systemmanagement.SystemManager;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -66,10 +79,13 @@ class LibraryDownloadTest {
 	private static final String TEST01 = "test01"; //$NON-NLS-1$
 	private static final String TEST02 = "test02"; //$NON-NLS-1$
 	private static final String TEST02_ARCHIVE = "test02-1.1.0"; //$NON-NLS-1$
+	private static final String TEST03 = "test03"; //$NON-NLS-1$
 	private static final String TEST06 = "test06"; //$NON-NLS-1$
 	private static final String V1_0_0 = "1.0.0"; //$NON-NLS-1$
 	private static final String V1_1_0 = "1.1.0"; //$NON-NLS-1$
 	private static final String V1_5_0 = "1.5.0"; //$NON-NLS-1$
+	private static final String MOCK_SOURCE = "Mock"; //$NON-NLS-1$
+	private static final String TEST_STANDARD_LIBRARY = "teststdlib"; //$NON-NLS-1$
 
 	private static boolean previousAutoBuilding = true;
 	private static boolean previousMockDownloaderActive;
@@ -113,7 +129,7 @@ class LibraryDownloadTest {
 	@AfterEach
 	void cleanupAfterEach() {
 		assertAll("reset the test state", //$NON-NLS-1$
-				() -> LibraryTestFixtures.setMockDownloaderActive(true),
+				MockDownloader::resetHooks, () -> LibraryTestFixtures.setMockDownloaderActive(true),
 				() -> LibraryTestFixtures.resetProject(project), LibraryTestFixtures::removeFixtureLibraries);
 	}
 
@@ -155,6 +171,27 @@ class LibraryDownloadTest {
 		assertEquals(List.of(new Version(V1_5_0)), LibraryTestFixtures.getExtractedVersions(TEST01));
 		final IMarker[] markers = findManifestMarkers();
 		assertEquals(0, markers.length, () -> describe(markers));
+	}
+
+	@Test
+	void downloadsTheRequestedVersion() {
+		final URI uri = LibraryManager.INSTANCE.getLibraryURI(project, TEST01, new Version(V1_1_0),
+				new NullProgressMonitor());
+
+		assertNotNull(uri);
+		assertEquals(URI.create(LIB_LOC + TEST01 + "-" + V1_1_0), uri); //$NON-NLS-1$
+		assertEquals(List.of(new Version(V1_1_0)), LibraryTestFixtures.getExtractedVersions(TEST01));
+	}
+
+	@Test
+	void doesNotDownloadAnotherVersionThanTheRequestedOne() {
+		// the source offers test01, but not 1.2.0: its newest version is not what was
+		// requested
+		final URI uri = LibraryManager.INSTANCE.getLibraryURI(project, TEST01, new Version(1, 2, 0),
+				new NullProgressMonitor());
+
+		assertNull(uri);
+		assertTrue(LibraryTestFixtures.getExtractedVersions(TEST01).isEmpty(), "no other version is installed"); //$NON-NLS-1$
 	}
 
 	@Test
@@ -217,6 +254,832 @@ class LibraryDownloadTest {
 		LibraryAssert.assertLibraryLinked(project, TEST01, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
 		LibraryAssert.assertLibraryLinked(project, TEST02, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
 		assertEquals(1, MockDownloader.getRegistryInstances() - lookupsBefore);
+	}
+
+	@Test
+	void failsToApplyAVersionThatNoSourceOffers() {
+		// the source offers test01, but not 1.2.0: Apply must not report success
+		// without the library
+		final List<LibraryChange> changes = List.of(LibraryChange.createAdd(TEST01, "1.2.0")); //$NON-NLS-1$
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(exception.getMessage().contains(TEST01), exception::getMessage);
+		assertTrue(LibraryTestFixtures.getExtractedVersions(TEST01).isEmpty(), "no other version is installed"); //$NON-NLS-1$
+	}
+
+	@Test
+	void keepsTheLinkedVersionWhenAnUpdateTargetIsNotOffered() throws CoreException {
+		assertChangeKeepsLinkedVersion(V1_0_0, "1.2.0"); //$NON-NLS-1$
+	}
+
+	@Test
+	void keepsTheLinkedVersionWhenADowngradeTargetIsNotOffered() throws CoreException {
+		assertChangeKeepsLinkedVersion(V1_1_0, "0.9.0"); //$NON-NLS-1$
+	}
+
+	private void assertChangeKeepsLinkedVersion(final String linkedVersion, final String targetVersion)
+			throws CoreException {
+		LibraryChange.performChanges(List.of(LibraryChange.createAdd(TEST01, linkedVersion)), project,
+				new NullProgressMonitor());
+		LibraryAssert.assertLibraryLinked(project, TEST01, linkedVersion, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		// the linked version stays cached, as it does when a library is relinked in a
+		// real workspace
+		final List<LibraryChange> changes = List.of(LibraryChange.createChange(TEST01, linkedVersion, targetVersion));
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(exception.getMessage().contains(targetVersion), exception::getMessage);
+		LibraryAssert.assertLibraryLinked(project, TEST01, linkedVersion, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		assertEquals(List.of(new Version(linkedVersion)), LibraryTestFixtures.getExtractedVersions(TEST01));
+	}
+
+	@Test
+	void doesNotImportALibraryWhoseManifestHasNoProduct() throws Exception {
+		LibraryTestFixtures.extract(TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+		final java.nio.file.Path manifest = Paths
+				.get(ResourcesPlugin.getWorkspace().getRoot().getLocation().toOSString())
+				.resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY).resolve(TEST01 + "-" + V1_1_0) //$NON-NLS-1$
+				.resolve(LibraryManager.MANIFEST);
+		assertTrue(manifest.toFile().setWritable(true));
+		Files.writeString(manifest, "<Manifest><Dependencies/></Manifest>"); //$NON-NLS-1$
+
+		assertFalse(LibraryManager.INSTANCE.importLibrary(project, URI.create(LIB_LOC + TEST01 + "-" + V1_1_0), false, //$NON-NLS-1$
+				false));
+
+		assertFalse(project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(TEST01).exists());
+	}
+
+	@Test
+	void keepsTheLinkedVersionWhenTheUpdateTargetCannotBeImported() throws Exception {
+		LibraryChange.performChanges(List.of(LibraryChange.createAdd(TEST01, V1_0_0)), project,
+				new NullProgressMonitor());
+		LibraryAssert.assertLibraryLinked(project, TEST01, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		// the target is found in the library folder, but its type folder is missing: it
+		// is resolved, but not importable
+		LibraryTestFixtures.extract(TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+		LibraryTestFixtures.deleteTypeFolder(TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+		final List<LibraryChange> changes = List.of(LibraryChange.createChange(TEST01, V1_0_0, V1_1_0));
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(exception.getMessage().contains(TEST01), exception::getMessage);
+		LibraryAssert.assertLibraryLinked(project, TEST01, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		assertTrue(project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(TEST01)
+				.getFile(LibraryManager.MANIFEST).exists());
+	}
+
+	@Test
+	void keepsTheLinkedVersionWhenTheImportOfTheUpdateTargetFails() throws Exception {
+		linkTest01AndTest03();
+		final LibraryChange update = LibraryChange.createChange(TEST01, V1_0_0, V1_1_0);
+		final LibraryChange remove = LibraryChange.createRemove(TEST03, V1_0_0);
+		final boolean[] targetBroken = { false };
+
+		// The target of the update passes the import check of the resolution phase,
+		// which resolves the targets in the order of the changes. The monitor is told
+		// that the removal is resolved after the update is: the type folder of the
+		// target is deleted then, so that only the import of the update, which is the
+		// first link that is changed, fails.
+		final NullProgressMonitor monitor = new NullProgressMonitor() {
+			@Override
+			public void subTask(final String name) {
+				if (remove.getDescription().equals(name) && !targetBroken[0]) {
+					try {
+						LibraryTestFixtures.deleteTypeFolder(TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+						targetBroken[0] = true;
+					} catch (final java.io.IOException e) {
+						throw new java.io.UncheckedIOException(e);
+					}
+				}
+			}
+		};
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(List.of(update, remove), project, monitor));
+
+		assertTrue(targetBroken[0], "the target was not broken after the resolution of the update"); //$NON-NLS-1$
+		assertTrue(exception.getMessage().contains("importing") && exception.getMessage().contains(TEST01), //$NON-NLS-1$
+				exception::getMessage);
+		// the update fails first, so the old link stays and the removal is not applied
+		assertPlanNotApplied();
+	}
+
+	@Test
+	void keepsAllLinkedVersionsWhenTheProjectCannotTakeLinks() throws Exception {
+		linkTest01AndTest03();
+		final IProjectDescription description = project.getDescription();
+		final String[] natures = description.getNatureIds();
+		final List<LibraryChange> changes = List.of(LibraryChange.createRemove(TEST03, V1_0_0),
+				LibraryChange.createChange(TEST01, V1_0_0, V1_1_0));
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		// without the 4diac nature no library is imported, but a link is removed
+		description.setNatureIds(Stream.of(natures).filter(id -> !SystemManager.FORDIAC_PROJECT_NATURE_ID.equals(id))
+				.toArray(String[]::new));
+		project.setDescription(description, new NullProgressMonitor());
+		try {
+			final CoreException exception = assertThrows(CoreException.class,
+					() -> LibraryChange.performChanges(changes, project, monitor));
+
+			assertTrue(exception.getMessage().contains(TEST01), exception::getMessage);
+			assertPlanNotApplied();
+		} finally {
+			description.setNatureIds(natures);
+			project.setDescription(description, new NullProgressMonitor());
+		}
+	}
+
+	@Test
+	void reportsACancelledLookupOfTheLastTargetAsCancellation() throws Exception {
+		LibraryChange.performChanges(List.of(LibraryChange.createAdd(TEST01, V1_0_0)), project,
+				new NullProgressMonitor());
+		LibraryAssert.assertLibraryLinked(project, TEST01, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		// the download of the only (and so the last) target is cancelled
+		MockDownloader.cancelArchives(MOCK_SOURCE);
+		final List<LibraryChange> changes = List.of(LibraryChange.createChange(TEST01, V1_0_0, V1_1_0));
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		assertThrows(OperationCanceledException.class, () -> LibraryChange.performChanges(changes, project, monitor));
+
+		LibraryAssert.assertLibraryLinked(project, TEST01, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+	}
+
+	@Test
+	void appliesAllChangesOfAPlan() throws Exception {
+		linkTest01AndTest03();
+
+		LibraryChange
+				.performChanges(
+						List.of(LibraryChange.createChange(TEST01, V1_0_0, V1_1_0),
+								LibraryChange.createRemove(TEST03, V1_0_0), LibraryChange.createAdd(TEST02, V1_0_0)),
+						project, new NullProgressMonitor());
+
+		LibraryAssert.assertLibraryLinked(project, TEST01, V1_1_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		LibraryAssert.assertLibraryLinked(project, TEST02, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		assertFalse(project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(TEST03).exists());
+	}
+
+	@Test
+	void keepsAllLinkedVersionsWhenALaterChangeOfTheApplyIsNotAvailable() throws Exception {
+		linkTest01AndTest03();
+		// the first changes could be applied, the last one cannot be resolved
+		final List<LibraryChange> changes = List.of(LibraryChange.createChange(TEST01, V1_0_0, V1_1_0),
+				LibraryChange.createRemove(TEST03, V1_0_0), LibraryChange.createAdd(TEST02, "9.9.9")); //$NON-NLS-1$
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(exception.getMessage().contains(TEST02), exception::getMessage);
+		assertPlanNotApplied();
+	}
+
+	@Test
+	void keepsAllLinkedVersionsWhenALaterTargetCannotBeImported() throws Exception {
+		linkTest01AndTest03();
+		// the target of the last change is found in the library folder, but its type
+		// folder is missing
+		LibraryTestFixtures.extract(TEST02 + "-" + V1_0_0); //$NON-NLS-1$
+		LibraryTestFixtures.deleteTypeFolder(TEST02 + "-" + V1_0_0); //$NON-NLS-1$
+		final List<LibraryChange> changes = List.of(LibraryChange.createChange(TEST01, V1_0_0, V1_1_0),
+				LibraryChange.createRemove(TEST03, V1_0_0), LibraryChange.createAdd(TEST02, V1_0_0));
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(exception.getMessage().contains(TEST02), exception::getMessage);
+		assertPlanNotApplied();
+	}
+
+	private void linkTest01AndTest03() throws CoreException {
+		LibraryChange.performChanges(
+				List.of(LibraryChange.createAdd(TEST01, V1_0_0), LibraryChange.createAdd(TEST03, V1_0_0)), project,
+				new NullProgressMonitor());
+	}
+
+	private void assertPlanNotApplied() {
+		LibraryAssert.assertLibraryLinked(project, TEST01, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		LibraryAssert.assertLibraryLinked(project, TEST03, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		assertFalse(project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(TEST02).exists());
+	}
+
+	@Test
+	void removesTheReplacedLinkWhenTheNewLinkIsInAnotherFolder() throws Exception {
+		final IFolder oldLink = linkTest01OfTheStandardLibraries();
+
+		LibraryChange.performChanges(List.of(LibraryChange.createChange(TEST01, V1_0_0, V1_1_0)), project,
+				new NullProgressMonitor());
+
+		final IFolder newLink = project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(TEST01);
+		assertTrue(newLink.isLinked());
+		assertEquals(V1_1_0, ManifestHelper.getContainerManifest(newLink).getProduct().getVersionInfo().getVersion());
+		assertFalse(oldLink.exists(), "the old link is removed"); //$NON-NLS-1$
+		// if both links exist while the new one is imported, the types of the library
+		// are lost
+		assertNotNull(TypeLibraryManager.INSTANCE.getTypeLibrary(project).find(TEST01 + "::Block"), //$NON-NLS-1$
+				"type found after the update"); //$NON-NLS-1$
+		project.refreshLocal(IResource.DEPTH_INFINITE, null);
+		assertNotNull(TypeLibraryManager.INSTANCE.getTypeLibrary(project).find(TEST01 + "::Block"), //$NON-NLS-1$
+				"type found after the refresh"); //$NON-NLS-1$
+	}
+
+	@Test
+	void changesNothingIfALibraryIsLinkedTwice() throws Exception {
+		final IFolder standardLink = linkTest01OfTheStandardLibraries();
+		final IFolder externalLink = externalLink(TEST01);
+		assertTrue(LibraryManager.INSTANCE.importLibrary(project, URI.create(LIB_LOC + TEST01 + "-" + V1_1_0), false, //$NON-NLS-1$
+				false));
+		final List<LibraryChange> changes = List.of(LibraryChange.createRemove(TEST01, V1_0_0),
+				LibraryChange.createAdd(TEST02, V1_0_0));
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		final String message = exception.getStatus().getMessage();
+		assertAll(() -> assertTrue(message.contains("Library " + TEST01 + " "), message), //$NON-NLS-1$ //$NON-NLS-2$
+				() -> assertTrue(message.contains(standardLink.getProjectRelativePath().toString()), message),
+				() -> assertTrue(message.contains(externalLink.getProjectRelativePath().toString()), message),
+				() -> assertTrue(standardLink.isLinked(), "the standard library is still linked"), //$NON-NLS-1$
+				() -> assertTrue(externalLink.isLinked(), "the external library is still linked"), //$NON-NLS-1$
+				() -> assertTrue(LibraryTestFixtures.getExtractedVersions(TEST02).isEmpty(), "nothing is installed"), //$NON-NLS-1$
+				() -> assertFalse(externalLink(TEST02).exists(), "nothing is linked")); //$NON-NLS-1$
+	}
+
+	@Test
+	void restoresTheReplacedLinkInAnotherFolderWhenTheImportFails() throws Exception {
+		final IFolder oldLink = linkTest01OfTheStandardLibraries();
+		LibraryChange.performChanges(List.of(LibraryChange.createAdd(TEST03, V1_0_0)), project,
+				new NullProgressMonitor());
+		final LibraryChange update = LibraryChange.createChange(TEST01, V1_0_0, V1_1_0);
+		final LibraryChange remove = LibraryChange.createRemove(TEST03, V1_0_0);
+		// the type folder of the target is deleted when the removal is announced, so
+		// that the import of the update, the first link that is changed, fails
+		final BreakingMonitor monitor = new BreakingMonitor(remove, TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(List.of(update, remove), project, monitor));
+
+		assertTrue(monitor.broken, "the target was not broken after the resolution of the update"); //$NON-NLS-1$
+		assertTrue(exception.getMessage().contains(TEST01) && exception.getMessage().contains("linked again"), //$NON-NLS-1$
+				exception::getMessage);
+		// The old version is linked again, with its types, and the update has no link.
+		// The link is made like any import: the folder of the workspace libraries is
+		// linked as an external library, which is not where the fixture linked it.
+		assertFalse(oldLink.exists(), "the old link of the fixture was removed"); //$NON-NLS-1$
+		LibraryAssert.assertLibraryLinked(project, TEST01, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		project.refreshLocal(IResource.DEPTH_INFINITE, null);
+		assertNotNull(TypeLibraryManager.INSTANCE.getTypeLibrary(project).find(TEST01 + "::Block"), //$NON-NLS-1$
+				"type found after the failed update"); //$NON-NLS-1$
+		// the update fails first, so the removal is not applied
+		LibraryAssert.assertLibraryLinked(project, TEST03, V1_0_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+	}
+
+	@Test
+	void reportsAnUnlinkedLibraryIfTheReplacedLinkCannotBeRestored() throws Exception {
+		final IFolder oldLink = linkTest01OfTheStandardLibraries();
+		LibraryChange.performChanges(List.of(LibraryChange.createAdd(TEST03, V1_0_0)), project,
+				new NullProgressMonitor());
+		final LibraryChange update = LibraryChange.createChange(TEST01, V1_0_0, V1_1_0);
+		final LibraryChange remove = LibraryChange.createRemove(TEST03, V1_0_0);
+		// neither the target nor the replaced version can be imported when the update
+		// is linked
+		final BreakingMonitor monitor = new BreakingMonitor(remove, TEST01 + "-" + V1_1_0, TEST01 + "-" + V1_0_0); //$NON-NLS-1$ //$NON-NLS-2$
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(List.of(update, remove), project, monitor));
+
+		assertTrue(monitor.broken, "the targets were not broken after the resolution of the update"); //$NON-NLS-1$
+		assertTrue(exception.getMessage().contains(TEST01) && exception.getMessage().contains("is not linked"), //$NON-NLS-1$
+				exception::getMessage);
+		assertFalse(oldLink.exists(), "the old link was removed and could not be created again"); //$NON-NLS-1$
+		assertFalse(project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(TEST01).exists());
+	}
+
+	@Test
+	void unlinksAnAddedLibraryWhoseManifestCannotBeLinked() throws Exception {
+		LibraryTestFixtures.extract(TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+		final IFolder link = externalLink(TEST01);
+
+		final CoreException exception = failToApply(List.of(LibraryChange.createAdd(TEST01, V1_1_0)),
+				new ManifestRemover(link, TEST01 + "-" + V1_1_0 + "/", manifestOf(TEST01 + "-" + V1_1_0))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+
+		assertAll(() -> assertFalse(link.exists(), "the link of the type folder is removed"), //$NON-NLS-1$
+				() -> assertImportFailure(exception, "Error while importing Library test01 - 1.1.0")); //$NON-NLS-1$
+	}
+
+	@Test
+	void linksThePreviousVersionAgainIfTheManifestOfAnUpdateCannotBeLinked() throws Exception {
+		final IFolder link = linkTest01WithoutManifest();
+		LibraryTestFixtures.extract(TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+		// the change before the failing one stays applied
+		final List<LibraryChange> changes = List.of(LibraryChange.createAdd(TEST03, V1_0_0),
+				LibraryChange.createChange(TEST01, V1_0_0, V1_1_0));
+
+		final CoreException exception = failToApply(changes,
+				new ManifestRemover(link, TEST01 + "-" + V1_1_0 + "/", manifestOf(TEST01 + "-" + V1_1_0))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+
+		assertAll(() -> assertImportFailure(exception, "The previous version 1.0.0 is linked again."), //$NON-NLS-1$
+				() -> LibraryAssert.assertLibraryLinked(project, TEST01, V1_0_0,
+						TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME),
+				() -> LibraryAssert.assertLibraryLinked(project, TEST03, V1_0_0,
+						TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME));
+	}
+
+	@Test
+	void linksTheStandardLibraryAgainIfTheManifestOfItsReplacementCannotBeLinked() throws Exception {
+		final java.nio.file.Path installed = installStandardLibrary(TEST01 + "-" + V1_0_0, TEST01); //$NON-NLS-1$
+		try {
+			importStandardLibraryFolder(TEST01);
+			LibraryTestFixtures.extract(TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+			final IFolder newLink = externalLink(TEST01);
+
+			final CoreException exception = failToApply(List.of(LibraryChange.createChange(TEST01, V1_0_0, V1_1_0)),
+					new ManifestRemover(newLink, TEST01 + "-" + V1_1_0 + "/", manifestOf(TEST01 + "-" + V1_1_0))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+
+			assertAll(() -> assertImportFailure(exception, "The previous version 1.0.0 is linked again."), //$NON-NLS-1$
+					() -> assertFalse(newLink.exists(), "the new link is removed"), //$NON-NLS-1$
+					() -> LibraryAssert.assertLibraryLinked(project, TEST01, V1_0_0,
+							TypeLibraryTags.STANDARD_LIB_FOLDER_NAME));
+		} finally {
+			uninstallStandardLibrary(installed);
+		}
+	}
+
+	@Test
+	void linksTheExternalLibraryAgainIfTheManifestOfAStandardLibraryCannotBeLinked() throws Exception {
+		LibraryChange.performChanges(List.of(LibraryChange.createAdd(TEST01, V1_1_0)), project,
+				new NullProgressMonitor());
+		final java.nio.file.Path installed = installStandardLibrary(TEST01 + "-" + V1_0_0, TEST01); //$NON-NLS-1$
+		try {
+			withBundledStandardLibrary(TEST01, () -> {
+				final IFolder newLink = standardLink(TEST01);
+
+				final CoreException exception = failToApply(List.of(LibraryChange.createChange(TEST01, V1_1_0, V1_0_0)),
+						new ManifestRemover(newLink, TEST01 + "/", installed.resolve(LibraryManager.MANIFEST))); //$NON-NLS-1$
+
+				assertAll(() -> assertImportFailure(exception, "The previous version 1.1.0 is linked again."), //$NON-NLS-1$
+						() -> assertFalse(newLink.exists(), "the new link is removed"), //$NON-NLS-1$
+						() -> LibraryAssert.assertLibraryLinked(project, TEST01, V1_1_0,
+								TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME));
+			});
+		} finally {
+			uninstallStandardLibrary(installed);
+		}
+	}
+
+	@Test
+	void reportsAnUnlinkedLibraryIfNeitherManifestCanBeLinked() throws Exception {
+		final IFolder link = linkTest01WithoutManifest();
+		LibraryTestFixtures.extract(TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+
+		final CoreException exception = failToApply(List.of(LibraryChange.createChange(TEST01, V1_0_0, V1_1_0)),
+				new ManifestRemover(link, TEST01 + "-" + V1_1_0 + "/", manifestOf(TEST01 + "-" + V1_1_0), //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+						manifestOf(TEST01 + "-" + V1_0_0))); //$NON-NLS-1$
+
+		assertAll(
+				() -> assertImportFailure(exception,
+						"Library test01 is not linked: the previous version 1.0.0 could not be linked again."), //$NON-NLS-1$
+				() -> assertFalse(link.exists(), "no half of a link is left")); //$NON-NLS-1$
+	}
+
+	@Test
+	void removesBothHalfLinksIfTheReplacedLibraryCannotBeLinkedAgain() throws Exception {
+		final java.nio.file.Path installed = installStandardLibrary(TEST01 + "-" + V1_0_0, TEST01); //$NON-NLS-1$
+		try {
+			final IFolder oldLink = importStandardLibraryFolder(TEST01);
+			LibraryTestFixtures.extract(TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+			final IFolder newLink = externalLink(TEST01);
+			// the manifest of the new version fails first, then the one of the old version
+			// after its type folder is linked again
+			final ManifestRemover breakNew = new ManifestRemover(newLink, TEST01 + "-" + V1_1_0 + "/", //$NON-NLS-1$ //$NON-NLS-2$
+					manifestOf(TEST01 + "-" + V1_1_0)); //$NON-NLS-1$
+			final ManifestRemover breakOld = new ManifestRemover(oldLink, TEST01 + "/", //$NON-NLS-1$
+					installed.resolve(LibraryManager.MANIFEST)).after(breakNew);
+
+			final CoreException exception = failToApply(List.of(LibraryChange.createChange(TEST01, V1_0_0, V1_1_0)),
+					breakNew, breakOld);
+
+			assertAll(
+					() -> assertImportFailure(exception,
+							"Library test01 is not linked: the previous version 1.0.0 could not be linked again."), //$NON-NLS-1$
+					() -> assertFalse(newLink.exists(), "no half of the new link is left"), //$NON-NLS-1$
+					() -> assertFalse(oldLink.exists(), "no half of the old link is left")); //$NON-NLS-1$
+		} finally {
+			uninstallStandardLibrary(installed);
+		}
+	}
+
+	@Test
+	void removesBothHalfLinksIfTheRestoreUsesAnotherFolderThanTheReplacedLink() throws Exception {
+		// a link of the standard folder that refers to a workspace library, so the
+		// restore links into the external folder
+		final IFolder oldLink = linkTest01OfTheStandardLibraries();
+		final IFolder newLink = externalLink(TEST01);
+		final ManifestRemover breakNew = new ManifestRemover(newLink, TEST01 + "-" + V1_1_0 + "/", //$NON-NLS-1$ //$NON-NLS-2$
+				manifestOf(TEST01 + "-" + V1_1_0)); //$NON-NLS-1$
+		final ManifestRemover breakOld = new ManifestRemover(newLink, TEST01 + "-" + V1_0_0 + "/", //$NON-NLS-1$ //$NON-NLS-2$
+				manifestOf(TEST01 + "-" + V1_0_0)).after(breakNew); //$NON-NLS-1$
+
+		final CoreException exception = failToApply(List.of(LibraryChange.createChange(TEST01, V1_0_0, V1_1_0)),
+				breakNew, breakOld);
+
+		assertAll(
+				() -> assertImportFailure(exception,
+						"Library test01 is not linked: the previous version 1.0.0 could not be linked again."), //$NON-NLS-1$
+				() -> assertFalse(newLink.exists(), "no half of a link is left in the external folder"), //$NON-NLS-1$
+				() -> assertFalse(oldLink.exists(), "the old link is removed")); //$NON-NLS-1$
+	}
+
+	@Test
+	void removesTheHalfLinkIfThePreviousVersionIsLinkedAgainInAnotherFolder() throws Exception {
+		// a link of the standard folder that refers to a workspace library, without
+		// the link of its manifest
+		LibraryTestFixtures.extract(TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+		final IFolder oldLink = standardLink(TEST01);
+		oldLink.createLink(URI.create(LIB_LOC + TEST01 + "-" + V1_1_0 + "/" + LibraryManager.LIB_TYPELIB_FOLDER_NAME), //$NON-NLS-1$ //$NON-NLS-2$
+				IResource.REPLACE, null);
+		final java.nio.file.Path installed = installStandardLibrary(TEST01 + "-" + V1_0_0, TEST01); //$NON-NLS-1$
+		try {
+			withBundledStandardLibrary(TEST01, () -> {
+				final CoreException exception = failToApply(List.of(LibraryChange.createChange(TEST01, V1_1_0, V1_0_0)),
+						new ManifestRemover(oldLink, TEST01 + "/", installed.resolve(LibraryManager.MANIFEST))); //$NON-NLS-1$
+
+				assertAll(() -> assertImportFailure(exception, "The previous version 1.1.0 is linked again."), //$NON-NLS-1$
+						() -> assertFalse(oldLink.exists(), "no half of the new link is left"), //$NON-NLS-1$
+						() -> LibraryAssert.assertLibraryLinked(project, TEST01, V1_1_0,
+								TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME));
+			});
+		} finally {
+			uninstallStandardLibrary(installed);
+		}
+	}
+
+	@Test
+	void reportsThatTheHalfLinkOfAnAddedLibraryCannotBeRemoved() throws Exception {
+		LibraryTestFixtures.extract(TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+		final IFolder link = externalLink(TEST01);
+		final java.io.File description = project.getFile(IProjectDescription.DESCRIPTION_FILE_NAME).getLocation()
+				.toFile();
+		// once the type folder is linked the description of the project is read only:
+		// the manifest cannot be linked and the link of the type folder cannot be
+		// removed
+		final IResourceChangeListener readOnly = _ -> {
+			if (link.isLinked() && link.getRawLocationURI().getPath().contains(TEST01 + "-" + V1_1_0 + "/")) { //$NON-NLS-1$ //$NON-NLS-2$
+				description.setWritable(false);
+			}
+		};
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+		ResourcesPlugin.getWorkspace().addResourceChangeListener(readOnly, IResourceChangeEvent.POST_CHANGE);
+		try {
+			final CoreException exception = assertThrows(CoreException.class, () -> LibraryChange
+					.performChanges(List.of(LibraryChange.createAdd(TEST01, V1_1_0)), project, monitor));
+
+			assertAll(() -> assertImportFailure(exception,
+					"The previous state could not be restored: the new link of library test01 could not be removed, check the libraries of the project."), //$NON-NLS-1$
+					() -> assertTrue(link.isLinked(), "the link of the type folder is left")); //$NON-NLS-1$
+		} finally {
+			ResourcesPlugin.getWorkspace().removeResourceChangeListener(readOnly);
+			description.setWritable(true);
+		}
+	}
+
+	private IFolder externalLink(final String symbolicName) {
+		return project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(symbolicName);
+	}
+
+	private IFolder standardLink(final String symbolicName) throws CoreException {
+		final IFolder standardFolder = project.getFolder(TypeLibraryTags.STANDARD_LIB_FOLDER_NAME);
+		if (!standardFolder.exists()) {
+			standardFolder.create(true, true, null);
+		}
+		return standardFolder.getFolder(symbolicName);
+	}
+
+	/**
+	 * Links test01 1.0.0 as an external library, without the link of its manifest.
+	 */
+	private IFolder linkTest01WithoutManifest() throws Exception {
+		LibraryTestFixtures.extract(TEST01 + "-" + V1_0_0); //$NON-NLS-1$
+		final IFolder link = externalLink(TEST01);
+		link.createLink(URI.create(LIB_LOC + TEST01 + "-" + V1_0_0 + "/" + LibraryManager.LIB_TYPELIB_FOLDER_NAME), //$NON-NLS-1$ //$NON-NLS-2$
+				IResource.REPLACE, null);
+		return link;
+	}
+
+	/** Links a library of {@link #installStandardLibrary} into the project. */
+	private IFolder importStandardLibraryFolder(final String symbolicName) throws CoreException {
+		final IFolder link = standardLink(symbolicName);
+		assertTrue(
+				LibraryManager.INSTANCE.importLibrary(project, bundledStandardLibraryUri(symbolicName), false, false));
+		return link;
+	}
+
+	/**
+	 * Copies an extracted library into the standard libraries of the installation,
+	 * which is a folder of the test runtime.
+	 */
+	private static java.nio.file.Path installStandardLibrary(final String archive, final String symbolicName)
+			throws Exception {
+		LibraryTestFixtures.extract(archive);
+		final Field field = LibraryManager.class.getDeclaredField("standardLibraryPath"); //$NON-NLS-1$
+		field.setAccessible(true);
+		final java.nio.file.Path source = manifestOf(archive).getParent();
+		final java.nio.file.Path installed = ((java.nio.file.Path) field.get(LibraryManager.INSTANCE))
+				.resolve(symbolicName);
+		Files.createDirectories(installed.getParent());
+		try (Stream<java.nio.file.Path> files = Files.walk(source)) {
+			for (final java.nio.file.Path file : files.toList()) {
+				Files.copy(file, installed.resolve(source.relativize(file)));
+			}
+		}
+		return installed;
+	}
+
+	private static void uninstallStandardLibrary(final java.nio.file.Path installed) throws java.io.IOException {
+		try (Stream<java.nio.file.Path> files = Files.walk(installed)) {
+			for (final java.nio.file.Path file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+				// extracted library files are read only
+				file.toFile().setWritable(true);
+				Files.delete(file);
+			}
+		}
+	}
+
+	private static java.nio.file.Path manifestOf(final String archive) {
+		return Paths.get(ResourcesPlugin.getWorkspace().getRoot().getLocation().toOSString())
+				.resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY).resolve(archive).resolve(LibraryManager.MANIFEST);
+	}
+
+	/**
+	 * Applies changes that fail, while the removers are told about every change of
+	 * the workspace. All of them have to act.
+	 */
+	private CoreException failToApply(final List<LibraryChange> changes, final ManifestRemover... removers) {
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+		Stream.of(removers).forEach(remover -> ResourcesPlugin.getWorkspace().addResourceChangeListener(remover,
+				IResourceChangeEvent.POST_CHANGE));
+		try {
+			final CoreException exception = assertThrows(CoreException.class,
+					() -> LibraryChange.performChanges(changes, project, monitor));
+			assertTrue(Stream.of(removers).allMatch(remover -> remover.removed), "the manifests are deleted"); //$NON-NLS-1$
+			return exception;
+		} finally {
+			Stream.of(removers).forEach(ResourcesPlugin.getWorkspace()::removeResourceChangeListener);
+		}
+	}
+
+	/** The error states what happened and keeps the failure of the link. */
+	private static void assertImportFailure(final CoreException exception, final String expected) {
+		final String message = exception.getStatus().getMessage();
+		assertTrue(message.endsWith(expected), message);
+		assertTrue(exception.getStatus().getException() instanceof CoreException, "the cause of the failure"); //$NON-NLS-1$
+	}
+
+	/**
+	 * Deletes manifest files as soon as a folder of the project links the given
+	 * target: the link of the type folder exists then, the link of the manifest is
+	 * made next and fails without its file. The links are made in the thread of the
+	 * test, which is told about the first one before it makes the second one.
+	 */
+	private static final class ManifestRemover implements IResourceChangeListener {
+		private final IFolder folder;
+		private final String target;
+		private final java.nio.file.Path[] manifests;
+		private ManifestRemover previous;
+		boolean removed;
+
+		ManifestRemover(final IFolder folder, final String target, final java.nio.file.Path... manifests) {
+			this.folder = folder;
+			this.target = target;
+			this.manifests = manifests;
+		}
+
+		/** Lets this remover act only after the other one has. */
+		ManifestRemover after(final ManifestRemover other) {
+			previous = other;
+			return this;
+		}
+
+		@Override
+		public void resourceChanged(final IResourceChangeEvent event) {
+			if (!removed && (previous == null || previous.removed) && folder.isLinked()
+					&& folder.getRawLocationURI().getPath().contains(target)) {
+				// extracted library files are read only
+				removed = Stream.of(manifests).map(java.nio.file.Path::toFile)
+						.allMatch(manifest -> manifest.setWritable(true) && manifest.delete());
+			}
+		}
+	}
+
+	/**
+	 * Extracts test01 1.0.0 and 1.1.0, and links 1.0.0 as a standard library: the
+	 * library folder of the project links 1.1.0 as an external library.
+	 */
+	private IFolder linkTest01OfTheStandardLibraries() throws Exception {
+		LibraryTestFixtures.extract(TEST01 + "-" + V1_0_0); //$NON-NLS-1$
+		LibraryTestFixtures.extract(TEST01 + "-" + V1_1_0); //$NON-NLS-1$
+		final IFolder standardFolder = project.getFolder(TypeLibraryTags.STANDARD_LIB_FOLDER_NAME);
+		if (!standardFolder.exists()) {
+			standardFolder.create(true, true, null);
+		}
+		final IFolder oldLink = standardFolder.getFolder(TEST01);
+		oldLink.createLink(URI.create(LIB_LOC + TEST01 + "-" + V1_0_0 + "/" + LibraryManager.LIB_TYPELIB_FOLDER_NAME), //$NON-NLS-1$ //$NON-NLS-2$
+				IResource.REPLACE, null);
+		oldLink.getFile(LibraryManager.MANIFEST).createLink(
+				URI.create(LIB_LOC + TEST01 + "-" + V1_0_0 + "/" + LibraryManager.MANIFEST), //$NON-NLS-1$ //$NON-NLS-2$
+				IResource.HIDDEN | IResource.REPLACE, null);
+		assertTrue(oldLink.isLinked() && oldLink.getFile(LibraryManager.MANIFEST).exists());
+		return oldLink;
+	}
+
+	/**
+	 * A monitor that deletes the type folders of extracted libraries when the
+	 * description of a change is announced: the changes are resolved in their
+	 * order, so the targets of the earlier changes have passed the import check by
+	 * then.
+	 */
+	private static final class BreakingMonitor extends NullProgressMonitor {
+		private final String announced;
+		private final String[] archives;
+		boolean broken;
+
+		BreakingMonitor(final LibraryChange change, final String... archives) {
+			this.announced = change.getDescription();
+			this.archives = archives;
+		}
+
+		@Override
+		public void subTask(final String name) {
+			if (announced.equals(name) && !broken) {
+				try {
+					for (final String archive : archives) {
+						LibraryTestFixtures.deleteTypeFolder(archive);
+					}
+					broken = true;
+				} catch (final java.io.IOException e) {
+					throw new java.io.UncheckedIOException(e);
+				}
+			}
+		}
+	}
+
+	@Test
+	void doesNotInstallFromALaterSourceWhenTheFirstListingSourceFails() {
+		// both sources list test01 1.1.0, the archive of the first one cannot be
+		// downloaded
+		MockDownloader.failArchives(MOCK_SOURCE);
+		final List<LibraryChange> changes = List.of(LibraryChange.createAdd(TEST01, V1_1_0));
+		final NullProgressMonitor monitor = new NullProgressMonitor();
+
+		final CoreException exception = assertThrows(CoreException.class,
+				() -> LibraryChange.performChanges(changes, project, monitor));
+
+		assertTrue(exception.getMessage().contains(TEST01), exception::getMessage);
+		assertTrue(LibraryTestFixtures.getExtractedVersions(TEST01).isEmpty(), "no later source delivers the archive"); //$NON-NLS-1$
+		assertFalse(project.getFolder(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME).getFolder(TEST01).exists());
+	}
+
+	@Test
+	void installsFromALaterSourceIfTheFirstDoesNotListTheVersion() throws CoreException {
+		// a source that does not list the version is skipped, also if it would fail
+		MockDownloader.hideCatalogue(MOCK_SOURCE);
+
+		LibraryChange.performChanges(List.of(LibraryChange.createAdd(TEST01, V1_1_0)), project,
+				new NullProgressMonitor());
+
+		LibraryAssert.assertLibraryLinked(project, TEST01, V1_1_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		assertEquals(List.of(new Version(V1_1_0)), LibraryTestFixtures.getExtractedVersions(TEST01));
+	}
+
+	@Test
+	void builderStillUsesALaterSourceWhenTheFirstFails() throws Exception {
+		// resolving a range, as opposed to applying an exact version, falls through to
+		// the next source
+		MockDownloader.failArchives(MOCK_SOURCE);
+		final Manifest manifest = ManifestHelper.getContainerManifest(project);
+		ManifestHelper.addDependency(manifest, ManifestHelper.createRequired(TEST01, "[1.0.0-2.0.0)")); //$NON-NLS-1$
+		ManifestHelper.saveManifest(manifest);
+
+		buildProject();
+
+		LibraryAssert.assertLibraryLinked(project, TEST01, V1_5_0, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		final IMarker[] markers = findManifestMarkers();
+		assertEquals(0, markers.length, () -> describe(markers));
+	}
+
+	@Test
+	void updateLinksACachedVersionThatNoSourceOffers() throws Exception {
+		assertChangeLinksCachedVersion(V1_0_0, V1_1_0);
+	}
+
+	@Test
+	void downgradeLinksACachedVersionThatNoSourceOffers() throws Exception {
+		assertChangeLinksCachedVersion(V1_5_0, V1_1_0);
+	}
+
+	private void assertChangeLinksCachedVersion(final String linkedVersion, final String targetVersion)
+			throws Exception {
+		LibraryChange.performChanges(List.of(LibraryChange.createAdd(TEST01, linkedVersion)), project,
+				new NullProgressMonitor());
+		LibraryTestFixtures.extract(TEST01 + "-" + targetVersion); //$NON-NLS-1$
+		MockDownloader.hideCatalogue(MOCK_SOURCE);
+		MockDownloader.hideCatalogue(MockDownloaderProvider.FIXTURE_ENDPOINT);
+
+		LibraryChange.performChanges(List.of(LibraryChange.createChange(TEST01, linkedVersion, targetVersion)), project,
+				new NullProgressMonitor());
+
+		LibraryAssert.assertLibraryLinked(project, TEST01, targetVersion, TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
+		assertEquals(Set.of(new Version(linkedVersion), new Version(targetVersion)),
+				Set.copyOf(LibraryTestFixtures.getExtractedVersions(TEST01)));
+	}
+
+	@Test
+	void doesNotLinkAnotherBundledStandardLibraryVersion() throws Exception {
+		withBundledStandardLibrary(() -> {
+			final URI uri = LibraryManager.INSTANCE.getLibraryURI(project, TEST_STANDARD_LIBRARY, new Version(V1_1_0),
+					new NullProgressMonitor());
+
+			assertNull(uri);
+		});
+	}
+
+	@Test
+	void linksTheRequestedBundledStandardLibraryVersion() throws Exception {
+		final int lookupsBefore = MockDownloader.getRegistryInstances();
+		withBundledStandardLibrary(() -> {
+			final URI uri = LibraryManager.INSTANCE.getLibraryURI(project, TEST_STANDARD_LIBRARY, new Version(V1_0_0),
+					new NullProgressMonitor());
+
+			assertEquals(bundledStandardLibraryUri(), uri);
+		});
+		assertEquals(lookupsBefore, MockDownloader.getRegistryInstances(), "a bundled library is not downloaded"); //$NON-NLS-1$
+	}
+
+	@Test
+	void doesNotTakeAnExternalVersionOfABundledStandardLibraryName() throws Exception {
+		// a source offers test01 1.1.0, but a library of this name is bundled as 1.0.0:
+		// the libraries of the distribution are not replaced by another version from a
+		// source, as before
+		withBundledStandardLibrary(TEST01, () -> {
+			final int lookupsBefore = MockDownloader.getRegistryInstances();
+
+			final URI uri = LibraryManager.INSTANCE.getLibraryURI(project, TEST01, new Version(V1_1_0),
+					new NullProgressMonitor());
+
+			assertNull(uri);
+			assertEquals(lookupsBefore, MockDownloader.getRegistryInstances(), "no source is asked"); //$NON-NLS-1$
+			assertEquals(List.of(), LibraryTestFixtures.getExtractedVersions(TEST01));
+		});
+	}
+
+	private static URI bundledStandardLibraryUri() {
+		return bundledStandardLibraryUri(TEST_STANDARD_LIBRARY);
+	}
+
+	private static URI bundledStandardLibraryUri(final String symbolicName) {
+		return URI.create("ECLIPSE_HOME/" + TypeLibraryTags.TYPE_LIBRARY + "/" + symbolicName); //$NON-NLS-1$ //$NON-NLS-2$
+	}
+
+	/**
+	 * Runs the action with a standard library of version 1.0.0 in the bundled
+	 * libraries.
+	 */
+	private static void withBundledStandardLibrary(final ThrowingRunnable action) throws Exception {
+		withBundledStandardLibrary(TEST_STANDARD_LIBRARY, action);
+	}
+
+	/**
+	 * Runs the action with a library of the given name and version 1.0.0 in the
+	 * bundled standard libraries.
+	 */
+	@SuppressWarnings("unchecked")
+	private static void withBundledStandardLibrary(final String symbolicName, final ThrowingRunnable action)
+			throws Exception {
+		final Field field = LibraryManager.class.getDeclaredField("stdlibraries"); //$NON-NLS-1$
+		field.setAccessible(true);
+		final Map<String, List<LibraryRecord>> standardLibraries = (Map<String, List<LibraryRecord>>) field
+				.get(LibraryManager.INSTANCE);
+		standardLibraries.put(symbolicName, List.of(new LibraryRecord(symbolicName, symbolicName, V1_0_0, "", //$NON-NLS-1$
+				Paths.get(symbolicName), bundledStandardLibraryUri(symbolicName))));
+		try {
+			action.run();
+		} finally {
+			standardLibraries.remove(symbolicName);
+		}
+	}
+
+	@FunctionalInterface
+	private interface ThrowingRunnable {
+		void run() throws Exception;
 	}
 
 	@SuppressWarnings("static-method")

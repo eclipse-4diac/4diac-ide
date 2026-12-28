@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Osoft e.U.
+ * Copyright (c) 2026 Osoft e.U., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Michael Oberlehner - initial API and implementation and/or initial documentation
+ *   Andrii Kozhushko - check the cached manifests of library versions
  *******************************************************************************/
 package org.eclipse.fordiac.ide.test.library;
 
@@ -18,14 +19,19 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IFolder;
@@ -101,6 +107,41 @@ public final class LibraryTestFixtures {
 	}
 
 	/**
+	 * Installs a library with the content of the test archive test01-1.0.0 under
+	 * another symbolic name. {@link #removeRenamedLibrary} removes it.
+	 */
+	public static void installRenamedLibrary(final String symbolicName) throws IOException, URISyntaxException {
+		final Path renamed = Files.createTempFile("fordiac-renamed", LibraryManager.ZIP_SUFFIX); //$NON-NLS-1$
+		try {
+			try (ZipFile original = new ZipFile(getArchivePath("test01-1.0.0").toFile()); //$NON-NLS-1$
+					ZipOutputStream target = new ZipOutputStream(Files.newOutputStream(renamed))) {
+				for (final ZipEntry entry : Collections.list(original.entries())) {
+					target.putNextEntry(new ZipEntry(entry.getName().replace("test01-", symbolicName + "-"))); //$NON-NLS-1$ //$NON-NLS-2$
+					byte[] content = original.getInputStream(entry).readAllBytes();
+					if (entry.getName().endsWith(LibraryManager.MANIFEST)) {
+						content = new String(content, StandardCharsets.UTF_8)
+								.replace("SymbolicName=\"test01\"", "SymbolicName=\"" + symbolicName + "\"") //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+								.getBytes(StandardCharsets.UTF_8);
+					}
+					target.write(content);
+					target.closeEntry();
+				}
+			}
+			LibraryManager.INSTANCE.extractLibrary(renamed, null, false, false);
+		} finally {
+			Files.delete(renamed);
+		}
+	}
+
+	/** Removes a library that {@link #installRenamedLibrary} has installed. */
+	public static void removeRenamedLibrary(final String symbolicName) throws IOException {
+		deleteReadOnlyTree(
+				getWorkspacePath().resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY).resolve(symbolicName + "-1.0.0")); //$NON-NLS-1$
+		awaitExtractedLibraries(libraries -> !libraries.containsKey(symbolicName),
+				"the removed library is no longer listed"); //$NON-NLS-1$
+	}
+
+	/**
 	 * Waits until the extracted libraries listed by the library manager fulfil the
 	 * given condition. The library manager learns about changes of the library
 	 * folder asynchronously through a file system watch service.
@@ -121,6 +162,17 @@ public final class LibraryTestFixtures {
 		}
 	}
 
+	/**
+	 * Deletes the type folder of an extracted library, so that it cannot be
+	 * imported into a project. The library stays listed by the library manager.
+	 *
+	 * @param archive name of the extracted library folder, as of {@link #extract}
+	 */
+	public static void deleteTypeFolder(final String archive) throws IOException {
+		deleteReadOnlyTree(getWorkspacePath().resolve(LibraryManager.EXTRACTED_LIB_DIRECTORY).resolve(archive)
+				.resolve(LibraryManager.LIB_TYPELIB_FOLDER_NAME));
+	}
+
 	public static List<Version> getExtractedVersions(final String symbolicName) {
 		return LibraryManager.INSTANCE.getExtractedLibraries().getOrDefault(symbolicName, List.of()).stream()
 				.map(LibraryRecord::version).toList();
@@ -133,6 +185,40 @@ public final class LibraryTestFixtures {
 
 	public static Path getDownloadFolder() {
 		return getWorkspacePath().resolve(LibraryManager.PACKAGE_DOWNLOAD_DIRECTORY);
+	}
+
+	/**
+	 * Returns the manifest files in the download folder of a library version: the
+	 * one a library source downloads to and the ones the online library catalogue
+	 * keeps for each source.
+	 */
+	public static List<Path> getCachedManifests(final String symbolicName, final Version version) throws IOException {
+		final Path folder = getDownloadFolder().resolve(symbolicName + "-" + version); //$NON-NLS-1$
+		if (!Files.isDirectory(folder)) {
+			return List.of();
+		}
+		try (Stream<Path> files = Files.list(folder)) {
+			return files.filter(file -> file.getFileName().toString().startsWith("MANIFEST") //$NON-NLS-1$
+					&& file.getFileName().toString().endsWith(".MF")).sorted().toList(); //$NON-NLS-1$
+		}
+	}
+
+	/**
+	 * Deletes the manifest files of {@link #getCachedManifests} and the download
+	 * folder of the library version, if nothing else is in it.
+	 */
+	public static void deleteCachedManifests(final String symbolicName, final Version version) throws IOException {
+		for (final Path manifest : getCachedManifests(symbolicName, version)) {
+			Files.deleteIfExists(manifest);
+		}
+		final Path folder = getDownloadFolder().resolve(symbolicName + "-" + version); //$NON-NLS-1$
+		if (Files.isDirectory(folder)) {
+			try (Stream<Path> content = Files.list(folder)) {
+				if (content.findAny().isEmpty()) {
+					Files.deleteIfExists(folder);
+				}
+			}
+		}
 	}
 
 	/**
