@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U.
+ * Copyright (c) 2026 Primetals Technologies Austria GmbH, Osoft e.U., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -10,6 +10,7 @@
  * Contributors:
  * 	Mario Kastner - initial API and implementation and/or initial documentation
  * 	Michael Oberlehner - reuse the online catalogue of the manifest editor
+ *   Andrii Kozhushko - hand the planned dependencies over to the changes
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.ui.wizards;
 
@@ -23,15 +24,18 @@ import org.eclipse.core.runtime.ILog;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.fordiac.ide.library.LibraryChange;
+import org.eclipse.fordiac.ide.library.LibraryChange.ChangeType;
 import org.eclipse.fordiac.ide.library.LibraryResolver;
 import org.eclipse.fordiac.ide.library.provider.OnlineLibraryProvider;
 import org.eclipse.fordiac.ide.library.ui.Messages;
+import org.eclipse.jface.dialogs.ErrorDialog;
 import org.eclipse.jface.window.Window;
 import org.eclipse.jface.wizard.IWizardPage;
 import org.eclipse.jface.wizard.Wizard;
 import org.eclipse.jface.wizard.WizardDialog;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.ui.actions.WorkspaceModifyOperation;
+import org.osgi.framework.Version;
 
 public class ManageLibraryWizard extends Wizard {
 	private final IProject project;
@@ -103,6 +107,9 @@ public class ManageLibraryWizard extends Wizard {
 			getContainer().run(false, true, libraryChangeOperation);
 		} catch (final InvocationTargetException e) {
 			ILog.get().error("Major error while applying library changes", e); //$NON-NLS-1$
+			if (e.getCause() instanceof final CoreException coreException) {
+				ErrorDialog.openError(getShell(), null, null, coreException.getStatus());
+			}
 			return false;
 		} catch (final InterruptedException e) {
 			Thread.currentThread().interrupt();
@@ -129,13 +136,32 @@ public class ManageLibraryWizard extends Wizard {
 	}
 
 	private List<LibraryChange> getChangesIncludingTransitive() {
+		final List<LibraryChange> selected = planningPage.getChanges();
+		selected.forEach(this::setPlannedDependencies);
 		final Stream<LibraryChange> importSet = LibraryResolver
 				.deriveImportSet(planningPage.getResolveResult(), planningPage.getPlannedLinkedLibraries())
-				.map(desc -> LibraryChange.createAdd(desc.symbolicName(), desc.version().toString()));
+				.map(desc -> {
+					final LibraryChange add = LibraryChange.createAdd(desc.symbolicName(), desc.version().toString());
+					add.setPlannedDependencies(desc.dependencies());
+					return add;
+				});
 		final Stream<LibraryChange> removeSet = LibraryResolver
 				.deriveRemoveSet(planningPage.getResolveResult(), planningPage.getPlannedLinkedLibraries())
 				.map(f -> LibraryChange.createRemove(f.symbolicName(), f.version().toString()));
-		return Stream.concat(planningPage.getChanges().stream(), Stream.concat(importSet, removeSet)).toList();
+		return Stream.concat(selected.stream(), Stream.concat(importSet, removeSet)).toList();
+	}
+
+	/**
+	 * Hands the dependencies the plan showed for the target version over to the
+	 * change: it installs only a version that declares them.
+	 */
+	private void setPlannedDependencies(final LibraryChange change) {
+		if (change.getType() == ChangeType.ADD || change.getType() == ChangeType.UPDATE
+				|| change.getType() == ChangeType.DOWNGRADE) {
+			change.setPlannedDependencies(planningPage
+					.getPlannedDependencies(change.getSymbolicName(), new Version(change.getTargetVersion()))
+					.orElse(null));
+		}
 	}
 
 }

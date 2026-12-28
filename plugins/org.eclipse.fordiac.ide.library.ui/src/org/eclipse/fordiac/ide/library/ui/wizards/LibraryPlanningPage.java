@@ -10,15 +10,19 @@
  * Contributors:
  *   Mario Kastner - initial API and implementation and/or initial documentation
  *   Michael Oberlehner - reuse the online catalogue of the manifest editor
+ *   Andrii Kozhushko - show warnings next to errors, limit the shown messages
  *******************************************************************************/
 package org.eclipse.fordiac.ide.library.ui.wizards;
 
+import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -67,6 +71,11 @@ import org.osgi.framework.Version;
 import org.osgi.framework.VersionRange;
 
 public class LibraryPlanningPage extends WizardPage {
+
+	// limits for the message area: a library source can cause any number of
+	// messages, and they can contain texts of any length from the source
+	private static final int MAX_MESSAGES = 10;
+	private static final int MAX_MESSAGE_LENGTH = 500;
 
 	private TreeViewer treeViewer;
 
@@ -250,6 +259,21 @@ public class LibraryPlanningPage extends WizardPage {
 		}).toList();
 	}
 
+	/**
+	 * Returns the dependencies the plan shows for a library version: those of the
+	 * descriptor {@link #getPlannedLinkedLibraries} uses.
+	 *
+	 * @param symbolicName symbolic name of the library
+	 * @param version      the version
+	 * @return the dependencies, or empty if neither the installed libraries nor the
+	 *         online catalogue know the version
+	 */
+	public Optional<Map<String, VersionRange>> getPlannedDependencies(final String symbolicName,
+			final Version version) {
+		return offlineLibraryProvider.getLibrary(symbolicName, version)
+				.or(() -> onlineLibraryProvider.getLibrary(symbolicName, version)).map(LibraryDescriptor::dependencies);
+	}
+
 	private List<LibContainer> createViewerInput() {
 		final LibContainer stdLibNode = new LibContainer(TypeLibraryTags.STANDARD_LIB_FOLDER_NAME);
 		final LibContainer extLibNode = new LibContainer(TypeLibraryTags.EXTERNAL_LIB_FOLDER_NAME);
@@ -387,12 +411,31 @@ public class LibraryPlanningPage extends WizardPage {
 	}
 
 	private static String getMessage(final IStatus status) {
-		if (status.isMultiStatus()) {
-			final int severity = status.getSeverity();
-			return Arrays.stream(status.getChildren()).filter(child -> child.getSeverity() == severity)
-					.map(IStatus::getMessage).collect(Collectors.joining(System.lineSeparator()));
+		if (!status.isMultiStatus()) {
+			return shorten(status.getMessage());
 		}
-		return status.getMessage();
+		final int severity = status.getSeverity();
+		// warnings are listed next to errors, errors first
+		final List<String> messages = Arrays.stream(status.getChildren())
+				.filter(child -> child.getSeverity() == severity
+						|| (severity == IStatus.ERROR && child.getSeverity() == IStatus.WARNING))
+				.sorted(Comparator.comparingInt(IStatus::getSeverity).reversed()).map(IStatus::getMessage).toList();
+		final String listed = messages.stream().limit(MAX_MESSAGES).map(LibraryPlanningPage::shorten)
+				.collect(Collectors.joining(System.lineSeparator()));
+		if (messages.size() > MAX_MESSAGES || (severity > IStatus.INFO && messages.size() > 1)) {
+			// the message area may show only the first message, so the number comes first
+			return MessageFormat.format(Messages.ManageLibraryWizard_MessageCount, Integer.valueOf(messages.size()),
+					Integer.valueOf(Math.min(messages.size(), MAX_MESSAGES))) + System.lineSeparator() + listed;
+		}
+		return listed;
+	}
+
+	/** @return the message as one line of limited length */
+	private static String shorten(final String message) {
+		final String shortened = message.length() > MAX_MESSAGE_LENGTH
+				? message.substring(0, MAX_MESSAGE_LENGTH) + "..." //$NON-NLS-1$
+				: message;
+		return shortened.replaceAll("\\R", " "); //$NON-NLS-1$ //$NON-NLS-2$
 	}
 
 	private static int toMessageProviderSeverity(final IStatus status) {
