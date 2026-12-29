@@ -37,9 +37,12 @@ import org.eclipse.fordiac.ide.library.download.DownloadResult;
 import org.eclipse.fordiac.ide.library.download.ILibraryPackageDownloader;
 import org.eclipse.fordiac.ide.library.download.LibraryPackageDownloaderProvider;
 import org.eclipse.fordiac.ide.library.model.util.VersionComparator;
+import org.eclipse.fordiac.ide.library.preferences.HttpLibrarySource;
+import org.eclipse.fordiac.ide.library.preferences.HttpLibrarySourceStore;
 import org.eclipse.fordiac.ide.library.provider.OnlineLibraryProvider;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.osgi.framework.Version;
 
 /**
@@ -113,6 +116,22 @@ class OnlineLibraryProviderTest {
 		assertEquals(1, lookups.get(), "the downloaders of the other catalogue are reused"); //$NON-NLS-1$
 		assertEquals(Map.of(TEST01, VersionComparator.parseVersionRange(VALID_RANGE)),
 				wizard.getLibrary(TEST02, V1_1_0).orElseThrow().dependencies());
+	}
+
+	@Test
+	void looksUpFreshSourcesAfterConfigurationChanges(@TempDir final Path directory) throws IOException {
+		final AtomicInteger lookups = new AtomicInteger();
+		final OnlineLibraryProvider editor = new OnlineLibraryProvider(
+				countingSources(lookups, new MockEndpoint(ENDPOINT)));
+		editor.refresh(new NullProgressMonitor(), false);
+		final OnlineLibraryProvider wizard = new OnlineLibraryProvider(editor);
+		wizard.refresh(new NullProgressMonitor(), false);
+		assertEquals(1, lookups.get());
+
+		final var store = new HttpLibrarySourceStore(directory.resolve("sources"), Map.of()); //$NON-NLS-1$
+		store.save(List.of(new HttpLibrarySource("Public", "http://example.test/", false, "", ""))); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+		wizard.refresh(new NullProgressMonitor(), false);
+		assertEquals(2, lookups.get());
 	}
 
 	@SuppressWarnings("static-method")

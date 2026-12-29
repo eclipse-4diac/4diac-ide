@@ -41,6 +41,7 @@ import org.eclipse.fordiac.ide.library.model.library.Manifest;
 import org.eclipse.fordiac.ide.library.model.library.Required;
 import org.eclipse.fordiac.ide.library.model.util.ManifestHelper;
 import org.eclipse.fordiac.ide.library.model.util.VersionComparator;
+import org.eclipse.fordiac.ide.library.preferences.HttpLibrarySourceStore;
 import org.osgi.framework.Version;
 import org.osgi.framework.VersionRange;
 
@@ -51,6 +52,7 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	private final OnlineLibraryProvider sharedSources;
 	// the library sources of the last refresh, guarded by this
 	private LibraryPackageDownloaderProvider.Result lastSources;
+	private long lastSourcesRevision;
 
 	public OnlineLibraryProvider() {
 		this(new LibraryPackageDownloaderProvider());
@@ -84,8 +86,10 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 		final Map<String, List<LibraryDescriptor>> refreshedLibs = new HashMap<>();
 		final MultiStatus status = new MultiStatus(PLUGIN_ID, IStatus.OK, "Download versions status"); //$NON-NLS-1$
 		boolean sourceConfigured = false;
+		final long revision = HttpLibrarySourceStore.revision();
 		final var sources = lookUpSources();
 		lastSources = sources;
+		lastSourcesRevision = revision;
 		status.merge(sources.status());
 
 		for (final ILibraryPackageDownloader downloader : sources.downloaders()) {
@@ -138,7 +142,7 @@ public class OnlineLibraryProvider extends AbstractLibraryProvider {
 	 *         refreshed yet
 	 */
 	private synchronized LibraryPackageDownloaderProvider.Result getLastSources() {
-		return lastSources;
+		return lastSourcesRevision == HttpLibrarySourceStore.revision() ? lastSources : null;
 	}
 
 	private static Map<String, List<LibraryDescriptor>> toLibraryDescriptors(final Map<String, List<String>> versions,
