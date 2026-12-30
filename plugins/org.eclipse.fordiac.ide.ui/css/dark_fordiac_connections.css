@@ -12,7 +12,7 @@
  *******************************************************************************/
 IEclipsePreferences#org-eclipse-ui-workbench:org-eclipse-fordiac-ide-ui {
 	preferences:
-		'org.eclipse.fordiac.ide.ui.EventConnectionConnectorColor="181, 226, 106'
+		'org.eclipse.fordiac.ide.ui.EventConnectionConnectorColor=181, 226, 106'
 		'org.eclipse.fordiac.ide.ui.BoolConnectionConnectorColor=199, 211, 176' 
 		'org.eclipse.fordiac.ide.ui.AnyBitConnectionConnectorColor=135, 167, 172' 
 		'org.eclipse.fordiac.ide.ui.AnyIntConnectionConnectorColor=51, 102, 204' 
