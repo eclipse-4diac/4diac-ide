@@ -355,13 +355,13 @@ public abstract class AbstractTypeEditor extends FordiacFormEditor
 			LibraryElementProvider.INSTANCE.connect(input);
 			commandStack.setUndoContext(LibraryElementProvider.INSTANCE.getUndoContext(input));
 		} catch (final CoreException e) {
+			ILog.get().error(e.getMessage(), e);
 			commandStack.setUndoContext(new UndoContext());
 		}
-		if (getEditorPages() != null) {
-			getEditorPages().forEach(e -> e.setInput(input));
-			getEditorPages().forEach(ITypeEditorPage::reloadType);
-		}
 		setInputWithNotify(input);
+		if (getEditorPages() != null && isValidLibraryElement(getType())) {
+			getEditorPages().forEach(e -> e.setInput(input));
+		}
 		setPartName(TypeEntry.getTypeNameFromFileName(input.getName()));
 	}
 
@@ -446,6 +446,15 @@ public abstract class AbstractTypeEditor extends FordiacFormEditor
 		public void elementMoved(final IEditorInput originalInput, final IEditorInput movedInput) {
 			if (originalInput.equals(getEditorInput())) {
 				setInput(movedInput);
+				final var newType = getType();
+				if (!isValidLibraryElement(newType) || getPageCount() == 0) {
+					// we have now an error type or had one before
+					clearEditorContent();
+					createEditorContent();
+					mainComposite.layout(true, true);
+				} else {
+					getEditorPages().forEach(ITypeEditorPage::reloadType);
+				}
 			}
 		}
 
