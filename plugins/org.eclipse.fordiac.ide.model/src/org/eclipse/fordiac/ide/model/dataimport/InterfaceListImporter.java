@@ -20,6 +20,7 @@
  *  Martin Jobst - refactor marker handling
  *  Alois Zoitl  - updated for new adapter FB handling
  *  Martin Jobst - extract interface importer
+ *  Pushkar Kulkarni - ignore with constructs with mismatched variable direction
  ********************************************************************************/
 package org.eclipse.fordiac.ide.model.dataimport;
 
@@ -229,11 +230,16 @@ public class InterfaceListImporter extends TypeImporter {
 
 	private VarDeclaration getWithedVar(final String varName, final Event ev) {
 		final VarDeclaration varDecl = variables.get(varName);
-		if (varDecl != null && varDecl.isInOutVar() && !ev.isIsInput()) {
-			// we need to get the mirrored var in out
-			return varDecl.getInOutVarOpposite();
+		if (varDecl != null) {
+			if (varDecl.isInOutVar()) {
+				// we need to get the mirrored var in out for output events
+				return ev.isIsInput() ? varDecl : varDecl.getInOutVarOpposite();
+			}
+			if (varDecl.isIsInput() == ev.isIsInput()) {
+				return varDecl;
+			}
 		}
-		return varDecl;
+		return null;
 	}
 
 	private static With createWith(final VarDeclaration v) {

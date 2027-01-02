@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Alois Zoitl - initial API and implementation and/or initial documentation
+ *   Pushkar Kulkarni - skip with constructs that cannot be mapped during copy
  *******************************************************************************/
 package org.eclipse.fordiac.ide.model.helpers;
 
@@ -165,9 +166,12 @@ public final class InterfaceListCopier {
 			final EList<VarDeclaration> copyInOutVars, final EList<VarDeclaration> srcVars,
 			final EList<VarDeclaration> srcVarInOuts) {
 		for (final With with : srcEvent.getWith()) {
-			final With withCopy = LibraryElementFactory.eINSTANCE.createWith();
-			withCopy.setVariables(getCopiedVar(copyVars, copyInOutVars, srcVars, srcVarInOuts, with));
-			copy.getWith().add(withCopy);
+			final VarDeclaration copiedVar = getCopiedVar(copyVars, copyInOutVars, srcVars, srcVarInOuts, with);
+			if (copiedVar != null) {
+				final With withCopy = LibraryElementFactory.eINSTANCE.createWith();
+				withCopy.setVariables(copiedVar);
+				copy.getWith().add(withCopy);
+			}
 		}
 	}
 
@@ -175,10 +179,19 @@ public final class InterfaceListCopier {
 			final EList<VarDeclaration> copyInOutVars, final EList<VarDeclaration> srcVars,
 			final EList<VarDeclaration> srcVarInOuts, final With with) {
 		final VarDeclaration withVar = with.getVariables();
-		if (withVar.isInOutVar()) {
-			return copyInOutVars.get(srcVarInOuts.indexOf(withVar));
+		if (withVar == null) {
+			return null;
 		}
-		return copyVars.get(srcVars.indexOf(withVar));
+		if (withVar.isInOutVar()) {
+			return getCopiedVar(copyInOutVars, srcVarInOuts, withVar);
+		}
+		return getCopiedVar(copyVars, srcVars, withVar);
+	}
+
+	private static VarDeclaration getCopiedVar(final EList<VarDeclaration> copyVars,
+			final EList<VarDeclaration> srcVars, final VarDeclaration withVar) {
+		final int index = srcVars.indexOf(withVar);
+		return index >= 0 && index < copyVars.size() ? copyVars.get(index) : null;
 	}
 
 	private static void copyAdapterList(final EList<AdapterDeclaration> destAdapters,

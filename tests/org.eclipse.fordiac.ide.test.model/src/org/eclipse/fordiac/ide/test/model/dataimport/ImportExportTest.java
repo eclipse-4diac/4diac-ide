@@ -15,6 +15,7 @@ package org.eclipse.fordiac.ide.test.model.dataimport;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -36,7 +37,9 @@ import org.eclipse.fordiac.ide.model.libraryElement.AdapterDeclaration;
 import org.eclipse.fordiac.ide.model.libraryElement.CompositeFBType;
 import org.eclipse.fordiac.ide.model.libraryElement.FB;
 import org.eclipse.fordiac.ide.model.libraryElement.FBType;
+import org.eclipse.fordiac.ide.model.libraryElement.InterfaceList;
 import org.eclipse.fordiac.ide.model.libraryElement.VarDeclaration;
+import org.eclipse.fordiac.ide.model.libraryElement.With;
 import org.eclipse.fordiac.ide.model.resource.FordiacTypeResourceFactory;
 import org.eclipse.fordiac.ide.model.resource.LibraryElementResource;
 import org.eclipse.fordiac.ide.test.model.FordiacProjectLoader;
@@ -146,6 +149,34 @@ public class ImportExportTest {
 	}
 
 	@Test
+	void testDirectionMismatchedWithsAreIgnored() throws IOException {
+		final IFile file = recoveryProject.getFolder("Type Library").getFile("MalformedWith.fbt");
+		assertTrue(file.exists(), "fixture exists");
+		final URI uri = URI.createPlatformResourceURI(file.getFullPath().toString(), true);
+		final LibraryElementResource resource = FordiacTypeResourceFactory.INSTANCE.createResource(uri);
+		resource.load(new HashMap<>());
+		assertTrue(resource.getErrors().isEmpty(), "fixture errors: " + resource.getErrors());
+
+		final FBType fbType = (FBType) resource.getLibraryElement();
+		assertNotNull(fbType);
+		final InterfaceList interfaceList = fbType.getInterfaceList();
+		assertEquals(List.of("DI1"), getWithVariableNames(interfaceList.getEventInputs().get(0).getWith()));
+		assertEquals(List.of("DO1"), getWithVariableNames(interfaceList.getEventOutputs().get(0).getWith()));
+		assertSame(interfaceList.getInputVars().get(0),
+				interfaceList.getEventInputs().get(0).getWith().get(0).getVariables());
+		assertSame(interfaceList.getOutputVars().get(0),
+				interfaceList.getEventOutputs().get(0).getWith().get(0).getVariables());
+
+		final InterfaceList instanceInterface = interfaceList.instanceCopy();
+		assertEquals(List.of("DI1"), getWithVariableNames(instanceInterface.getEventInputs().get(0).getWith()));
+		assertEquals(List.of("DO1"), getWithVariableNames(instanceInterface.getEventOutputs().get(0).getWith()));
+		assertSame(instanceInterface.getInputVars().get(0),
+				instanceInterface.getEventInputs().get(0).getWith().get(0).getVariables());
+		assertSame(instanceInterface.getOutputVars().get(0),
+				instanceInterface.getEventOutputs().get(0).getWith().get(0).getVariables());
+	}
+
+	@Test
 	void testAdapterDeclarationAttributes() throws IOException {
 		final IFile file = project.getFolder("Type Library").getFile("BasicTest.fbt");
 		assertTrue(file.exists(), "fixture exists");
@@ -162,5 +193,9 @@ public class ImportExportTest {
 		assertEquals("AdapterAttribute", adapterDecl.getAttributes().get(0).getName());
 		assertEquals("AdapterValue", adapterDecl.getAttributes().get(0).getValue());
 		assertEquals(0, adapterDecl.getAdapterFB().getAttributes().size());
+	}
+
+	private static List<String> getWithVariableNames(final List<With> withs) {
+		return withs.stream().map(With::getVariables).map(VarDeclaration::getName).toList();
 	}
 }
