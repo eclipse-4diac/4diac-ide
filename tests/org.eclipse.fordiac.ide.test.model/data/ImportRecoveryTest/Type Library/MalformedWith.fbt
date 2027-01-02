@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FBType Name="MalformedWith" Comment="FB type with direction-mismatched with constructs">
+	<Identification Standard="61499-1" Description="Copyright (c) 2027 Pushkar Kulkarni&#10; &#10;This program and the accompanying materials are made&#10;available under the terms of the Eclipse Public License 2.0&#10;which is available at https://www.eclipse.org/legal/epl-2.0/&#10;&#10;SPDX-License-Identifier: EPL-2.0">
+	</Identification>
+	<VersionInfo Version="1.0" Author="Pushkar Kulkarni" Date="2027-01-02">
+	</VersionInfo>
+	<CompilerInfo>
+	</CompilerInfo>
+	<InterfaceList>
+		<EventInputs>
+			<Event Name="REQ" Type="Event">
+				<With Var="DI1"/>
+				<With Var="DO1"/>
+			</Event>
+		</EventInputs>
+		<EventOutputs>
+			<Event Name="CNF" Type="Event">
+				<With Var="DO1"/>
+				<With Var="DI1"/>
+			</Event>
+		</EventOutputs>
+		<InputVars>
+			<VarDeclaration Name="DI1" Type="DINT"/>
+		</InputVars>
+		<OutputVars>
+			<VarDeclaration Name="DO1" Type="BOOL"/>
+		</OutputVars>
+	</InterfaceList>
+	<FBNetwork>
+	</FBNetwork>
+</FBType>
